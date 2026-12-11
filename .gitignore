@@ -1,1 +1,19 @@
 AGENT.md
+
+# Local Python / export scratch
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Raw upstream archives / PyTorch checkpoints (only commit exported ONNX)
+*.tgz
+*.pt
+*.pth
+*.safetensors
+
+# OS / editor clutter
+.DS_Store
+Thumbs.db
+*.swp
+

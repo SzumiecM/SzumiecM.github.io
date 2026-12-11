@@ -1,0 +1,4387 @@
+/**
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ * Souls Chess — Main Game Controller
+ * Wires zero-dep Chess rules, interactive SVG Board, local Maia-3 ONNX opponent,
+ * local Stockfish WASM Blunder Judge, procedural Web Audio, toggleable Death Modes
+ * (blunder | checkmate), No-Hit streaks, and localStorage autosave/ledger.
+ */
+
+import { Chess, START_FEN } from './chess.js';
+import { SoulsBoard } from './board.js?v=10';
+import { SoulsAudio } from './audio.js?v=5';
+import { Maia3Engine, computeBossMoveTags } from './maia.js?v=8';
+import { StockfishJudge, evalForColor, evalWinProb, detectBlunder } from './judge.js?v=6';
+import {
+  analyzeBlunder,
+  analyzeMissedWin,
+  analyzeBleedOut,
+  buildGameHistorySteps,
+  hasImmediateTacticalRefutation,
+  formatGameSummaryForClipboard
+} from './explainer.js?v=10';
+import {
+  BOSS_ROSTER,
+  BOSS_STYLE_IDS,
+  getBossMeta,
+  isValidBossStyle,
+  getBossStyleMeta,
+  formatBossTitle,
+  detectInitialLocale,
+  normalizeLocale,
+  setLocale,
+  getLocale,
+  t,
+  pluralPl,
+  pluralEn,
+  applyDomTranslations
+} from './i18n.js?v=10';
+
+const SVG_NS = 'http://www.w3.org/2000/svg';
+
+function createStyleIconSvg(styleId) {
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('viewBox', '0 0 16 16');
+  svg.setAttribute('fill', 'none');
+  svg.setAttribute('stroke', 'currentColor');
+  svg.setAttribute('stroke-width', '1.6');
+  svg.setAttribute('stroke-linecap', 'round');
+  svg.setAttribute('stroke-linejoin', 'round');
+  svg.setAttribute('aria-hidden', 'true');
+
+  if (styleId === 'relentless') {
+    const flame = document.createElementNS(SVG_NS, 'path');
+    flame.setAttribute('d', 'M8.7 1.8c.2 2-1.1 3.3-1.1 4.7 0 .9.6 1.5 1.4 1.5.9 0 1.5-.8 1.5-1.8 1.5 1.2 2.5 2.9 2.5 4.8A5 5 0 0 1 3 11c0-2.5 1.9-4.3 3.5-5.9.9-.9 1.9-2 2.2-3.3Z');
+    flame.setAttribute('fill', 'currentColor');
+    flame.setAttribute('fill-opacity', '0.18');
+    svg.appendChild(flame);
+  } else if (styleId === 'trickster') {
+    const mask = document.createElementNS(SVG_NS, 'path');
+    mask.setAttribute(
+      'd',
+      'M1.6 5.6c2-.8 4.4-.2 6.4 1.2 2-1.4 4.4-2 6.4-1.2l-.6 3.5c-.4 1.9-2 2.8-3.6 2.5-.9-.2-1.6-.8-2.2-1.6-.6.8-1.3 1.4-2.2 1.6-1.6.3-3.2-.6-3.6-2.5l-.6-3.5Z'
+    );
+    mask.setAttribute('fill', 'currentColor');
+    mask.setAttribute('fill-opacity', '0.18');
+    const eyeL = document.createElementNS(SVG_NS, 'circle');
+    eyeL.setAttribute('cx', '5.3');
+    eyeL.setAttribute('cy', '8.2');
+    eyeL.setAttribute('r', '1');
+    eyeL.setAttribute('fill', 'currentColor');
+    eyeL.setAttribute('stroke', 'none');
+    const eyeR = document.createElementNS(SVG_NS, 'circle');
+    eyeR.setAttribute('cx', '10.7');
+    eyeR.setAttribute('cy', '8.2');
+    eyeR.setAttribute('r', '1');
+    eyeR.setAttribute('fill', 'currentColor');
+    eyeR.setAttribute('stroke', 'none');
+    svg.append(mask, eyeL, eyeR);
+  } else if (styleId === 'steadfast') {
+    const shield = document.createElementNS(SVG_NS, 'path');
+    shield.setAttribute('d', 'M8 1.8 13.2 4v3.8c0 3.2-2.2 5.4-5.2 6.4-3-1-5.2-3.2-5.2-6.4V4L8 1.8Z');
+    shield.setAttribute('fill', 'currentColor');
+    shield.setAttribute('fill-opacity', '0.16');
+    svg.appendChild(shield);
+  } else if (styleId === 'schemer') {
+    const eye = document.createElementNS(SVG_NS, 'path');
+    eye.setAttribute('d', 'M1.6 8s2.4-4 6.4-4 6.4 4 6.4 4-2.4 4-6.4 4-6.4-4-6.4-4Z');
+    eye.setAttribute('fill', 'currentColor');
+    eye.setAttribute('fill-opacity', '0.14');
+    const pupil = document.createElementNS(SVG_NS, 'circle');
+    pupil.setAttribute('cx', '8');
+    pupil.setAttribute('cy', '8');
+    pupil.setAttribute('r', '1.8');
+    pupil.setAttribute('fill', 'currentColor');
+    pupil.setAttribute('stroke', 'none');
+    svg.append(eye, pupil);
+  }
+
+  return svg;
+}
+
+const STORAGE_PREFS_KEY = 'souls_chess_prefs_v1';
+const STORAGE_STATS_KEY = 'souls_chess_stats_v1';
+const STORAGE_RUN_KEY = 'souls_chess_active_run_v1';
+
+/**
+ * Tiny zero-dep 1-ply safety-net mover used ONLY if neither Maia-3 nor Stockfish
+ * binaries have been placed in ./vendor/ yet, so the UI remains immediately testable.
+ */
+function pickEmergencyLocalMove(chess) {
+  const moves = chess.legalMoves();
+  if (!moves.length) return null;
+  const pieceVal = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
+  let best = [];
+  let bestScore = -1e9;
+  for (const m of moves) {
+    let score = Math.random() * 0.6;
+    if (m.captured) score += (pieceVal[m.captured] || 1) * 3 - (pieceVal[m.piece] || 0) * 0.25;
+    if (m.promotion) score += 8;
+    const toRow = m.to >> 3;
+    const toCol = m.to & 7;
+    if (toRow >= 2 && toRow <= 5 && toCol >= 2 && toCol <= 5) score += 0.4;
+    if (score > bestScore + 0.05) {
+      bestScore = score;
+      best = [m];
+    } else if (Math.abs(score - bestScore) <= 0.05) {
+      best.push(m);
+    }
+  }
+  return best[Math.floor(Math.random() * best.length)].uci;
+}
+
+class SoulsChessApp {
+  constructor() {
+    this.chess = new Chess();
+    this.audio = new SoulsAudio();
+    this.maia = new Maia3Engine();
+    this.judge = new StockfishJudge();
+
+    this.prefs = this._sanitizePrefs(this._loadJson(STORAGE_PREFS_KEY, {}));
+    setLocale(this.prefs.locale);
+    this.stats = this._sanitizeStats(this._loadJson(STORAGE_STATS_KEY, {}));
+
+    this.cleanMoves = 0;
+    this.noHitEligible = true;
+    this.activeBossStyle = null;
+    this.stylePopoverOpen = false;
+    this.runFlaskCap = this.prefs.flaskCap;
+    this.flasksSpent = 0;
+    this.flasksLeft = this.prefs.flaskCap;
+    this.flaskAnimTimer = null;
+    this.turnToken = 0;
+    this.maiaReadyState = 'loading';  // loading | ready | unavailable
+    this.judgeReadyState = 'loading'; // loading | ready | unavailable
+    this.maiaBootRes = null;
+    this.judgeBootRes = null;
+    this.maiaBootPromise = null;
+    this.judgeBootPromise = null;
+    this.maiaLoadPct = 0;
+    this.maiaLoadLabel = t('load.maia');
+    this.enginesBooted = false;
+    this.overlayActive = false;
+    this.overlayPromptKey = 'splash.promptBoardHtml';
+    this.splashShownAt = 0;
+    this.splashDismissTimer = null;
+    this.postMortem = null;
+    this.pendingMissedWin = null;
+    this.missedWinTimer = null;
+    this.vitalityHitTimer = null;
+    this.lastVitalityEval = null;
+    this.replayVitalityEval = null;
+    this.lastOverlayKind = null;
+    this.toastTimer = null;
+    this.copyResetTimer = null;
+    this._bossDelayTimer = null;
+    this._deferredBossTurn = null;
+    this._settingsOpenSnapshot = null;
+    this._turnUiThinking = false;
+    this._turnUiCustomKey = null;
+
+    // Per-game evaluated player moves for slow-bleed detection & turning-point review
+    this.moveEvalLog = [];
+    this.deepLostStreak = 0;
+    this.bleedOutContinued = false;
+
+    // Baseline Stockfish eval keyed by FEN before player's move
+    this.baselineFen = null;
+    this.baselinePromise = null;
+
+    this._cacheDom();
+    applyDomTranslations(document);
+    this.board = new SoulsBoard(this.dom.boardMount, {
+      orientation: this.prefs.playerColor,
+      onMove: (moveSpec) => this._handlePlayerMove(moveSpec)
+    });
+
+    this._applyPrefsToUi();
+    this._bindUi();
+    this._restoreOrStartRun();
+    this._bootEngines();
+  }
+
+  _cacheDom() {
+    const id = (s) => document.getElementById(s);
+    this.dom = {
+      appShell: id('appShell'),
+      engineSubtitle: id('engineSubtitle'),
+      bossSelect: id('bossSelect'),
+      sideSelect: id('sideSelect'),
+      btnRestart: id('btnRestart'),
+      btnMute: id('btnMute'),
+      iconSoundOn: id('iconSoundOn'),
+      iconSoundOff: id('iconSoundOff'),
+      btnHelp: id('btnHelp'),
+      btnSettings: id('btnSettings'),
+      deathModeControl: id('deathModeControl'),
+      deathModeHint: id('deathModeHint'),
+      engineStatusPill: id('engineStatusPill'),
+      engineDot: id('engineDot'),
+      enginePillText: id('enginePillText'),
+      loadProgressWrap: id('loadProgressWrap'),
+      loadProgressLabel: id('loadProgressLabel'),
+      loadProgressPct: id('loadProgressPct'),
+      loadProgressFill: id('loadProgressFill'),
+      matchBarBtn: id('matchBarBtn'),
+      bossTitle: id('bossTitle'),
+      bossStyleBadge: id('bossStyleBadge'),
+      bossStylePopover: id('bossStylePopover'),
+      bspBossFull: id('bspBossFull'),
+      btnCloseStylePopover: id('btnCloseStylePopover'),
+      bossStyleLegendList: id('bossStyleLegendList'),
+      bossEloTag: id('bossEloTag'),
+      matchModeTag: id('matchModeTag'),
+      flaskBadge: id('flaskBadge'),
+      flaskCount: id('flaskCount'),
+      noHitBadge: id('noHitBadge'),
+      turnStatus: id('turnStatus'),
+      boardFrame: id('boardFrame'),
+      replayBanner: id('replayBanner'),
+      replayBannerText: id('replayBannerText'),
+      boardMount: id('boardMount'),
+      vitalityHud: id('vitalityHud'),
+      vitalityState: id('vitalityState'),
+      vitalityEval: id('vitalityEval'),
+      vitalityBar: id('vitalityBar'),
+      vitalityFill: id('vitalityFill'),
+      missedWinBanner: id('missedWinBanner'),
+      missedWinText: id('missedWinText'),
+      btnInspectMissed: id('btnInspectMissed'),
+      btnDismissMissed: id('btnDismissMissed'),
+      toastBanner: id('toastBanner'),
+      statusFooter: id('statusFooter'),
+      statClean: id('statClean'),
+      statBest: id('statBest'),
+      btnUndo: id('btnUndo'),
+      btnResign: id('btnResign'),
+      btnCopyPgn: id('btnCopyPgn'),
+      soulsOverlay: id('soulsOverlay'),
+      overlayTag: id('overlayTag'),
+      overlayTitle: id('overlayTitle'),
+      overlayDiagnosis: id('overlayDiagnosis'),
+      overlayPrompt: id('overlayPrompt'),
+      postMortemPanel: id('postMortemPanel'),
+      pmBadge: id('pmBadge'),
+      pmEval: id('pmEval'),
+      pmBestHint: id('pmBestHint'),
+      pmGameToggle: id('pmGameToggle'),
+      pmBossRow: id('pmBossRow'),
+      pmBossTitle: id('pmBossTitle'),
+      pmBossStyleBadge: id('pmBossStyleBadge'),
+      pmHeadline: id('pmHeadline'),
+      btnPmToggleSteps: id('btnPmToggleSteps'),
+      btnPmToggleStepsLabel: id('btnPmToggleStepsLabel'),
+      pmReplayCollapse: id('pmReplayCollapse'),
+      pmReplaySection: id('pmReplaySection'),
+      pmStepCaption: id('pmStepCaption'),
+      btnPmBefore: id('btnPmBefore'),
+      btnPmPrev: id('btnPmPrev'),
+      btnPmPlay: id('btnPmPlay'),
+      iconPmPlay: id('iconPmPlay'),
+      iconPmPause: id('iconPmPause'),
+      btnPmNext: id('btnPmNext'),
+      btnPmEnd: id('btnPmEnd'),
+      pmChips: id('pmChips'),
+      btnPmResume: id('btnPmResume'),
+      btnPmResumeLabel: id('btnPmResumeLabel'),
+      btnPmRollback: id('btnPmRollback'),
+      btnPmRollbackLabel: id('btnPmRollbackLabel'),
+      btnPmRestart: id('btnPmRestart'),
+      btnPmRestartLabel: id('btnPmRestartLabel'),
+      btnPmCopy: id('btnPmCopy'),
+      btnPmCopyLabel: id('btnPmCopyLabel'),
+      btnPmCopyExt: id('btnPmCopyExt'),
+      settingsModal: id('settingsModal'),
+      btnCloseSettingsX: id('btnCloseSettingsX'),
+      btnCloseSettings: id('btnCloseSettings'),
+      strictnessControl: id('strictnessControl'),
+      judgeStrictnessHint: id('judgeStrictnessHint'),
+      missedWinControl: id('missedWinControl'),
+      missedWinHint: id('missedWinHint'),
+      toggleSlowBleed: id('toggleSlowBleed'),
+      flaskControl: id('flaskControl'),
+      flaskCapHint: id('flaskCapHint'),
+      bossPaceControl: id('bossPaceControl'),
+      bossPaceHint: id('bossPaceHint'),
+      toggleBossStyles: id('toggleBossStyles'),
+      languageControl: id('languageControl'),
+      helpLangControl: id('helpLangControl'),
+      displayModeControl: id('displayModeControl'),
+      displayModeHint: id('displayModeHint'),
+      toggleThreat: id('toggleThreat'),
+      toggleAudio: id('toggleAudio'),
+      diagMaia: id('diagMaia'),
+      diagJudge: id('diagJudge'),
+      vendorSetupHint: id('vendorSetupHint'),
+      bossLedger: id('bossLedger'),
+      btnResetStats: id('btnResetStats'),
+      helpModal: id('helpModal'),
+      btnCloseHelpX: id('btnCloseHelpX'),
+      btnCloseHelp: id('btnCloseHelp'),
+      btnHelpOpenSettings: id('btnHelpOpenSettings')
+    };
+  }
+
+  _loadJson(key, fallback) {
+    try {
+      const raw = localStorage.getItem(key);
+      if (!raw) return fallback;
+      const parsed = JSON.parse(raw);
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+        return fallback;
+      }
+      return parsed;
+    } catch {
+      return fallback;
+    }
+  }
+
+  _resolveSideColor(sideMode) {
+    if (sideMode === 'w' || sideMode === 'b') return sideMode;
+    return Math.random() < 0.5 ? 'w' : 'b';
+  }
+
+  _sanitizePrefs(raw) {
+    const validElos = new Set(BOSS_ROSTER.map((b) => b.elo));
+    const validModes = new Set(['blunder', 'checkmate']);
+    const validSides = new Set(['random', 'w', 'b']);
+    const validFlasks = new Set([0, 1, 3, -1]);
+    const validStrictness = new Set(['standard', 'strict']);
+    const validMissedWin = new Set(['pause', 'hint', 'off']);
+    const elo = Number(raw?.bossElo);
+    const rawFlask = Number(raw?.flaskCap);
+    const sideMode = validSides.has(raw?.sideMode) ? raw.sideMode : 'random';
+
+    // Migrate legacy Casual ('off') mode cleanly to Checkmate mode
+    let deathMode = 'blunder';
+    if (raw?.deathMode === 'off') {
+      deathMode = 'checkmate';
+    } else if (validModes.has(raw?.deathMode)) {
+      deathMode = raw.deathMode;
+    }
+
+    // Backward-compatible migration from legacy judgeTier ('souls' | 'ruthless') & thresholdCp
+    let judgeStrictness = 'standard';
+    if (validStrictness.has(raw?.judgeStrictness)) {
+      judgeStrictness = raw.judgeStrictness;
+    } else if (raw?.judgeTier === 'ruthless') {
+      judgeStrictness = 'strict';
+    } else if (raw?.judgeTier === 'souls' || Number(raw?.thresholdCp) === 350) {
+      judgeStrictness = 'standard';
+    }
+
+    let missedWinMode = 'hint';
+    if (validMissedWin.has(raw?.missedWinMode)) {
+      missedWinMode = raw.missedWinMode;
+    } else if (raw?.judgeTier === 'ruthless') {
+      missedWinMode = 'pause';
+    } else if (raw?.judgeTier === 'souls') {
+      missedWinMode = 'hint';
+    }
+
+    // Slow Bleed (BLED OUT) is on by default everywhere in Souls mode
+    const slowBleed = typeof raw?.slowBleed === 'boolean' ? raw.slowBleed : true;
+    const bossPace = raw?.bossPace === 'human' ? 'human' : 'snappy';
+    const displayMode = raw?.displayMode === 'simple' ? 'simple' : 'standard';
+    const locale = detectInitialLocale(raw?.locale);
+
+    return {
+      bossElo: validElos.has(elo) ? elo : 1000,
+      sideMode,
+      playerColor: this._resolveSideColor(sideMode),
+      deathMode,
+      judgeStrictness,
+      missedWinMode,
+      slowBleed,
+      showVitalityEval: Boolean(raw?.showVitalityEval),
+      flaskCap: validFlasks.has(rawFlask) ? rawFlask : 3,
+      bossPace,
+      bossStyles: Boolean(raw?.bossStyles),
+      displayMode,
+      locale,
+      showThreat: Boolean(raw?.showThreat),
+      muted: Boolean(raw?.muted)
+    };
+  }
+
+  _isSimpleMode() {
+    return this.prefs?.displayMode === 'simple';
+  }
+
+  _sanitizeCountMap(obj) {
+    const out = {};
+    if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return out;
+    for (const b of BOSS_ROSTER) {
+      const k = String(b.elo);
+      const v = Number(obj[k]);
+      if (Number.isFinite(v) && v > 0) {
+        out[k] = Math.floor(v);
+      }
+    }
+    return out;
+  }
+
+  _sanitizeStats(raw) {
+    const best = Number(raw?.bestStreak);
+    return {
+      bestStreak: Number.isFinite(best) && best > 0 ? Math.floor(best) : 0,
+      bossKills: this._sanitizeCountMap(raw?.bossKills),
+      bossDeaths: this._sanitizeCountMap(raw?.bossDeaths),
+      bossBestStreak: this._sanitizeCountMap(raw?.bossBestStreak)
+    };
+  }
+
+  _savePrefs() {
+    try {
+      localStorage.setItem(STORAGE_PREFS_KEY, JSON.stringify(this.prefs));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }
+
+  _saveStats() {
+    try {
+      localStorage.setItem(STORAGE_STATS_KEY, JSON.stringify(this.stats));
+    } catch {
+      // Ignore
+    }
+  }
+
+  _saveActiveRun() {
+    if (
+      this.chess.isGameOver() ||
+      (this.postMortem && (!this.postMortem.allowResume || this.postMortem.kind === 'died'))
+    ) {
+      return;
+    }
+    // Don't persist an unplayed opening position (even after Boss's automatic 1st move as White)
+    // so reloading before the player acts re-evaluates Random side cleanly.
+    const minPlayerPlies = this.prefs.playerColor === 'b' ? 2 : 1;
+    if (this.chess.history.length < minPlayerPlies && this.flasksSpent === 0) {
+      this._clearActiveRun();
+      return;
+    }
+    try {
+      const payload = {
+        startFen: this.chess.startFen,
+        moves: this.chess.uciHistory(),
+        bossElo: this.prefs.bossElo,
+        bossStyle: this._getEffectiveBossStyle(),
+        playerColor: this.prefs.playerColor,
+        cleanMoves: this.cleanMoves,
+        noHitEligible: this.noHitEligible,
+        flasksLeft: this.flasksLeft,
+        flasksSpent: this.flasksSpent,
+        runFlaskCap: this.runFlaskCap
+      };
+      localStorage.setItem(STORAGE_RUN_KEY, JSON.stringify(payload));
+    } catch {
+      // Ignore
+    }
+  }
+
+  _clearActiveRun() {
+    try {
+      localStorage.removeItem(STORAGE_RUN_KEY);
+    } catch {
+      // Ignore
+    }
+  }
+
+  _playAudio(methodName) {
+    try {
+      this.audio?.[methodName]?.();
+    } catch {
+      // Never let Web Audio or stale-cached audio.js errors stall gameplay/UI
+    }
+  }
+
+  _syncBossSelectLabels() {
+    if (!this.dom.bossSelect) return;
+    for (const opt of this.dom.bossSelect.options) {
+      const elo = Number(opt.value);
+      const boss = getBossMeta(elo);
+      opt.textContent = `${boss.elo} · ${boss.name}`;
+    }
+  }
+
+  _setLocale(nextLocale) {
+    const normalized = normalizeLocale(nextLocale);
+    if (!normalized || normalized === this.prefs.locale) return;
+    this.prefs.locale = normalized;
+    setLocale(normalized);
+    this._savePrefs();
+
+    applyDomTranslations(document);
+    this._applyPrefsToUi();
+    this._updateEngineDiagnostics();
+    this._renderBossLedger();
+    this._updateTurnUi(this._turnUiThinking, this._turnUiCustomKey);
+    if (this.postMortem) {
+      this._rebuildOpenPostMortem({ resetExpandedForMode: false });
+    }
+  }
+
+  _applyPrefsToUi() {
+    const loc = getLocale();
+    this._syncBossSelectLabels();
+    this.dom.bossSelect.value = String(this.prefs.bossElo);
+    this.dom.sideSelect.value = this.prefs.sideMode;
+    this.audio.setMuted(this.prefs.muted);
+    this.dom.toggleAudio.checked = !this.prefs.muted;
+    this.dom.iconSoundOn.classList.toggle('hidden', this.prefs.muted);
+    this.dom.iconSoundOff.classList.toggle('hidden', !this.prefs.muted);
+    this.dom.btnMute.setAttribute('aria-pressed', String(this.prefs.muted));
+    this.dom.toggleThreat.checked = Boolean(this.prefs.showThreat);
+
+    for (const ctrl of [this.dom.languageControl, this.dom.helpLangControl]) {
+      if (!ctrl) continue;
+      for (const btn of ctrl.querySelectorAll('.seg-btn')) {
+        const active = btn.dataset.locale === this.prefs.locale;
+        btn.classList.toggle('active', active);
+        btn.setAttribute('aria-checked', String(active));
+      }
+    }
+
+    for (const btn of this.dom.deathModeControl.querySelectorAll('.seg-btn')) {
+      const active = btn.dataset.mode === this.prefs.deathMode;
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-checked', String(active));
+    }
+    if (this.dom.deathModeHint) {
+      this.dom.deathModeHint.textContent = this.prefs.deathMode === 'checkmate'
+        ? t('settings.deathModeHintCheckmate')
+        : t('settings.deathModeHintSouls');
+    }
+
+    if (this.dom.strictnessControl) {
+      for (const btn of this.dom.strictnessControl.querySelectorAll('.seg-btn')) {
+        const active = btn.dataset.strictness === this.prefs.judgeStrictness;
+        btn.classList.toggle('active', active);
+        btn.setAttribute('aria-checked', String(active));
+      }
+    }
+    if (this.dom.judgeStrictnessHint) {
+      this.dom.judgeStrictnessHint.textContent = this.prefs.judgeStrictness === 'strict'
+        ? t('settings.strictnessHintStrict')
+        : t('settings.strictnessHintStandard');
+    }
+    if (this.dom.missedWinControl) {
+      for (const btn of this.dom.missedWinControl.querySelectorAll('.seg-btn')) {
+        const active = btn.dataset.missed === this.prefs.missedWinMode;
+        btn.classList.toggle('active', active);
+        btn.setAttribute('aria-checked', String(active));
+      }
+    }
+    if (this.dom.missedWinHint) {
+      this.dom.missedWinHint.textContent = this.prefs.missedWinMode === 'pause'
+        ? t('settings.missedWinHintPause')
+        : this.prefs.missedWinMode === 'off'
+          ? t('settings.missedWinHintOff')
+          : t('settings.missedWinHintHint');
+    }
+    if (this.dom.toggleSlowBleed) {
+      this.dom.toggleSlowBleed.checked = Boolean(this.prefs.slowBleed);
+    }
+    if (this.dom.flaskControl) {
+      for (const btn of this.dom.flaskControl.querySelectorAll('.seg-btn')) {
+        const active = Number(btn.dataset.flasks) === Number(this.prefs.flaskCap);
+        btn.classList.toggle('active', active);
+        btn.setAttribute('aria-checked', String(active));
+      }
+    }
+    if (this.dom.flaskCapHint) {
+      const cap = this.prefs.flaskCap;
+      if (cap === 0) {
+        this.dom.flaskCapHint.textContent = t('settings.hourglassesHintIronman');
+      } else if (cap === -1) {
+        this.dom.flaskCapHint.textContent = t('settings.hourglassesHintPractice');
+      } else {
+        const unit = loc === 'pl'
+          ? pluralPl(cap, 'Klepsydra', 'Klepsydry', 'Klepsydr')
+          : pluralEn(cap, 'Hourglass', 'Hourglasses');
+        this.dom.flaskCapHint.textContent = t('settings.hourglassesHintCount', { cap, unit });
+      }
+    }
+    if (this.dom.bossPaceControl) {
+      for (const btn of this.dom.bossPaceControl.querySelectorAll('.seg-btn')) {
+        const active = btn.dataset.pace === this.prefs.bossPace;
+        btn.classList.toggle('active', active);
+        btn.setAttribute('aria-checked', String(active));
+      }
+    }
+    if (this.dom.bossPaceHint) {
+      this.dom.bossPaceHint.textContent = this.prefs.bossPace === 'human'
+        ? t('settings.bossPaceHintHuman')
+        : t('settings.bossPaceHintSnappy');
+    }
+    if (this.dom.toggleBossStyles) {
+      this.dom.toggleBossStyles.checked = Boolean(this.prefs.bossStyles);
+    }
+    if (this.dom.appShell) {
+      this.dom.appShell.classList.toggle('simple-mode', this._isSimpleMode());
+    }
+    if (this.dom.displayModeControl) {
+      for (const btn of this.dom.displayModeControl.querySelectorAll('.seg-btn')) {
+        const active = btn.dataset.display === this.prefs.displayMode;
+        btn.classList.toggle('active', active);
+        btn.setAttribute('aria-checked', String(active));
+      }
+    }
+    if (this.dom.displayModeHint) {
+      this.dom.displayModeHint.textContent = this._isSimpleMode()
+        ? t('settings.interfaceHintSimple')
+        : t('settings.interfaceHintStandard');
+    }
+    if (this.pendingMissedWin) {
+      this._renderMissedWinPillText();
+    }
+    if (this.dom.btnUndo) {
+      this.dom.btnUndo.title = this.prefs.deathMode === 'blunder'
+        ? t('footer.undoTitleSouls')
+        : t('footer.undoTitleCheckmate');
+    }
+    if (this.postMortem) {
+      this._updateVitalityBar(this.replayVitalityEval ?? this.lastVitalityEval, { isReplayPreview: true });
+    } else {
+      this._updateVitalityBar(this.lastVitalityEval);
+    }
+    this._renderFlasks();
+    this._renderBossHeader();
+    if (this.dom.matchModeTag) {
+      const isCheckmate = this.prefs.deathMode === 'checkmate';
+      this.dom.matchModeTag.textContent = isCheckmate ? t('stage.modeCheckmate') : t('stage.modeSouls');
+      this.dom.matchModeTag.classList.toggle('is-checkmate', isCheckmate);
+    }
+    this._renderStats();
+  }
+
+  _rollBossStyle() {
+    return BOSS_STYLE_IDS[Math.floor(Math.random() * BOSS_STYLE_IDS.length)];
+  }
+
+  _getEffectiveBossStyle(styleOverride = undefined) {
+    if (styleOverride !== undefined) {
+      return isValidBossStyle(styleOverride) ? styleOverride : null;
+    }
+    return this.prefs.bossStyles && isValidBossStyle(this.activeBossStyle)
+      ? this.activeBossStyle
+      : null;
+  }
+
+  _renderStyleBadgeEl(el, styleId, genderPl, { showLabel = false } = {}) {
+    if (!el) return;
+    const meta = getBossStyleMeta(styleId, genderPl);
+    el.classList.remove('style-relentless', 'style-trickster', 'style-steadfast', 'style-schemer');
+    if (!meta) {
+      el.classList.add('hidden');
+      el.title = '';
+      el.removeAttribute('aria-label');
+      el.replaceChildren();
+      return;
+    }
+    el.classList.remove('hidden');
+    el.classList.add(`style-${meta.id}`);
+    el.title = meta.tooltip;
+    el.setAttribute('aria-label', t('bossStyle.inspectAria', { style: meta.tooltip }));
+    const nodes = [createStyleIconSvg(meta.id)];
+    if (showLabel) {
+      const labelEl = document.createElement('span');
+      labelEl.className = 'boss-style-label';
+      labelEl.textContent = meta.label;
+      nodes.push(labelEl);
+    }
+    el.replaceChildren(...nodes);
+  }
+
+  _renderBossHeader() {
+    const boss = getBossMeta(this.prefs.bossElo);
+    const styleId = this._getEffectiveBossStyle();
+    const displayTitle = formatBossTitle(boss.elo, styleId);
+    this.dom.bossTitle.textContent = displayTitle;
+    this.dom.bossTitle.title = styleId ? displayTitle : '';
+    this._renderStyleBadgeEl(this.dom.bossStyleBadge, styleId, boss.genderPl, { showLabel: false });
+    this.dom.bossEloTag.textContent = String(boss.elo);
+    if (!styleId && this.stylePopoverOpen) {
+      this._closeStylePopover();
+    } else if (this.stylePopoverOpen) {
+      this._renderStylePopoverContent();
+    }
+  }
+
+  _renderStylePopoverContent() {
+    if (!this.dom.bossStyleLegendList) return;
+    const boss = getBossMeta(this.prefs.bossElo);
+    const activeStyle = this._getEffectiveBossStyle();
+    if (this.dom.bspBossFull) {
+      this.dom.bspBossFull.textContent = `${formatBossTitle(boss.elo, activeStyle)} · ${boss.elo}`;
+    }
+
+    const frag = document.createDocumentFragment();
+    for (const sid of BOSS_STYLE_IDS) {
+      const meta = getBossStyleMeta(sid, boss.genderPl);
+      if (!meta) continue;
+      const isActive = sid === activeStyle;
+
+      const li = document.createElement('li');
+      li.className = isActive ? `bsp-item style-${sid} is-active` : `bsp-item style-${sid}`;
+
+      const iconWrap = document.createElement('span');
+      iconWrap.className = `boss-style-pill style-${sid}`;
+      iconWrap.appendChild(createStyleIconSvg(sid));
+
+      const textWrap = document.createElement('div');
+      textWrap.className = 'bsp-text';
+
+      const nameRow = document.createElement('div');
+      nameRow.className = 'bsp-name-row';
+
+      const nameEl = document.createElement('span');
+      nameEl.className = 'bsp-name';
+      nameEl.textContent = meta.label;
+      nameRow.appendChild(nameEl);
+
+      if (isActive) {
+        const activeTag = document.createElement('span');
+        activeTag.className = 'bsp-active-tag';
+        activeTag.textContent = t('bossStyle.activeTag');
+        nameRow.appendChild(activeTag);
+      }
+
+      const descEl = document.createElement('span');
+      descEl.className = 'bsp-desc';
+      descEl.textContent = meta.desc;
+
+      textWrap.append(nameRow, descEl);
+      li.append(iconWrap, textWrap);
+      frag.appendChild(li);
+    }
+    this.dom.bossStyleLegendList.replaceChildren(frag);
+  }
+
+  _openStylePopover({ scrollIntoView = false } = {}) {
+    if (!this.dom.bossStylePopover || !this._getEffectiveBossStyle()) return;
+    this.stylePopoverOpen = true;
+    this._renderStylePopoverContent();
+    this.dom.bossStylePopover.classList.remove('hidden');
+    this.dom.bossStylePopover.parentElement?.classList.add('style-popover-open');
+    this.dom.bossStyleBadge?.setAttribute('aria-expanded', 'true');
+    this.dom.pmBossStyleBadge?.setAttribute('aria-expanded', 'true');
+    if (scrollIntoView && typeof this.dom.bossStylePopover.scrollIntoView === 'function') {
+      const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+      this.dom.bossStylePopover.scrollIntoView({
+        block: 'nearest',
+        behavior: reduced ? 'auto' : 'smooth'
+      });
+    }
+  }
+
+  _closeStylePopover() {
+    if (!this.stylePopoverOpen && this.dom.bossStylePopover?.classList.contains('hidden')) return;
+    this.stylePopoverOpen = false;
+    this.dom.bossStylePopover?.classList.add('hidden');
+    this.dom.bossStylePopover?.parentElement?.classList.remove('style-popover-open');
+    this.dom.bossStyleBadge?.setAttribute('aria-expanded', 'false');
+    this.dom.pmBossStyleBadge?.setAttribute('aria-expanded', 'false');
+  }
+
+  _toggleStylePopover(opts = {}) {
+    if (this.stylePopoverOpen) {
+      this._closeStylePopover();
+    } else {
+      this._openStylePopover(opts);
+    }
+  }
+
+  _bindUi() {
+    this.dom.bossSelect.addEventListener('change', () => {
+      this.prefs.bossElo = Number(this.dom.bossSelect.value);
+      this._savePrefs();
+      this._applyPrefsToUi();
+      if (!this.dom.settingsModal?.open) {
+        this.startFreshGame();
+      }
+    });
+
+    this.dom.sideSelect.addEventListener('change', () => {
+      const val = this.dom.sideSelect.value;
+      this.prefs.sideMode = val === 'w' || val === 'b' ? val : 'random';
+      this._savePrefs();
+      this._applyPrefsToUi();
+      if (!this.dom.settingsModal?.open) {
+        this.startFreshGame();
+      }
+    });
+
+    this.dom.btnRestart.addEventListener('click', () => {
+      this._playAudio('playRestart');
+      this.startFreshGame();
+    });
+
+    this.dom.btnMute.addEventListener('click', () => this._toggleMute());
+
+    this.dom.deathModeControl.addEventListener('click', (e) => {
+      const btn = e.target.closest('.seg-btn');
+      if (!btn || !btn.dataset.mode) return;
+      const nextMode = btn.dataset.mode === 'checkmate' ? 'checkmate' : 'blunder';
+      const prevMode = this.prefs.deathMode;
+      this.prefs.deathMode = nextMode;
+      // Switching into Souls mode mid-game after unjudged moves breaks NO-HIT eligibility
+      if (prevMode !== 'blunder' && this.prefs.deathMode === 'blunder' && this.chess.history.length > 0) {
+        this.noHitEligible = false;
+        this.cleanMoves = 0;
+        this._saveActiveRun();
+      }
+      if (this.prefs.deathMode !== 'blunder') {
+        this._hideMissedWinPill();
+        this.lastVitalityEval = null;
+      }
+      this._savePrefs();
+      this._applyPrefsToUi();
+      this._updateTurnUi();
+      if (this.postMortem && !this.overlayActive) {
+        this._renderPostMortemPanel();
+      }
+      // If switched into Souls mode mid-game, ensure baseline eval is primed
+      if (
+        this.prefs.deathMode === 'blunder' &&
+        !this.postMortem &&
+        this.chess.turn === this.prefs.playerColor &&
+        !this.chess.isGameOver()
+      ) {
+        this._primeBaselineEval();
+      }
+      if (!this.dom.settingsModal?.open) {
+        this._showToast(
+          this.prefs.deathMode === 'blunder'
+            ? (this.prefs.flaskCap === 0 ? t('toast.soulsIronman') : t('toast.soulsMode'))
+            : t('toast.checkmateMode')
+        );
+      }
+    });
+
+    if (this.dom.strictnessControl) {
+      this.dom.strictnessControl.addEventListener('click', (e) => {
+        const btn = e.target.closest('.seg-btn');
+        if (!btn || !btn.dataset.strictness) return;
+        this.prefs.judgeStrictness = btn.dataset.strictness === 'strict' ? 'strict' : 'standard';
+        this._savePrefs();
+        this._applyPrefsToUi();
+      });
+    }
+
+    if (this.dom.missedWinControl) {
+      this.dom.missedWinControl.addEventListener('click', (e) => {
+        const btn = e.target.closest('.seg-btn');
+        if (!btn || !btn.dataset.missed) return;
+        const val = btn.dataset.missed;
+        this.prefs.missedWinMode = (val === 'pause' || val === 'off') ? val : 'hint';
+        if (this.prefs.missedWinMode === 'off') {
+          this._hideMissedWinPill();
+        }
+        this._savePrefs();
+        this._applyPrefsToUi();
+      });
+    }
+
+    if (this.dom.toggleSlowBleed) {
+      this.dom.toggleSlowBleed.addEventListener('change', () => {
+        this.prefs.slowBleed = this.dom.toggleSlowBleed.checked;
+        this._savePrefs();
+        if (this.postMortem) {
+          this._updateVitalityBar(this.replayVitalityEval ?? this.lastVitalityEval, { isReplayPreview: true });
+        } else {
+          this._updateVitalityBar(this.lastVitalityEval);
+        }
+      });
+    }
+
+    if (this.dom.vitalityHud) {
+      this.dom.vitalityHud.addEventListener('click', () => {
+        if (this._isSimpleMode()) return;
+        this.prefs.showVitalityEval = !this.prefs.showVitalityEval;
+        this._savePrefs();
+        if (this.postMortem) {
+          this._updateVitalityBar(this.replayVitalityEval ?? this.lastVitalityEval, { isReplayPreview: true });
+        } else {
+          this._updateVitalityBar(this.lastVitalityEval);
+        }
+      });
+    }
+
+    this.dom.flaskControl.addEventListener('click', (e) => {
+      const btn = e.target.closest('.seg-btn');
+      if (!btn || btn.dataset.flasks === undefined) return;
+      const nextCap = Number(btn.dataset.flasks);
+      const prevCap = this.prefs.flaskCap;
+      this.prefs.flaskCap = nextCap;
+      this._savePrefs();
+
+      const beforeFirstPlayerMove =
+        this.chess.history.length === 0 && this.flasksSpent === 0;
+      if (beforeFirstPlayerMove) {
+        this.runFlaskCap = nextCap;
+        this.flasksLeft = nextCap;
+      } else if (nextCap === -1) {
+        this.flasksLeft = -1;
+        this.noHitEligible = false;
+      } else {
+        const effectiveCap = this.runFlaskCap === -1
+          ? nextCap
+          : Math.min(this.runFlaskCap, nextCap);
+        this.runFlaskCap = effectiveCap;
+        this.flasksLeft = Math.max(0, effectiveCap - this.flasksSpent);
+        if (nextCap > effectiveCap && nextCap > prevCap) {
+          const unit = getLocale() === 'pl'
+            ? pluralPl(nextCap, 'Klepsydra', 'Klepsydry', 'Klepsydr')
+            : pluralEn(nextCap, 'Hourglass', 'Hourglasses');
+          this._showToast(t('toast.newCapNextRestart', { cap: nextCap, unit }));
+        }
+      }
+
+      this._applyPrefsToUi();
+      this._saveActiveRun();
+      if (this.postMortem && !this.overlayActive) {
+        this._renderPostMortemPanel();
+      }
+    });
+
+    if (this.dom.bossPaceControl) {
+      this.dom.bossPaceControl.addEventListener('click', (e) => {
+        const btn = e.target.closest('.seg-btn');
+        if (!btn || !btn.dataset.pace) return;
+        this.prefs.bossPace = btn.dataset.pace === 'human' ? 'human' : 'snappy';
+        this._savePrefs();
+        this._applyPrefsToUi();
+      });
+    }
+
+    if (this.dom.toggleBossStyles) {
+      this.dom.toggleBossStyles.addEventListener('change', () => {
+        this.prefs.bossStyles = this.dom.toggleBossStyles.checked;
+        if (this.prefs.bossStyles) {
+          if (!isValidBossStyle(this.activeBossStyle)) {
+            this.activeBossStyle = this._rollBossStyle();
+          }
+        } else {
+          this.activeBossStyle = null;
+        }
+        this._savePrefs();
+        this._saveActiveRun();
+        this._applyPrefsToUi();
+        const effStyle = this._getEffectiveBossStyle();
+        if (this.pendingMissedWin) {
+          this.pendingMissedWin.bossStyle = effStyle;
+          this.pendingMissedWin.pgn = this._buildCurrentPgn(effStyle);
+        }
+        if (this.postMortem) {
+          this.postMortem.bossStyle = effStyle;
+          if (this.postMortem.blunderCtx) this.postMortem.blunderCtx.bossStyle = effStyle;
+          if (this.postMortem.bleedCtx) this.postMortem.bleedCtx.bossStyle = effStyle;
+          if (this.postMortem.gameEndCtx) this.postMortem.gameEndCtx.bossStyle = effStyle;
+          this._rebuildOpenPostMortem({ resetExpandedForMode: false });
+        }
+      });
+    }
+
+    for (const ctrl of [this.dom.languageControl, this.dom.helpLangControl]) {
+      if (!ctrl) continue;
+      ctrl.addEventListener('click', (e) => {
+        const btn = e.target.closest('.seg-btn');
+        if (!btn || !btn.dataset.locale) return;
+        this._setLocale(btn.dataset.locale);
+      });
+    }
+
+    if (this.dom.displayModeControl) {
+      this.dom.displayModeControl.addEventListener('click', (e) => {
+        const btn = e.target.closest('.seg-btn');
+        if (!btn || !btn.dataset.display) return;
+        const nextMode = btn.dataset.display === 'simple' ? 'simple' : 'standard';
+        if (nextMode === this.prefs.displayMode) return;
+        this.prefs.displayMode = nextMode;
+        this._savePrefs();
+        this._applyPrefsToUi();
+        if (this.postMortem) {
+          this._rebuildOpenPostMortem({ resetExpandedForMode: true });
+        }
+      });
+    }
+
+    this.dom.toggleThreat.addEventListener('change', () => {
+      this.prefs.showThreat = this.dom.toggleThreat.checked;
+      this._savePrefs();
+      if (this.postMortem) return;
+      if (!this.prefs.showThreat) {
+        this.board.clearArrows();
+      } else if (this.chess.turn === this.prefs.playerColor && !this.overlayActive) {
+        this._updateThreatArrow();
+      }
+    });
+
+    this.dom.toggleAudio.addEventListener('change', () => {
+      this.prefs.muted = !this.dom.toggleAudio.checked;
+      this._savePrefs();
+      this._applyPrefsToUi();
+    });
+
+    const openSettings = ({ scrollTarget = null } = {}) => {
+      this._closeStylePopover();
+      this._settingsOpenSnapshot = {
+        bossElo: this.prefs.bossElo,
+        sideMode: this.prefs.sideMode
+      };
+      this._renderBossLedger();
+      this.dom.settingsModal.showModal();
+      const body = this.dom.settingsModal.querySelector('.modal-body');
+      if (body && scrollTarget === 'top') {
+        body.scrollTop = 0;
+      } else if (body && typeof scrollTarget === 'string') {
+        const el = document.getElementById(scrollTarget);
+        if (el) {
+          const padTop = parseFloat(getComputedStyle(body).paddingTop) || 0;
+          body.scrollTop += el.getBoundingClientRect().top - body.getBoundingClientRect().top - padTop;
+        }
+      }
+    };
+    this.dom.btnSettings.addEventListener('click', () => openSettings());
+    this.dom.engineStatusPill.addEventListener('click', () => openSettings({ scrollTarget: 'settingsSecLedger' }));
+    this.dom.flaskBadge.addEventListener('click', () => openSettings({ scrollTarget: 'settingHourglasses' }));
+    if (this.dom.matchBarBtn) {
+      this.dom.matchBarBtn.addEventListener('click', () => openSettings({ scrollTarget: 'top' }));
+    }
+    if (this.dom.bossStyleBadge) {
+      this.dom.bossStyleBadge.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this._toggleStylePopover();
+      });
+    }
+    if (this.dom.pmBossStyleBadge) {
+      this.dom.pmBossStyleBadge.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this._toggleStylePopover({ scrollIntoView: true });
+      });
+    }
+    if (this.dom.btnCloseStylePopover) {
+      this.dom.btnCloseStylePopover.addEventListener('click', () => this._closeStylePopover());
+    }
+    document.addEventListener('pointerdown', (e) => {
+      if (!this.stylePopoverOpen) return;
+      const target = e.target;
+      if (
+        this.dom.bossStylePopover?.contains(target) ||
+        this.dom.bossStyleBadge?.contains(target) ||
+        this.dom.pmBossStyleBadge?.contains(target)
+      ) {
+        return;
+      }
+      this._closeStylePopover();
+    });
+
+    const closeSettings = () => this.dom.settingsModal.close();
+    this.dom.btnCloseSettingsX.addEventListener('click', closeSettings);
+    this.dom.btnCloseSettings.addEventListener('click', closeSettings);
+    this.dom.settingsModal.addEventListener('click', (e) => {
+      if (e.target === this.dom.settingsModal) closeSettings();
+    });
+    this.dom.settingsModal.addEventListener('close', () => {
+      const snap = this._settingsOpenSnapshot;
+      this._settingsOpenSnapshot = null;
+      if (snap && (snap.bossElo !== this.prefs.bossElo || snap.sideMode !== this.prefs.sideMode)) {
+        this.startFreshGame();
+      }
+    });
+
+    const openHelp = () => {
+      this._closeStylePopover();
+      if (this.dom.helpModal && !this.dom.helpModal.open) {
+        this.dom.helpModal.showModal();
+      }
+    };
+    const closeHelp = () => {
+      if (this.dom.helpModal?.open) {
+        this.dom.helpModal.close();
+      }
+    };
+    if (this.dom.btnHelp) {
+      this.dom.btnHelp.addEventListener('click', openHelp);
+    }
+    if (this.dom.btnCloseHelpX) {
+      this.dom.btnCloseHelpX.addEventListener('click', closeHelp);
+    }
+    if (this.dom.btnCloseHelp) {
+      this.dom.btnCloseHelp.addEventListener('click', closeHelp);
+    }
+    if (this.dom.btnHelpOpenSettings) {
+      this.dom.btnHelpOpenSettings.addEventListener('click', () => {
+        closeHelp();
+        openSettings();
+      });
+    }
+    if (this.dom.helpModal) {
+      this.dom.helpModal.addEventListener('click', (e) => {
+        if (e.target === this.dom.helpModal) closeHelp();
+      });
+    }
+
+    this.dom.btnResetStats.addEventListener('click', () => {
+      this.stats = { bestStreak: 0, bossKills: {}, bossDeaths: {}, bossBestStreak: {} };
+      this._saveStats();
+      this._renderStats();
+      this._renderBossLedger();
+      this._showToast(t('toast.ledgerCleared'));
+    });
+
+    this.dom.btnUndo.addEventListener('click', () => this._handleManualUndo());
+    this.dom.btnResign.addEventListener('click', () => this._handleResign());
+    this.dom.btnCopyPgn.addEventListener('click', () => this._copyPgn());
+
+    // Non-blocking Souls Missed Win pill actions
+    this.dom.btnInspectMissed.addEventListener('click', () => {
+      this._openNonLethalMissedWinInspect();
+    });
+    this.dom.btnDismissMissed.addEventListener('click', () => {
+      this._hideMissedWinPill();
+    });
+
+    // Phase 1 Splash dismiss -> enters Phase 2 unobstructed Post-Mortem
+    this.dom.soulsOverlay.addEventListener('click', () => {
+      this._dismissSplashToPostMortem();
+    });
+
+    // Phase 2 Post-Mortem controls
+    this.dom.btnPmResume.addEventListener('click', () => {
+      this._resumeFromNonLethalInspect();
+    });
+
+    this.dom.btnPmRollback.addEventListener('click', () => {
+      this._handleUndoFromDeath();
+    });
+
+    this.dom.btnPmRestart.addEventListener('click', () => {
+      this._playAudio('playRestart');
+      this.startFreshGame();
+    });
+
+    this.dom.btnPmCopy.addEventListener('click', () => {
+      this._copyPostMortemAnalysis();
+    });
+
+    this.dom.pmBestHint.addEventListener('click', () => {
+      this._handlePostMortemLineToggle();
+    });
+
+    this.dom.pmGameToggle.addEventListener('click', () => {
+      this._handlePostMortemGameToggle();
+    });
+
+    if (this.dom.btnPmToggleSteps) {
+      this.dom.btnPmToggleSteps.addEventListener('click', () => {
+        this._togglePostMortemSteps();
+      });
+    }
+
+    this.dom.btnPmBefore.addEventListener('click', () => {
+      if (this.postMortem?.steps?.length) {
+        this._goToPostMortemStep(0);
+      }
+    });
+
+    this.dom.btnPmPrev.addEventListener('click', () => {
+      if (this.postMortem && this.postMortem.stepIndex > 0) {
+        this._goToPostMortemStep(this.postMortem.stepIndex - 1);
+      }
+    });
+
+    this.dom.btnPmNext.addEventListener('click', () => {
+      if (this.postMortem && this.postMortem.stepIndex < this.postMortem.steps.length - 1) {
+        this._goToPostMortemStep(this.postMortem.stepIndex + 1);
+      }
+    });
+
+    this.dom.btnPmEnd.addEventListener('click', () => {
+      if (this.postMortem?.steps?.length) {
+        this._goToPostMortemStep(this.postMortem.steps.length - 1);
+      }
+    });
+
+    this.dom.btnPmPlay.addEventListener('click', () => {
+      this._togglePostMortemPlay();
+    });
+
+    // Keyboard shortcuts
+    window.addEventListener('keydown', (e) => {
+      if (e.repeat || this.dom.settingsModal.open || this.dom.helpModal?.open) return;
+      const tag = e.target?.tagName;
+      if (tag === 'SELECT' || tag === 'INPUT' || tag === 'TEXTAREA') return;
+
+      if (e.code === 'Escape' && this.stylePopoverOpen) {
+        e.preventDefault();
+        this._closeStylePopover();
+        return;
+      }
+
+      // Phase 1 splash: Space / Enter / Escape dismisses into Post-Mortem inspection
+      if (this.overlayActive) {
+        if (e.code === 'Space' || e.code === 'Enter' || e.code === 'Escape') {
+          e.preventDefault();
+          this._dismissSplashToPostMortem();
+        }
+        return;
+      }
+
+      // Phase 2 post-mortem keyboard navigation
+      if (this.postMortem) {
+        if (e.code === 'Escape' && this.postMortem.allowResume) {
+          e.preventDefault();
+          this._resumeFromNonLethalInspect();
+          return;
+        }
+        if (e.key === 'ArrowLeft' && this.postMortem.steps.length > 0) {
+          e.preventDefault();
+          if (!this.postMortem.stepsExpanded) this._setPostMortemStepsExpanded(true);
+          if (this.postMortem.stepIndex > 0) {
+            this._goToPostMortemStep(this.postMortem.stepIndex - 1);
+          }
+          return;
+        }
+        if (e.key === 'ArrowRight' && this.postMortem.steps.length > 0) {
+          e.preventDefault();
+          if (!this.postMortem.stepsExpanded) this._setPostMortemStepsExpanded(true);
+          if (this.postMortem.stepIndex < this.postMortem.steps.length - 1) {
+            this._goToPostMortemStep(this.postMortem.stepIndex + 1);
+          }
+          return;
+        }
+        if (e.key === 'Home' && this.postMortem.steps.length > 0) {
+          e.preventDefault();
+          if (!this.postMortem.stepsExpanded) this._setPostMortemStepsExpanded(true);
+          this._goToPostMortemStep(0);
+          return;
+        }
+        if (e.key === 'End' && this.postMortem.steps.length > 0) {
+          e.preventDefault();
+          if (!this.postMortem.stepsExpanded) this._setPostMortemStepsExpanded(true);
+          this._goToPostMortemStep(this.postMortem.steps.length - 1);
+          return;
+        }
+        if (e.code === 'Space' && tag !== 'BUTTON') {
+          e.preventDefault();
+          if (this._canAutoplayPostMortem(this.postMortem)) {
+            if (!this.postMortem.stepsExpanded) this._setPostMortemStepsExpanded(true);
+            this._togglePostMortemPlay();
+          } else if (
+            !this.postMortem.allowResume &&
+            !this.postMortem.isMistakeReview &&
+            !(this.postMortem.allowUndo && this._hasFlaskAvailable())
+          ) {
+            this._playAudio('playRestart');
+            this.startFreshGame();
+          }
+          return;
+        }
+        const canRestartKey = this.postMortem.allowRestart !== undefined
+          ? Boolean(this.postMortem.allowRestart)
+          : !this.postMortem.allowResume;
+        if (e.key.toLowerCase() === 'r' && !e.ctrlKey && !e.metaKey && !e.altKey && canRestartKey) {
+          e.preventDefault();
+          this._playAudio('playRestart');
+          this.startFreshGame();
+          return;
+        }
+      }
+
+      if (e.key === '?' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        e.preventDefault();
+        openHelp();
+        return;
+      }
+
+      if (e.key.toLowerCase() === 'm') {
+        this._toggleMute();
+      }
+    });
+
+    // Pause autoplay & hold boss turns cleanly when switching tabs/apps
+    document.addEventListener('visibilitychange', () => {
+      this._handleVisibilityChange();
+    });
+
+    // iOS Safari audio recovery: resume suspended/interrupted AudioContext on next user gesture
+    const unlockAudio = () => this.audio?.unlock?.();
+    window.addEventListener('pointerdown', unlockAudio, { capture: true, passive: true });
+    window.addEventListener('keydown', unlockAudio, { capture: true, passive: true });
+  }
+
+  _clearPendingBossDelay() {
+    if (this._bossDelayTimer !== null) {
+      clearTimeout(this._bossDelayTimer);
+      this._bossDelayTimer = null;
+    }
+    this._deferredBossTurn = null;
+  }
+
+  _handleVisibilityChange() {
+    if (document.hidden) {
+      // Immediately pause Post-Mortem autoplay while backgrounded
+      this._stopPostMortemAutoplay();
+
+      // Hold any active boss delay timer so moves never play silently in the background
+      if (this._bossDelayTimer !== null && this._deferredBossTurn?.active) {
+        clearTimeout(this._bossDelayTimer);
+        this._bossDelayTimer = null;
+        const remaining = Math.max(120, Math.round(this._deferredBossTurn.deadline - performance.now()));
+        this._deferredBossTurn = {
+          token: this._deferredBossTurn.token,
+          chosenUci: this._deferredBossTurn.chosenUci,
+          remainingMs: Math.min(remaining, 350),
+          active: false
+        };
+        if (!this.overlayActive && !this.postMortem && !this.chess.isGameOver()) {
+          this._updateTurnUi(true, 'turn.paused');
+        }
+      }
+      return;
+    }
+
+    // Tab became visible again: never call audioCtx.resume() here (iOS Safari forbids it);
+    // leave Post-Mortem autoplay paused until the user taps Play, and resume any deferred boss turn.
+    const pending = this._deferredBossTurn;
+    if (pending && !pending.active) {
+      this._deferredBossTurn = null;
+      if (
+        pending.token === this.turnToken &&
+        !this.overlayActive &&
+        !this.postMortem &&
+        !this.chess.isGameOver() &&
+        this.chess.turn !== this.prefs.playerColor
+      ) {
+        if (pending.chosenUci) {
+          this._updateTurnUi(true);
+          this._scheduleBossMoveCommit(pending.token, pending.chosenUci, pending.remainingMs ?? 220);
+        } else {
+          this._triggerBossTurn();
+        }
+      }
+    }
+  }
+
+  _toggleMute() {
+    this.prefs.muted = !this.prefs.muted;
+    this._savePrefs();
+    this._applyPrefsToUi();
+  }
+
+  _bootEngines() {
+    this.maiaReadyState = 'loading';
+    this.judgeReadyState = 'loading';
+    this.maiaBootRes = null;
+    this.judgeBootRes = null;
+    this.maiaLoadPct = 2;
+    this.maiaLoadLabel = t('load.maia');
+
+    this.dom.loadProgressWrap.classList.remove('hidden');
+    this.dom.loadProgressLabel.textContent = this.maiaLoadLabel;
+    this.dom.loadProgressPct.textContent = '2%';
+    this.dom.loadProgressFill.style.width = '2%';
+    this._updateEngineDiagnostics();
+
+    // Keep header pill & Settings diagnostics accurate if either worker crashes mid-game
+    this.maia.onStatusChange = (status, reason) => {
+      if (status === 'unavailable' && this.maiaReadyState !== 'unavailable') {
+        this.maiaReadyState = 'unavailable';
+        this.maiaBootRes = { ok: false, reason };
+        this.dom.loadProgressWrap.classList.add('hidden');
+        console.warn('[Souls Chess] Maia-3 worker stopped:', reason);
+        this._updateEngineDiagnostics();
+      }
+    };
+    this.judge.onStatusChange = (status, reason) => {
+      if (status === 'unavailable' && this.judgeReadyState !== 'unavailable') {
+        this.judgeReadyState = 'unavailable';
+        this.judgeBootRes = { ok: false, reason };
+        console.warn('[Souls Chess] Stockfish Judge worker stopped:', reason);
+        this._updateEngineDiagnostics();
+      }
+    };
+
+    const judgeP = this.judge.init().then((res) => {
+      this.judgeBootRes = res;
+      this.judgeReadyState = res.ok ? 'ready' : 'unavailable';
+      if (!res.ok) console.warn('[Souls Chess] Stockfish Judge init failed:', res.reason);
+      this._updateEngineDiagnostics();
+      this._syncFooterButtons();
+
+      if (
+        res.ok &&
+        !this.overlayActive &&
+        !this.postMortem &&
+        !this.chess.isGameOver() &&
+        this.chess.turn === this.prefs.playerColor
+      ) {
+        this._primeBaselineEval();
+        this._updateThreatArrow();
+      }
+      return res;
+    });
+
+    const maiaP = this.maia.init((pct, label) => {
+      this.maiaLoadPct = pct;
+      this.maiaLoadLabel = label || t('load.maia');
+      this.dom.loadProgressLabel.textContent = getLocale() === 'pl' ? t('load.maia') : this.maiaLoadLabel;
+      this.dom.loadProgressPct.textContent = `${pct}%`;
+      this.dom.loadProgressFill.style.width = `${pct}%`;
+      this._updateEngineDiagnostics();
+    }).then((res) => {
+      this.maiaBootRes = res;
+      this.maiaReadyState = res.ok ? 'ready' : 'unavailable';
+      if (!res.ok) console.warn('[Souls Chess] Maia-3 init failed:', res.reason);
+      this.dom.loadProgressWrap.classList.add('hidden');
+      this._updateEngineDiagnostics();
+      this._syncFooterButtons();
+      return res;
+    });
+
+    this.judgeBootPromise = judgeP;
+    this.maiaBootPromise = maiaP;
+
+    Promise.all([maiaP, judgeP]).then(() => {
+      this.enginesBooted = true;
+      this._updateEngineDiagnostics();
+      this._syncFooterButtons();
+    });
+
+    // Progressive unlock: never block Move 1 as White (or any player-to-move turn)
+    // while Maia-3 finishes downloading/compiling in its background Web Worker.
+    if (!this.overlayActive && !this.postMortem && !this.chess.isGameOver()) {
+      if (this.chess.turn === this.prefs.playerColor) {
+        this.board.setInteractive(true);
+        this._syncFooterButtons();
+        this._updateTurnUi(false);
+        if (this.judge.isReady()) {
+          this._primeBaselineEval();
+          this._updateThreatArrow();
+        }
+      } else {
+        this.board.setInteractive(false);
+        this._syncFooterButtons();
+        this._triggerBossTurn();
+      }
+    }
+  }
+
+  _updateEngineDiagnostics() {
+    const maiaState = this.maiaReadyState;
+    const judgeState = this.judgeReadyState;
+    const maiaOk = maiaState === 'ready';
+    const judgeOk = judgeState === 'ready';
+
+    if (maiaState === 'loading') {
+      this.dom.diagMaia.textContent = t('engine.maiaLoading', { pct: this.maiaLoadPct });
+      this.dom.diagMaia.title = this.maiaLoadLabel || '';
+      this.dom.diagMaia.className = 'engine-card-status';
+    } else if (maiaOk) {
+      this.dom.diagMaia.textContent = t('engine.maiaReady');
+      this.dom.diagMaia.title = this.maiaBootRes?.reason || '';
+      this.dom.diagMaia.className = 'engine-card-status ok';
+    } else {
+      this.dom.diagMaia.textContent = this.maiaBootRes?.reason || t('engine.maiaMissing');
+      this.dom.diagMaia.title = this.maiaBootRes?.reason || '';
+      this.dom.diagMaia.className = 'engine-card-status missing';
+    }
+
+    if (judgeState === 'loading') {
+      this.dom.diagJudge.textContent = t('engine.judgeLoading');
+      this.dom.diagJudge.title = '';
+      this.dom.diagJudge.className = 'engine-card-status';
+    } else if (judgeOk) {
+      this.dom.diagJudge.textContent = t('engine.judgeReady');
+      this.dom.diagJudge.title = this.judgeBootRes?.reason || '';
+      this.dom.diagJudge.className = 'engine-card-status ok';
+    } else {
+      this.dom.diagJudge.textContent = this.judgeBootRes?.reason || t('engine.judgeMissing');
+      this.dom.diagJudge.title = this.judgeBootRes?.reason || '';
+      this.dom.diagJudge.className = 'engine-card-status missing';
+    }
+
+    const anyFailed = maiaState === 'unavailable' || judgeState === 'unavailable';
+    this.dom.vendorSetupHint.classList.toggle('hidden', !anyFailed);
+
+    if (maiaState === 'loading' || judgeState === 'loading') {
+      this.dom.engineDot.className = 'status-dot loading';
+      if (judgeOk && maiaState === 'loading') {
+        this.dom.enginePillText.textContent = t('engine.pillSfReadyMaiaLoading', { pct: this.maiaLoadPct });
+        this.dom.engineSubtitle.textContent = t('load.maia');
+      } else if (maiaOk && judgeState === 'loading') {
+        this.dom.enginePillText.textContent = t('engine.pillMaiaReadySfLoading');
+        this.dom.engineSubtitle.textContent = t('load.stockfish');
+      } else if (maiaState === 'unavailable' && judgeState === 'loading') {
+        this.dom.enginePillText.textContent = t('engine.pillLoadingSf');
+        this.dom.engineSubtitle.textContent = t('load.stockfish');
+      } else {
+        this.dom.enginePillText.textContent = t('engine.pillBooting', { pct: this.maiaLoadPct });
+        this.dom.engineSubtitle.textContent = t('load.engines');
+      }
+      return;
+    }
+
+    if (maiaOk && judgeOk) {
+      this.dom.engineDot.className = 'status-dot ready';
+      this.dom.enginePillText.textContent = t('engine.pillAllReady');
+      this.dom.engineSubtitle.textContent = t('header.engineSubLocal');
+    } else if (maiaOk && !judgeOk) {
+      this.dom.engineDot.className = 'status-dot warn';
+      this.dom.enginePillText.textContent = t('engine.pillMaiaOnly');
+      this.dom.engineSubtitle.textContent = t('engine.subMaiaOnly');
+    } else if (!maiaOk && judgeOk) {
+      this.dom.engineDot.className = 'status-dot warn';
+      this.dom.enginePillText.textContent = t('engine.pillSfFallback');
+      this.dom.engineSubtitle.textContent = t('engine.subSfFallback');
+    } else {
+      this.dom.engineDot.className = 'status-dot warn';
+      this.dom.enginePillText.textContent = t('engine.pillSetup');
+      this.dom.engineSubtitle.textContent = t('engine.subPreview');
+    }
+  }
+
+  _restoreOrStartRun() {
+    const saved = this._loadJson(STORAGE_RUN_KEY, null);
+    if (saved && Array.isArray(saved.moves) && saved.moves.length > 0) {
+      try {
+        this.chess.load(saved.startFen || START_FEN);
+        for (const uci of saved.moves) {
+          if (!this.chess.moveUci(uci)) throw new Error('Bad saved move');
+        }
+        if (!this.chess.isGameOver()) {
+          const restoredElo = Number(saved.bossElo);
+          if (BOSS_ROSTER.some((b) => b.elo === restoredElo)) {
+            this.prefs.bossElo = restoredElo;
+          }
+          let needsResave = false;
+          if (this.prefs.bossStyles) {
+            if (isValidBossStyle(saved.bossStyle)) {
+              this.activeBossStyle = saved.bossStyle;
+            } else {
+              this.activeBossStyle = this._rollBossStyle();
+              needsResave = true;
+            }
+          } else {
+            this.activeBossStyle = null;
+          }
+          this.prefs.playerColor = saved.playerColor === 'b' ? 'b' : 'w';
+          const restoredClean = Number(saved.cleanMoves);
+          this.cleanMoves = Number.isFinite(restoredClean) && restoredClean > 0 ? Math.floor(restoredClean) : 0;
+          this.noHitEligible = saved.noHitEligible !== false;
+          const savedFlasks = Number(saved.flasksLeft);
+          const savedSpent = Number(saved.flasksSpent);
+          const savedRunCap = Number(saved.runFlaskCap);
+          const validRunCaps = new Set([0, 1, 3, -1]);
+          this.runFlaskCap = validRunCaps.has(savedRunCap) ? savedRunCap : this.prefs.flaskCap;
+          if (Number.isFinite(savedSpent) && savedSpent >= 0) {
+            this.flasksSpent = Math.floor(savedSpent);
+          } else if (this.runFlaskCap > 0 && Number.isFinite(savedFlasks)) {
+            this.flasksSpent = Math.max(0, this.runFlaskCap - Math.max(0, Math.floor(savedFlasks)));
+          } else {
+            this.flasksSpent = 0;
+          }
+          if (this.prefs.flaskCap === -1) {
+            this.flasksLeft = -1;
+          } else {
+            const effectiveCap = this.runFlaskCap === -1
+              ? this.prefs.flaskCap
+              : Math.min(this.runFlaskCap, this.prefs.flaskCap);
+            this.runFlaskCap = effectiveCap;
+            this.flasksLeft = Math.max(0, effectiveCap - this.flasksSpent);
+          }
+          this.board.setOrientation(this.prefs.playerColor);
+          this.board.setInteractive(this.chess.turn === this.prefs.playerColor);
+          this._applyPrefsToUi();
+          this._syncBoard();
+          this._updateTurnUi();
+          if (needsResave) {
+            this._saveActiveRun();
+          }
+          return;
+        }
+      } catch {
+        this._clearActiveRun();
+      }
+    }
+    this.startFreshGame(false);
+  }
+
+  startFreshGame(saveClear = true) {
+    this.turnToken++;
+    this._closeStylePopover();
+    this._clearPendingBossDelay();
+    this.judge.cancelAll();
+    this.maia.cancelPendingPredictions();
+    this._hideMissedWinPill();
+    this._exitPostMortem();
+
+    this.chess.reset();
+    this.prefs.playerColor = this._resolveSideColor(this.prefs.sideMode);
+    this.activeBossStyle = this.prefs.bossStyles ? this._rollBossStyle() : null;
+    this.cleanMoves = 0;
+    this.noHitEligible = true;
+    this.runFlaskCap = this.prefs.flaskCap;
+    this.flasksSpent = 0;
+    this.flasksLeft = this.prefs.flaskCap;
+    this.baselineFen = null;
+    this.baselinePromise = null;
+    this.moveEvalLog = [];
+    this.deepLostStreak = 0;
+    this.bleedOutContinued = false;
+    this.lastVitalityEval = null;
+    this.replayVitalityEval = null;
+
+    if (saveClear) this._clearActiveRun();
+
+    this.board.setOrientation(this.prefs.playerColor);
+    this.board.clearArrows();
+    this.board.clearHighlights();
+    this._updateVitalityBar(null);
+    this._renderFlasks();
+    this._renderBossHeader();
+    this._syncBoard();
+    this._renderStats();
+    this._updateTurnUi();
+
+    const bootStarted = Boolean(this.maiaBootPromise || this.judgeBootPromise);
+    if (this.chess.turn !== this.prefs.playerColor) {
+      this.board.setInteractive(false);
+      if (bootStarted) {
+        this._triggerBossTurn();
+      }
+    } else {
+      this.board.setInteractive(true);
+      this._updateTurnUi(false);
+      if (bootStarted && this.judge.isReady()) {
+        this._primeBaselineEval();
+        this._updateThreatArrow();
+      }
+    }
+  }
+
+  _hasFlaskAvailable() {
+    if (this.prefs.deathMode !== 'blunder') return true;
+    return this.prefs.flaskCap === -1 || this.flasksLeft > 0;
+  }
+
+  _consumeFlask() {
+    if (this.prefs.deathMode !== 'blunder') return;
+    this.flasksSpent++;
+    if (this.prefs.flaskCap <= 0) return;
+    this.flasksLeft = Math.max(0, this.flasksLeft - 1);
+    this._renderFlasks({ animateSpent: true });
+  }
+
+  _renderFlasks({ animateSpent = false } = {}) {
+    const badge = this.dom.flaskBadge;
+    const countEl = this.dom.flaskCount;
+    if (!badge || !countEl) return;
+
+    const show = this.prefs.deathMode === 'blunder';
+    badge.classList.toggle('hidden', !show);
+    if (!show) return;
+
+    const unlimited = this.prefs.flaskCap === -1;
+    countEl.textContent = unlimited ? '∞' : String(this.flasksLeft);
+    const empty = !unlimited && this.flasksLeft <= 0;
+    badge.classList.toggle('empty', empty);
+    badge.title = unlimited
+      ? t('stage.hourglassTitleUnlimited')
+      : empty
+        ? t('stage.hourglassTitleEmpty')
+        : t('stage.hourglassTitleLeft', { left: this.flasksLeft, cap: this.runFlaskCap });
+
+    if (animateSpent) {
+      clearTimeout(this.flaskAnimTimer);
+      badge.classList.remove('spent');
+      void badge.offsetWidth;
+      badge.classList.add('spent');
+      this.flaskAnimTimer = setTimeout(() => badge.classList.remove('spent'), 420);
+    }
+    if (this.dom.btnUndo) {
+      this.dom.btnUndo.disabled = !this._canManualUndo();
+    }
+  }
+
+  _formatRollbackLabel(pm, step = null) {
+    const canUse = this._hasFlaskAvailable();
+    if (!canUse) {
+      return this.prefs.flaskCap === 0 ? t('pm.ironmanZero') : t('pm.noHourglasses');
+    }
+    const base = (pm?.isMistakeReview && step?.rewindMoveNumber)
+      ? (this._isSimpleMode()
+        ? t('pm.rewindMoveSimple', { move: step.rewindMoveNumber })
+        : t('pm.rewindMoveShort', { move: step.rewindMoveNumber }))
+      : t('pm.rollback');
+    if (this.prefs.flaskCap > 0) {
+      return `${base} · ${this.flasksLeft}`;
+    }
+    return base;
+  }
+
+  _canManualUndo() {
+    if (this.overlayActive || this.postMortem || this.chess.isGameOver()) return false;
+    if (!this._hasFlaskAvailable()) return false;
+    return this.chess.turn === this.prefs.playerColor
+      ? this.chess.history.length >= 2
+      : this.chess.history.length >= 1;
+  }
+
+  _syncFooterButtons() {
+    this.dom.btnUndo.disabled = !this._canManualUndo();
+    const awaitingOpeningBoss =
+      !this.enginesBooted &&
+      this.chess.history.length === 0 &&
+      this.chess.turn !== this.prefs.playerColor;
+    this.dom.btnResign.disabled =
+      awaitingOpeningBoss || this.chess.isGameOver() || this.overlayActive || Boolean(this.postMortem);
+  }
+
+  _syncBoard() {
+    const last = this.chess.history.length > 0
+      ? this.chess.history[this.chess.history.length - 1].move
+      : null;
+    this.board.sync(this.chess, last ? { from: last.from, to: last.to } : null);
+    this._syncFooterButtons();
+  }
+
+  _updateTurnUi(thinking = false, customKey = null) {
+    this._turnUiThinking = Boolean(thinking);
+    this._turnUiCustomKey = customKey || null;
+
+    this.dom.noHitBadge.classList.toggle('broken', !this.noHitEligible);
+    this.dom.noHitBadge.classList.toggle('hidden', this.prefs.deathMode !== 'blunder');
+    if (this.dom.vitalityHud) {
+      this.dom.vitalityHud.classList.toggle('hidden', this.prefs.deathMode !== 'blunder');
+    }
+
+    if (this.postMortem) {
+      // Replay status is shown on the attached board-frame banner rather than a vague header pill
+      this.dom.turnStatus.classList.add('hidden');
+      this.dom.turnStatus.classList.remove('thinking');
+      return;
+    }
+
+    this.dom.turnStatus.classList.remove('hidden');
+
+    if (this.chess.isGameOver()) {
+      this.dom.turnStatus.textContent = t('turn.ended');
+      this.dom.turnStatus.classList.remove('thinking');
+      return;
+    }
+
+    if (customKey) {
+      this.dom.turnStatus.textContent = t(customKey);
+      this.dom.turnStatus.classList.add('thinking');
+      return;
+    }
+
+    if (thinking) {
+      this.dom.turnStatus.textContent = t('turn.thinking');
+      this.dom.turnStatus.classList.add('thinking');
+    } else if (this.chess.turn === this.prefs.playerColor) {
+      this.dom.turnStatus.textContent = this.chess.inCheck() ? t('turn.inCheck') : t('turn.yourTurn');
+      this.dom.turnStatus.classList.toggle('thinking', this.chess.inCheck());
+    } else {
+      this.dom.turnStatus.textContent = this.maiaReadyState === 'loading' ? t('turn.loadingBoss') : t('turn.bossTurn');
+      this.dom.turnStatus.classList.add('thinking');
+    }
+  }
+
+  _formatVitalityEval(evalPlayer) {
+    if (!evalPlayer) {
+      return (this.chess.history.length === 0 || Boolean(this.postMortem)) ? '0.0' : '…';
+    }
+    if (evalPlayer.checkmate === 'win') return '#';
+    if (evalPlayer.checkmate === 'loss') return '-#';
+    if (evalPlayer.mate !== null && evalPlayer.mate !== undefined) {
+      if (evalPlayer.mate === 0) return (evalPlayer.cp ?? 0) >= 0 ? '#' : '-#';
+      return evalPlayer.mate > 0 ? `+M${evalPlayer.mate}` : `-M${Math.abs(evalPlayer.mate)}`;
+    }
+    const pawns = (evalPlayer.cp ?? 0) / 100;
+    if (Math.abs(pawns) < 0.05) return '0.0';
+    return `${pawns > 0 ? '+' : ''}${pawns.toFixed(1)}`;
+  }
+
+  _updateVitalityBar(evalPlayer, { hit = false, isReplayPreview = false } = {}) {
+    if (isReplayPreview) {
+      this.replayVitalityEval = evalPlayer ?? null;
+    } else {
+      this.lastVitalityEval = evalPlayer ?? null;
+    }
+    const hud = this.dom.vitalityHud;
+    const bar = this.dom.vitalityBar;
+    const fill = this.dom.vitalityFill;
+    if (!hud || !bar || !fill) return;
+
+    const show = this.prefs.deathMode === 'blunder';
+    hud.classList.toggle('hidden', !show);
+    hud.classList.remove('state-strong', 'state-wounded', 'state-critical');
+
+    const isSimple = this._isSimpleMode();
+    let pct = 100;
+    let stateKey = 'healthy';
+    if (evalPlayer) {
+      const cp = evalPlayer.cp ?? 0;
+      const mate = evalPlayer.mate ?? null;
+      const isWinMate = evalPlayer.checkmate === 'win' || (mate !== null && (mate > 0 || (mate === 0 && cp >= 0)));
+      const isLossMate = evalPlayer.checkmate === 'loss' || (mate !== null && (mate < 0 || (mate === 0 && cp < 0)));
+      if (isWinMate) {
+        pct = 100;
+      } else if (isLossMate) {
+        pct = 4;
+      } else if (cp >= 0) {
+        pct = 100;
+      } else {
+        pct = Math.max(4, Math.min(100, Math.round((evalWinProb(evalPlayer) / 50) * 100)));
+      }
+
+      if (isWinMate || (mate === null && cp >= 180)) {
+        hud.classList.add('state-strong');
+        stateKey = 'strong';
+      } else if (isLossMate || (mate === null && cp <= -280)) {
+        hud.classList.add('state-critical');
+        stateKey = 'critical';
+      } else if (mate === null && cp <= -90) {
+        hud.classList.add('state-wounded');
+        stateKey = 'wounded';
+      }
+    }
+
+    const stateLabel = t(`vitality.${stateKey}`);
+    fill.style.width = `${pct}%`;
+
+    const showEval = !isSimple && Boolean(this.prefs.showVitalityEval);
+    const evalText = this._formatVitalityEval(evalPlayer);
+    if (this.dom.vitalityState) {
+      this.dom.vitalityState.textContent = stateLabel;
+    }
+    if (this.dom.vitalityEval) {
+      this.dom.vitalityEval.textContent = showEval ? evalText : '';
+      this.dom.vitalityEval.classList.toggle('hidden', !showEval);
+    }
+    hud.classList.toggle('eval-visible', showEval);
+    hud.tabIndex = isSimple ? -1 : 0;
+    const bleedNote = (stateKey === 'critical' && this.prefs.slowBleed && !this.bleedOutContinued)
+      ? t('vitality.bleedNote')
+      : '';
+    if (isSimple) {
+      hud.setAttribute('role', 'status');
+      hud.removeAttribute('aria-pressed');
+      hud.title = t('vitality.titleSimple', { state: stateLabel, bleed: bleedNote });
+      hud.setAttribute('aria-label', t('vitality.ariaSimple', { state: stateLabel, bleed: bleedNote }));
+    } else {
+      hud.removeAttribute('role');
+      hud.setAttribute('aria-pressed', String(showEval));
+      hud.title = showEval
+        ? t('vitality.titleHide', { state: stateLabel, eval: evalText, bleed: bleedNote })
+        : t('vitality.titleShow', { state: stateLabel, bleed: bleedNote });
+      hud.setAttribute(
+        'aria-label',
+        showEval
+          ? t('vitality.ariaHide', { state: stateLabel, eval: evalText, bleed: bleedNote })
+          : t('vitality.ariaShow', { state: stateLabel, bleed: bleedNote })
+      );
+    }
+
+    if (hit) {
+      clearTimeout(this.vitalityHitTimer);
+      hud.classList.add('hit');
+      this.vitalityHitTimer = setTimeout(() => hud.classList.remove('hit'), 380);
+    }
+  }
+
+  _primeBaselineEval() {
+    if (!this.judge.isReady()) return;
+    if (this.prefs.deathMode !== 'blunder' && !this.prefs.showThreat) return;
+
+    const fen = this.chess.fen();
+    if (this.baselineFen === fen && this.baselinePromise) return;
+    const myToken = this.turnToken;
+    const fenTurn = this.chess.turn;
+    const playerColor = this.prefs.playerColor;
+    this.baselineFen = fen;
+    this.baselinePromise = this.judge.evaluate(fen, { nodes: 35000 });
+
+    // Reflect live HP bar smoothly once Stockfish finishes evaluating Boss's move
+    this.baselinePromise.then((raw) => {
+      if (myToken !== this.turnToken || this.postMortem || !raw || this.chess.fen() !== fen) return;
+      const evPlayer = evalForColor(raw, fenTurn, playerColor);
+      if (evPlayer) this._updateVitalityBar(evPlayer);
+    }).catch(() => {});
+  }
+
+  async _updateThreatArrow() {
+    if (!this.prefs.showThreat || !this.judge.isReady() || this.overlayActive || this.postMortem) return;
+    if (this.chess.turn !== this.prefs.playerColor || this.chess.isGameOver()) return;
+    if (this.chess.inCheck()) return;
+
+    const myToken = this.turnToken;
+    // Create a null-turn FEN (flip side-to-move) to inspect opponent's immediate threat
+    const parts = this.chess.fen().split(' ');
+    parts[1] = this.prefs.playerColor === 'w' ? 'b' : 'w';
+    parts[3] = '-';
+    const probeChess = new Chess(parts.join(' '));
+    if (probeChess.legalMoves().length === 0) return;
+
+    const res = await this.judge.evaluate(probeChess.fen(), { depth: 8, movetime: 110 });
+    if (myToken !== this.turnToken || this.overlayActive || this.postMortem || !this.prefs.showThreat) return;
+    if (res && res.bestMove && res.bestMove.length >= 4) {
+      const probeMove = probeChess.moveUci(res.bestMove);
+      if (!probeMove) return;
+      const isTactical =
+        Boolean(probeMove.captured) ||
+        Boolean(probeMove.promotion) ||
+        probeChess.inCheck() ||
+        (res.mate !== null && res.mate > 0);
+      if (!isTactical) return;
+      this.board.setArrows([{
+        from: res.bestMove.slice(0, 2),
+        to: res.bestMove.slice(2, 4),
+        kind: 'threat'
+      }]);
+    }
+  }
+
+  async _handlePlayerMove(moveSpec) {
+    if (this.overlayActive || this.postMortem || this.chess.isGameOver() || this.chess.turn !== this.prefs.playerColor) return;
+
+    const myToken = this.turnToken;
+    const fenBefore = this.chess.fen();
+    const moveNumber = this.chess.fullMoves;
+    const playerColor = this.prefs.playerColor;
+
+    // Grab baseline eval promise BEFORE mutating the board
+    let prevEvalPromise = null;
+    if (this.prefs.deathMode === 'blunder' && this.judge.isReady()) {
+      if (this.baselineFen === fenBefore && this.baselinePromise) {
+        prevEvalPromise = this.baselinePromise;
+      } else {
+        prevEvalPromise = this.judge.evaluate(fenBefore, { nodes: 35000 });
+      }
+    }
+
+    const played = this.chess.move(moveSpec);
+    if (!played) return;
+
+    this._hideMissedWinPill();
+    this.board.clearArrows();
+    this.board.setInteractive(false);
+    this._syncBoard();
+
+    // Audio cue
+    this._playAudio(
+      this.chess.inCheck() ? 'playCheck' : played.captured ? 'playCapture' : 'playMove'
+    );
+
+    // Check immediate player victory / draw
+    if (this.chess.isGameOver()) {
+      this._handleGameEnd();
+      return;
+    }
+
+    // If Move 1 was played within the first ~200ms before Stockfish finished booting,
+    // wait briefly for Stockfish alone (never blocking on Maia-3) so Souls mode still judges Move 1.
+    if (this.prefs.deathMode === 'blunder' && this.judgeReadyState === 'loading' && this.judgeBootPromise) {
+      this._updateTurnUi(true, 'turn.judging');
+      await this.judgeBootPromise;
+      if (myToken !== this.turnToken || this.overlayActive || this.postMortem) return;
+      if (this.prefs.deathMode === 'blunder' && this.judge.isReady() && !prevEvalPromise) {
+        prevEvalPromise = this.judge.evaluate(fenBefore, { nodes: 35000 });
+      }
+    }
+
+    // Blunder check in Souls mode (Stockfish WASM Judge)
+    if (this.prefs.deathMode === 'blunder' && this.judge.isReady()) {
+      this._updateTurnUi(true, 'turn.judging');
+
+      const fenAfter = this.chess.fen();
+      const [rawPrev, rawCurr] = await Promise.all([
+        prevEvalPromise,
+        this.judge.evaluate(fenAfter, { nodes: 35000 })
+      ]);
+
+      if (myToken !== this.turnToken) return;
+
+      const prevPlayer = evalForColor(rawPrev, playerColor, playerColor);
+      const currPlayer = evalForColor(rawCurr, this.chess.turn, playerColor);
+      const verdict = detectBlunder(prevPlayer, currPlayer, {
+        strictness: this.prefs.judgeStrictness,
+        missedWinMode: this.prefs.missedWinMode,
+        playedUci: played.uci
+      });
+
+      // Double-whammy guard: even if currCp stayed near 0 because the player was way ahead,
+      // an immediate piece hang or material-winning discovered check should show as BLUNDER first.
+      if (
+        (verdict.isMissedWin || verdict.missedWinDetected) &&
+        verdict.currCp <= 50 &&
+        hasImmediateTacticalRefutation(fenAfter, played, verdict.punishPv)
+      ) {
+        verdict.isBlunder = true;
+        verdict.isMissedWin = false;
+        verdict.isLethal = true;
+        verdict.shouldPause = false;
+        verdict.outcome = 'blunder';
+        verdict.reason = 'cp';
+        verdict.isDoubleWhammy = true;
+      }
+
+      if (verdict.isBlunder) {
+        this._updateVitalityBar(currPlayer, { hit: true });
+        this._triggerBlunderDeath({
+          played,
+          moveNumber,
+          fenBefore,
+          verdict
+        });
+        return;
+      }
+
+      // Log evaluated player move for turning-point & slow-bleed tracking
+      const isInaccuracy = Boolean(prevPlayer && currPlayer && verdict.winDrop >= 8 && verdict.currCp < -40);
+      if (prevPlayer && currPlayer) {
+        this._updateVitalityBar(currPlayer, { hit: isInaccuracy });
+        this.moveEvalLog.push({
+          plyIndex: this.chess.history.length,
+          moveNumber,
+          played,
+          fenBefore,
+          fenAfter,
+          prevCp: verdict.prevCp,
+          currCp: verdict.currCp,
+          prevMate: verdict.prevMate,
+          currMate: verdict.currMate,
+          winDrop: verdict.winDrop,
+          dropCp: verdict.dropCp,
+          missedBestUci: verdict.missedBestUci,
+          missedBestPv: verdict.missedBestPv,
+          punishUci: verdict.punishUci,
+          punishPv: verdict.punishPv,
+          isMissedWin: Boolean(verdict.isMissedWin),
+          reason: verdict.reason || null
+        });
+
+        // Track sustained slow bleed (<= -3.0 pawns for 2 consecutive player turns)
+        if (verdict.currCp <= -300) {
+          this.deepLostStreak++;
+        } else {
+          this.deepLostStreak = 0;
+          if (verdict.currCp > -180) {
+            this.bleedOutContinued = false;
+          }
+        }
+
+        if (
+          this.prefs.slowBleed &&
+          !this.bleedOutContinued &&
+          this.deepLostStreak >= 2 &&
+          this.moveEvalLog.length >= 2
+        ) {
+          this._triggerBleedOutDeath({ currPlayer });
+          return;
+        }
+      }
+
+      // Clean move (don't count chip-damage inaccuracies or missed wins as clean moves, but keep run saved)
+      if (prevPlayer && currPlayer && !isInaccuracy && !verdict.isMissedWin && !verdict.missedWinDetected) {
+        this._recordCleanMove();
+      } else {
+        this._saveActiveRun();
+      }
+
+      if (verdict.isMissedWin) {
+        if (verdict.shouldPause) {
+          // Pause mode: non-lethal gold review card — free Continue or optional 1-flask Rollback
+          this._triggerMissedWinPause({
+            played,
+            moveNumber,
+            fenBefore,
+            fenAfter,
+            verdict
+          });
+          return;
+        }
+        // Hint mode: non-blocking gold banner — do NOT interrupt Maia or break No-Hit
+        this._showMissedWinPill({
+          played,
+          moveNumber,
+          fenBefore,
+          fenAfter,
+          verdict
+        });
+      }
+    } else {
+      this.lastVitalityEval = null;
+      this._saveActiveRun();
+    }
+
+    // Hand turn to Boss
+    this._triggerBossTurn();
+  }
+
+  _recordCleanMove() {
+    this.cleanMoves++;
+    const eloKey = String(this.prefs.bossElo);
+    if (this.cleanMoves > (this.stats.bestStreak || 0)) {
+      this.stats.bestStreak = this.cleanMoves;
+    }
+    if (this.cleanMoves > (this.stats.bossBestStreak[eloKey] || 0)) {
+      this.stats.bossBestStreak[eloKey] = this.cleanMoves;
+    }
+    this._saveStats();
+    this._saveActiveRun();
+    this._renderStats();
+  }
+
+  _recordBossDeath() {
+    const eloKey = String(this.prefs.bossElo);
+    this.stats.bossDeaths[eloKey] = (this.stats.bossDeaths[eloKey] || 0) + 1;
+    this._saveStats();
+  }
+
+  _buildCurrentPgn(styleOverride = undefined) {
+    const boss = getBossMeta(this.prefs.bossElo);
+    const styleId = this._getEffectiveBossStyle(styleOverride);
+    const bossTitle = formatBossTitle(boss.elo, styleId);
+    const engineTag = styleId
+      ? (this.maia.isReady() ? `${bossTitle} (Maia-3 ${boss.elo})` : `${bossTitle} (${boss.elo})`)
+      : (this.maia.isReady() ? `Maia-3 ${boss.elo}` : `${boss.name} (${boss.elo})`);
+    return this.chess.pgn({
+      White: this.prefs.playerColor === 'w' ? 'Player' : engineTag,
+      Black: this.prefs.playerColor === 'b' ? 'Player' : engineTag
+    });
+  }
+
+  _buildMoveSlides(move, reverse = false) {
+    if (!move) return { slides: [], restoredSqs: [] };
+    const slides = [
+      reverse ? { from: move.to, to: move.from } : { from: move.from, to: move.to }
+    ];
+    if (move.flags === 'k') {
+      const rf = move.color === 'w' ? 63 : 7;
+      const rt = move.color === 'w' ? 61 : 5;
+      slides.push(reverse ? { from: rt, to: rf } : { from: rf, to: rt });
+    } else if (move.flags === 'q') {
+      const rf = move.color === 'w' ? 56 : 0;
+      const rt = move.color === 'w' ? 59 : 3;
+      slides.push(reverse ? { from: rt, to: rf } : { from: rf, to: rt });
+    }
+
+    const restoredSqs = [];
+    if (reverse && move.captured) {
+      const capSq = move.flags === 'e'
+        ? (move.color === 'w' ? move.to + 8 : move.to - 8)
+        : move.to;
+      restoredSqs.push(capSq);
+    }
+    return { slides, restoredSqs };
+  }
+
+  _triggerBlunderDeath({ played, moveNumber, fenBefore, verdict }) {
+    // Clear active run so refreshing on YOU FELL cannot bypass defeat
+    this._clearActiveRun();
+    this.noHitEligible = false;
+    this._recordBossDeath();
+
+    const myToken = this.turnToken;
+    const fenAfter = this.chess.fen();
+    const boss = getBossMeta(this.prefs.bossElo);
+    const bossStyle = this._getEffectiveBossStyle();
+    const bossTitle = formatBossTitle(boss.elo, bossStyle);
+    const pgn = this._buildCurrentPgn(bossStyle);
+
+    const analysis = analyzeBlunder({
+      fenBefore,
+      fenAfter,
+      playedMove: played,
+      moveNumber,
+      verdict,
+      punishPv: verdict.punishPv,
+      missedBestPv: verdict.missedBestPv,
+      pgn,
+      bossName: bossTitle,
+      bossElo: boss.elo,
+      displayMode: this.prefs.displayMode,
+      locale: this.prefs.locale
+    });
+
+    const blunderLogEntry = {
+      plyIndex: this.chess.history.length,
+      moveNumber,
+      played,
+      fenBefore,
+      fenAfter,
+      prevCp: verdict.prevCp,
+      currCp: verdict.currCp,
+      prevMate: verdict.prevMate,
+      currMate: verdict.currMate,
+      winDrop: verdict.winDrop,
+      dropCp: verdict.dropCp,
+      missedBestUci: verdict.missedBestUci,
+      missedBestPv: verdict.missedBestPv,
+      punishUci: verdict.punishUci,
+      punishPv: verdict.punishPv,
+      isBlunder: true,
+      reason: verdict.reason || null
+    };
+
+    const gameSteps = buildGameHistorySteps({
+      chess: this.chess,
+      moveEvalLog: [...this.moveEvalLog, blunderLogEntry],
+      playerColor: this.prefs.playerColor,
+      finalEval: { cp: verdict.currCp ?? null, mate: verdict.currMate ?? null },
+      displayMode: this.prefs.displayMode,
+      locale: this.prefs.locale
+    });
+
+    this.postMortem = {
+      kind: 'died',
+      badge: analysis.badge,
+      allowUndo: true,
+      allowResume: false,
+      isBlunder: true,
+      isMissedWin: false,
+      isMistakeReview: false,
+      isBleedOut: false,
+      mistakesCount: 0,
+      headline: analysis.headline,
+      bestLabel: analysis.bestLabel,
+      evalBadge: analysis.evalBadge,
+      copyText: analysis.copyText,
+      primarySteps: analysis.steps,
+      altSteps: analysis.altSteps,
+      gameSteps,
+      primaryLabel: analysis.primaryLabel,
+      altLabel: analysis.altLabel,
+      viewingAlt: false,
+      viewingGame: false,
+      stepsExpanded: !this._isSimpleMode(),
+      steps: analysis.steps,
+      startStepIndex: analysis.startStepIndex,
+      stepIndex: analysis.startStepIndex,
+      playing: false,
+      userStepped: false,
+      autoplayTimer: null,
+      bossElo: boss.elo,
+      bossStyle,
+      blunderCtx: { played, moveNumber, fenBefore, fenAfter, verdict, pgn, bossElo: boss.elo, bossStyle },
+      bleedCtx: null,
+      gameEndCtx: null
+    };
+
+    // Position the board at Step 1 (blunder + red punishment arrow) behind the splash
+    this._syncReplayVisualState();
+    this._renderPostMortemBoardStep(1, { animate: false, sound: false });
+    this._updateTurnUi(false);
+
+    this._playAudio('playDefeat');
+    this._showSplashOverlay({
+      kind: 'died',
+      title: t('splash.youFell'),
+      diagnosis: analysis.headline,
+      promptKey: 'splash.promptPunishHtml'
+    });
+
+    // Refine & extend punishment PV in the background while the YOU FELL splash reveals
+    if (this.judge.isReady()) {
+      this._refinePostMortemInBackground(myToken);
+    }
+  }
+
+  _triggerMissedWinPause({ played, moveNumber, fenBefore, fenAfter = null, verdict }) {
+    this._hideMissedWinPill();
+
+    const myToken = this.turnToken;
+    const resolvedFenAfter = fenAfter || this.chess.fen();
+    const boss = getBossMeta(this.prefs.bossElo);
+    const bossStyle = this._getEffectiveBossStyle();
+    const bossTitle = formatBossTitle(boss.elo, bossStyle);
+    const pgn = this._buildCurrentPgn(bossStyle);
+
+    const analysis = analyzeMissedWin({
+      fenBefore,
+      fenAfter: resolvedFenAfter,
+      playedMove: played,
+      moveNumber,
+      verdict,
+      missedBestPv: verdict.missedBestPv,
+      punishPv: verdict.punishPv,
+      pgn,
+      bossName: bossTitle,
+      bossElo: boss.elo,
+      displayMode: this.prefs.displayMode,
+      locale: this.prefs.locale
+    });
+
+    const gameSteps = buildGameHistorySteps({
+      chess: this.chess,
+      moveEvalLog: this.moveEvalLog,
+      playerColor: this.prefs.playerColor,
+      finalEval: { cp: verdict.currCp ?? null, mate: verdict.currMate ?? null },
+      displayMode: this.prefs.displayMode,
+      locale: this.prefs.locale
+    });
+
+    this.postMortem = {
+      kind: 'missed',
+      badge: analysis.badge,
+      allowUndo: true,
+      allowResume: true,
+      isBlunder: false,
+      isMissedWin: true,
+      isMistakeReview: false,
+      isBleedOut: false,
+      mistakesCount: 0,
+      historyLenAtMissed: this.chess.history.length,
+      headline: analysis.headline,
+      bestLabel: analysis.bestLabel,
+      evalBadge: analysis.evalBadge,
+      copyText: analysis.copyText,
+      primarySteps: analysis.steps,
+      altSteps: analysis.altSteps,
+      gameSteps,
+      primaryLabel: analysis.primaryLabel,
+      altLabel: analysis.altLabel,
+      viewingAlt: false,
+      viewingGame: false,
+      stepsExpanded: !this._isSimpleMode(),
+      steps: analysis.steps,
+      startStepIndex: analysis.startStepIndex,
+      stepIndex: analysis.startStepIndex,
+      playing: false,
+      userStepped: false,
+      autoplayTimer: null,
+      bossElo: boss.elo,
+      bossStyle,
+      blunderCtx: { played, moveNumber, fenBefore, fenAfter: resolvedFenAfter, verdict, pgn, bossElo: boss.elo, bossStyle },
+      bleedCtx: null,
+      gameEndCtx: null
+    };
+
+    // Open unobstructed gold review card directly below the board (non-lethal pause, no death splash)
+    this.dom.statusFooter.classList.add('hidden');
+    this.dom.postMortemPanel.classList.remove('hidden');
+    this._renderPostMortemPanel();
+    this._renderPostMortemBoardStep(0, { animate: false, sound: false });
+    this._updateTurnUi(false);
+
+    if (this.postMortem.stepsExpanded && this.postMortem.steps.length > 1) {
+      this._startPostMortemAutoplay(460);
+    }
+    if (this.judge.isReady()) {
+      this._refinePostMortemInBackground(myToken);
+    }
+  }
+
+  _renderMissedWinPillText() {
+    const ctx = this.pendingMissedWin;
+    if (!ctx || !this.dom.missedWinText) return;
+    const isSimple = this._isSimpleMode();
+    if (isSimple) {
+      const kindLabel = ctx.verdict.reason === 'missed_mate'
+        ? t('missedPill.simpleMate')
+        : t('missedPill.simpleWin');
+      this.dom.missedWinText.textContent = t('missedPill.onMove', { kind: kindLabel, move: ctx.moveNumber });
+    } else {
+      const kindLabel = ctx.verdict.reason === 'missed_mate'
+        ? t('missedPill.missedMate')
+        : t('missedPill.missedWin');
+      this.dom.missedWinText.textContent = ctx.bestLabel
+        ? t('missedPill.withBest', { kind: kindLabel, best: ctx.bestLabel })
+        : t('missedPill.onMove', { kind: kindLabel, move: ctx.moveNumber });
+    }
+    if (this.dom.btnInspectMissed) {
+      this.dom.btnInspectMissed.textContent = t('missedPill.inspect');
+    }
+  }
+
+  _showMissedWinPill({ played, moveNumber, fenBefore, fenAfter, verdict }) {
+    const boss = getBossMeta(this.prefs.bossElo);
+    const bossStyle = this._getEffectiveBossStyle();
+    const pgn = this._buildCurrentPgn(bossStyle);
+    const beforeChess = new Chess(fenBefore);
+    const bestSan = verdict.missedBestUci ? beforeChess.uciToSan(verdict.missedBestUci) : null;
+    const prefix = played.color === 'w' ? `${moveNumber}. ` : `${moveNumber}... `;
+    const bestLabel = bestSan ? `${prefix}${bestSan}` : null;
+
+    this.pendingMissedWin = {
+      played,
+      moveNumber,
+      fenBefore,
+      fenAfter,
+      verdict,
+      pgn,
+      bossElo: boss.elo,
+      bossStyle,
+      bestLabel,
+      historyLenAtMissed: this.chess.history.length
+    };
+
+    this._renderMissedWinPillText();
+    this.dom.missedWinBanner.classList.remove('hidden');
+
+    clearTimeout(this.missedWinTimer);
+    this.missedWinTimer = setTimeout(() => {
+      this._hideMissedWinPill();
+    }, 9000);
+  }
+
+  _hideMissedWinPill() {
+    clearTimeout(this.missedWinTimer);
+    this.pendingMissedWin = null;
+    if (this.dom.missedWinBanner) {
+      this.dom.missedWinBanner.classList.add('hidden');
+    }
+  }
+
+  _triggerBleedOutDeath({ currPlayer }) {
+    this._clearActiveRun();
+    this._hideMissedWinPill();
+    this.noHitEligible = false;
+    this._recordBossDeath();
+
+    const boss = getBossMeta(this.prefs.bossElo);
+    const bossStyle = this._getEffectiveBossStyle();
+    const bossTitle = formatBossTitle(boss.elo, bossStyle);
+    const currentFen = this.chess.fen();
+    const currentCp = currPlayer?.cp ?? -450;
+    const currentMate = currPlayer?.mate ?? null;
+    const pgn = this._buildCurrentPgn(bossStyle);
+    const finalEval = currPlayer ? { cp: currPlayer.cp ?? null, mate: currPlayer.mate ?? null } : null;
+
+    const analysis = analyzeBleedOut({
+      moveEvalLog: this.moveEvalLog,
+      currentFen,
+      currentCp,
+      currentMate,
+      pgn,
+      bossName: bossTitle,
+      bossElo: boss.elo,
+      playerColor: this.prefs.playerColor,
+      badge: t('pm.badgeBledOut'),
+      isBleedOut: true,
+      displayMode: this.prefs.displayMode,
+      locale: this.prefs.locale
+    });
+
+    const gameSteps = buildGameHistorySteps({
+      chess: this.chess,
+      moveEvalLog: this.moveEvalLog,
+      mistakePlies: analysis.mistakePlies,
+      playerColor: this.prefs.playerColor,
+      finalEval,
+      displayMode: this.prefs.displayMode,
+      locale: this.prefs.locale
+    });
+    const hasGame = gameSteps.length > 0;
+    const initialSteps = hasGame ? gameSteps : analysis.steps;
+    let initialIdx = 0;
+    if (hasGame) {
+      const originIdx = gameSteps.findIndex((s) => s.isOrigin);
+      const firstMistakeIdx = gameSteps.findIndex((s) => s.isMistake);
+      initialIdx = originIdx >= 0
+        ? originIdx
+        : firstMistakeIdx >= 0
+          ? firstMistakeIdx
+          : Math.max(0, gameSteps.length - 1);
+    }
+
+    this.postMortem = {
+      kind: 'died',
+      badge: analysis.badge,
+      allowUndo: initialSteps.some((s) => s.rewindToPly !== null && s.rewindToPly !== undefined),
+      allowResume: true,
+      allowRestart: true,
+      isBlunder: false,
+      isMissedWin: false,
+      isMistakeReview: true,
+      isBleedOut: true,
+      mistakesCount: analysis.mistakesCount,
+      headline: analysis.headline,
+      bestLabel: null,
+      evalBadge: analysis.evalBadge,
+      copyText: analysis.copyText,
+      primarySteps: analysis.steps,
+      altSteps: [],
+      gameSteps,
+      primaryLabel: analysis.mistakesCount > 0 ? t('pm.mistakesCount', { n: analysis.mistakesCount }) : null,
+      altLabel: null,
+      viewingAlt: false,
+      viewingGame: hasGame,
+      stepsExpanded: !this._isSimpleMode(),
+      steps: initialSteps,
+      startStepIndex: initialIdx,
+      stepIndex: initialIdx,
+      playing: false,
+      userStepped: true,
+      autoplayTimer: null,
+      bossElo: boss.elo,
+      bossStyle,
+      blunderCtx: null,
+      bleedCtx: { currentFen, currentCp, currentMate, pgn, bossElo: boss.elo, bossStyle, finalEval },
+      gameEndCtx: null
+    };
+
+    this._syncReplayVisualState();
+    if (initialSteps.length > 0) {
+      this._renderPostMortemBoardStep(initialIdx, { animate: false, sound: false });
+    }
+    this._updateTurnUi(false);
+
+    this._playAudio('playDefeat');
+    this._showSplashOverlay({
+      kind: 'died',
+      title: t('splash.youFell'),
+      tag: t('splash.bledOut'),
+      diagnosis: analysis.headline,
+      promptKey: 'splash.promptBleedHtml'
+    });
+  }
+
+  _openNonLethalMissedWinInspect() {
+    const ctx = this.pendingMissedWin;
+    if (!ctx || this.overlayActive || this.postMortem) return;
+    this._hideMissedWinPill();
+
+    // Pause any in-flight Boss move cleanly until the user clicks Resume or Rollback
+    this.turnToken++;
+    this._closeStylePopover();
+    this._clearPendingBossDelay();
+    const myToken = this.turnToken;
+    this.judge.cancelAll();
+    this.maia.cancelPendingPredictions();
+    this.board.setInteractive(false);
+
+    const boss = getBossMeta(ctx.bossElo);
+    const bossStyle = this.prefs.bossStyles
+      ? this._getEffectiveBossStyle(ctx.bossStyle ?? this.activeBossStyle)
+      : null;
+    const bossTitle = formatBossTitle(boss.elo, bossStyle);
+    const pgn = this._buildCurrentPgn(bossStyle);
+    const analysis = analyzeMissedWin({
+      fenBefore: ctx.fenBefore,
+      fenAfter: ctx.fenAfter,
+      playedMove: ctx.played,
+      moveNumber: ctx.moveNumber,
+      verdict: ctx.verdict,
+      missedBestPv: ctx.verdict.missedBestPv,
+      punishPv: ctx.verdict.punishPv,
+      pgn,
+      bossName: bossTitle,
+      bossElo: boss.elo,
+      displayMode: this.prefs.displayMode,
+      locale: this.prefs.locale
+    });
+
+    const gameSteps = buildGameHistorySteps({
+      chess: this.chess,
+      moveEvalLog: this.moveEvalLog,
+      playerColor: this.prefs.playerColor,
+      finalEval: this.lastVitalityEval,
+      displayMode: this.prefs.displayMode,
+      locale: this.prefs.locale
+    });
+
+    this.postMortem = {
+      kind: 'missed',
+      badge: analysis.badge,
+      allowUndo: true,
+      allowResume: true,
+      isBlunder: false,
+      isMissedWin: true,
+      isMistakeReview: false,
+      isBleedOut: false,
+      mistakesCount: 0,
+      historyLenAtMissed: ctx.historyLenAtMissed,
+      headline: analysis.headline,
+      bestLabel: analysis.bestLabel,
+      evalBadge: analysis.evalBadge,
+      copyText: analysis.copyText,
+      primarySteps: analysis.steps,
+      altSteps: analysis.altSteps,
+      gameSteps,
+      primaryLabel: analysis.primaryLabel,
+      altLabel: analysis.altLabel,
+      viewingAlt: false,
+      viewingGame: false,
+      stepsExpanded: !this._isSimpleMode(),
+      steps: analysis.steps,
+      startStepIndex: analysis.startStepIndex,
+      stepIndex: analysis.startStepIndex,
+      playing: false,
+      userStepped: false,
+      autoplayTimer: null,
+      bossElo: boss.elo,
+      bossStyle,
+      blunderCtx: {
+        played: ctx.played,
+        moveNumber: ctx.moveNumber,
+        fenBefore: ctx.fenBefore,
+        fenAfter: ctx.fenAfter,
+        verdict: ctx.verdict,
+        pgn,
+        bossElo: boss.elo,
+        bossStyle
+      },
+      bleedCtx: null,
+      gameEndCtx: null
+    };
+
+    this.dom.statusFooter.classList.add('hidden');
+    this.dom.postMortemPanel.classList.remove('hidden');
+    this._renderPostMortemPanel();
+    this._renderPostMortemBoardStep(0, { animate: false, sound: false });
+    this._updateTurnUi(false);
+
+    if (this.postMortem.stepsExpanded && this.postMortem.steps.length > 1) {
+      this._startPostMortemAutoplay(460);
+    }
+    if (this.judge.isReady()) {
+      this._refinePostMortemInBackground(myToken);
+    }
+  }
+
+  _resumeFromNonLethalInspect() {
+    if (!this.postMortem?.allowResume) return;
+    const wasBleedOut = Boolean(this.postMortem.isMistakeReview);
+    this.turnToken++;
+    this._closeStylePopover();
+    this._clearPendingBossDelay();
+    this.judge.cancelAll();
+    this.maia.cancelPendingPredictions();
+    this._exitPostMortem();
+
+    if (wasBleedOut) {
+      this.bleedOutContinued = true;
+      this.deepLostStreak = 0;
+    }
+
+    this.board.clearArrows();
+    this.board.clearHighlights();
+    this._syncBoard();
+    this._saveActiveRun();
+
+    if (this.chess.isGameOver()) {
+      this._updateTurnUi(false);
+      return;
+    }
+
+    if (this.chess.turn !== this.prefs.playerColor) {
+      this.board.setInteractive(false);
+      this._triggerBossTurn();
+    } else {
+      this.board.setInteractive(true);
+      this._updateTurnUi(false);
+      this._primeBaselineEval();
+      this._updateThreatArrow();
+    }
+  }
+
+  async _refinePostMortemInBackground(myToken) {
+    const pm = this.postMortem;
+    if (!pm || (!pm.isBlunder && !pm.isMissedWin) || !pm.blunderCtx) return;
+    const { played, moveNumber, fenBefore, fenAfter, verdict, bossElo } = pm.blunderCtx;
+
+    // For Missed Wins, refine the winning line from fenBefore; for Blunders, refine punishment from fenAfter
+    const targetFen = pm.isMissedWin ? fenBefore : fenAfter;
+    const seedPv = pm.isMissedWin ? verdict.missedBestPv : verdict.punishPv;
+    const refined = await this.judge.refinePunishmentPv(targetFen, seedPv, {
+      minPlies: pm.isMissedWin ? 5 : 4,
+      maxPlies: 6,
+      depth: 13,
+      movetime: 300
+    });
+
+    if (myToken !== this.turnToken || !this.postMortem || !this.postMortem.blunderCtx || !refined || !refined.pv?.length) {
+      return;
+    }
+
+    // Never overwrite a Missed Win with the exact move the player actually played
+    if (pm.isMissedWin && refined.bestMove?.toLowerCase() === played.uci?.toLowerCase()) {
+      return;
+    }
+
+    const liveCtx = this.postMortem.blunderCtx;
+    const boss = getBossMeta(bossElo ?? this.prefs.bossElo);
+    const effStyle = this._getEffectiveBossStyle(liveCtx.bossStyle);
+    const bossTitle = formatBossTitle(boss.elo, effStyle);
+    const pgn = liveCtx.pgn || this._buildCurrentPgn(effStyle);
+    let updated;
+    let updatedVerdict;
+    if (pm.isMissedWin) {
+      const refinedPlayerEval = evalForColor(refined, played.color, played.color);
+      updatedVerdict = {
+        ...verdict,
+        missedBestUci: refined.bestMove || verdict.missedBestUci,
+        missedBestPv: refined.pv
+      };
+      if (refinedPlayerEval?.mate !== null && refinedPlayerEval.mate > 0) {
+        updatedVerdict.reason = 'missed_mate';
+        updatedVerdict.prevMate = refinedPlayerEval.mate;
+        updatedVerdict.missedMateIn = Math.abs(refinedPlayerEval.mate);
+      }
+      updated = analyzeMissedWin({
+        fenBefore,
+        fenAfter,
+        playedMove: played,
+        moveNumber,
+        verdict: updatedVerdict,
+        missedBestPv: refined.pv,
+        punishPv: verdict.punishPv,
+        pgn,
+        bossName: bossTitle,
+        bossElo: boss.elo,
+        displayMode: this.prefs.displayMode,
+        locale: this.prefs.locale
+      });
+    } else {
+      const refinedPlayerEval = evalForColor(refined, this.chess.turn, played.color);
+      updatedVerdict = {
+        ...verdict,
+        punishUci: refined.bestMove || verdict.punishUci,
+        punishPv: refined.pv
+      };
+      if (refinedPlayerEval?.mate !== null && refinedPlayerEval.mate < 0) {
+        updatedVerdict.reason = 'mate';
+        updatedVerdict.mateIn = Math.abs(refinedPlayerEval.mate);
+        updatedVerdict.currMate = refinedPlayerEval.mate;
+      }
+      updated = analyzeBlunder({
+        fenBefore,
+        fenAfter,
+        playedMove: played,
+        moveNumber,
+        verdict: updatedVerdict,
+        punishPv: refined.pv,
+        missedBestPv: verdict.missedBestPv,
+        pgn,
+        bossName: bossTitle,
+        bossElo: boss.elo,
+        displayMode: this.prefs.displayMode,
+        locale: this.prefs.locale
+      });
+    }
+
+    const cur = this.postMortem;
+    const prevStepsLen = cur.steps.length;
+    cur.blunderCtx = { ...cur.blunderCtx, verdict: updatedVerdict };
+    cur.badge = updated.badge;
+    cur.headline = updated.headline;
+    cur.bestLabel = updated.bestLabel;
+    cur.evalBadge = updated.evalBadge;
+    cur.copyText = updated.copyText;
+    cur.primaryLabel = updated.primaryLabel;
+    cur.altLabel = updated.altLabel;
+    cur.primarySteps = updated.steps;
+    cur.altSteps = updated.altSteps;
+    if (cur.isMissedWin) {
+      const logEntry = this.moveEvalLog.find((e) => e.plyIndex === cur.historyLenAtMissed);
+      if (logEntry) {
+        logEntry.missedBestUci = updatedVerdict.missedBestUci;
+        logEntry.missedBestPv = updatedVerdict.missedBestPv;
+        logEntry.prevMate = updatedVerdict.prevMate;
+        logEntry.reason = updatedVerdict.reason || logEntry.reason;
+      }
+      cur.gameSteps = buildGameHistorySteps({
+        chess: this.chess,
+        moveEvalLog: this.moveEvalLog,
+        playerColor: this.prefs.playerColor,
+        finalEval: this.lastVitalityEval,
+        displayMode: this.prefs.displayMode,
+        locale: this.prefs.locale
+      });
+    } else if (cur.isBlunder) {
+      const refinedBlunderEntry = {
+        plyIndex: this.chess.history.length,
+        moveNumber,
+        played,
+        fenBefore,
+        fenAfter,
+        prevCp: updatedVerdict.prevCp,
+        currCp: updatedVerdict.currCp,
+        prevMate: updatedVerdict.prevMate,
+        currMate: updatedVerdict.currMate,
+        winDrop: updatedVerdict.winDrop,
+        dropCp: updatedVerdict.dropCp,
+        missedBestUci: updatedVerdict.missedBestUci,
+        missedBestPv: updatedVerdict.missedBestPv,
+        punishUci: updatedVerdict.punishUci,
+        punishPv: updatedVerdict.punishPv,
+        isBlunder: true,
+        reason: updatedVerdict.reason || null
+      };
+      cur.gameSteps = buildGameHistorySteps({
+        chess: this.chess,
+        moveEvalLog: [...this.moveEvalLog, refinedBlunderEntry],
+        playerColor: this.prefs.playerColor,
+        finalEval: { cp: updatedVerdict.currCp ?? null, mate: updatedVerdict.currMate ?? null },
+        displayMode: this.prefs.displayMode,
+        locale: this.prefs.locale
+      });
+    }
+    if (cur.viewingAlt && (!cur.altSteps || cur.altSteps.length <= 1)) {
+      cur.viewingAlt = false;
+    }
+    if (cur.viewingGame) {
+      cur.steps = cur.gameSteps;
+      cur.stepIndex = Math.min(cur.stepIndex, Math.max(0, cur.steps.length - 1));
+    } else {
+      cur.steps = cur.viewingAlt ? cur.altSteps : cur.primarySteps;
+      cur.stepIndex = Math.min(cur.stepIndex, Math.max(0, cur.steps.length - 1));
+    }
+
+    if (this.overlayActive) {
+      this.dom.overlayTitle.textContent = cur.isMissedWin ? cur.badge : t('splash.youFell');
+      this.dom.overlayDiagnosis.textContent = cur.headline;
+      this._renderPostMortemBoardStep(cur.startStepIndex, { animate: false, sound: false });
+    } else {
+      this._renderPostMortemPanel();
+      if (cur.viewingGame) {
+        if (!cur.playing) {
+          this._renderPostMortemBoardStep(cur.stepIndex, { animate: false, sound: false });
+        }
+      } else if (
+        cur.stepsExpanded &&
+        !cur.userStepped &&
+        !cur.viewingAlt &&
+        cur.stepIndex === prevStepsLen - 1 &&
+        cur.steps.length > prevStepsLen
+      ) {
+        this._startPostMortemAutoplay(450);
+      } else {
+        this._renderPostMortemBoardStep(cur.stepIndex, { animate: false, sound: false });
+      }
+    }
+  }
+
+  _computeBossDelayMs(chosenUci) {
+    if (this.prefs.bossPace !== 'human') return 260;
+
+    const ply = this.chess.history.length;
+    const prevMove = ply > 0 ? this.chess.history[ply - 1]?.move : null;
+    const legalMoves = this.chess.legalMoves();
+    const chosenMove = chosenUci ? legalMoves.find((m) => m.uci === chosenUci) : null;
+
+    // Forced single legal move
+    if (legalMoves.length <= 1) {
+      return Math.round(650 + Math.random() * 250);
+    }
+
+    // Immediate recapture on the square just captured
+    if (prevMove?.captured && chosenMove?.captured && chosenMove.to === prevMove.to) {
+      return Math.round(650 + Math.random() * 400);
+    }
+
+    // Early opening moves (first 4 full moves)
+    if (ply < 8) {
+      return Math.round(650 + Math.random() * 480);
+    }
+
+    // Complex midgame positions take a bit longer to ponder
+    const bell = (Math.random() + Math.random()) / 2;
+    if (ply >= 12 && legalMoves.length >= 22) {
+      return Math.round(1050 + bell * 950);
+    }
+
+    return Math.round(800 + bell * 800);
+  }
+
+  async _triggerBossTurn() {
+    if (this.overlayActive || this.postMortem || this.chess.isGameOver()) return;
+    if (this.chess.turn === this.prefs.playerColor) return;
+
+    const myToken = this.turnToken;
+    this.board.setInteractive(false);
+
+    if (document.hidden) {
+      this._deferredBossTurn = { token: myToken, chosenUci: null, remainingMs: null, active: false };
+      this._updateTurnUi(true, 'turn.paused');
+      return;
+    }
+
+    const startTs = performance.now();
+
+    // Wait for Maia-3 worker if it is still booting; cleanly cancelable on Restart/Side switch/Undo.
+    if (this.maiaReadyState === 'loading' && this.maiaBootPromise) {
+      this._updateTurnUi(true, 'turn.loadingBoss');
+      await this.maiaBootPromise;
+      if (
+        myToken !== this.turnToken ||
+        this.overlayActive ||
+        this.postMortem ||
+        this.chess.isGameOver() ||
+        this.chess.turn === this.prefs.playerColor
+      ) {
+        return;
+      }
+    }
+
+    // Only wait for Stockfish fallback if Maia-3 actually failed to initialize.
+    if (!this.maia.isReady() && this.judgeReadyState === 'loading' && this.judgeBootPromise) {
+      this._updateTurnUi(true, 'turn.loadingBoss');
+      await this.judgeBootPromise;
+      if (
+        myToken !== this.turnToken ||
+        this.overlayActive ||
+        this.postMortem ||
+        this.chess.isGameOver() ||
+        this.chess.turn === this.prefs.playerColor
+      ) {
+        return;
+      }
+    }
+
+    if (document.hidden) {
+      this._deferredBossTurn = { token: myToken, chosenUci: null, remainingMs: null, active: false };
+      this._updateTurnUi(true, 'turn.paused');
+      return;
+    }
+
+    this._updateTurnUi(true);
+
+    let chosenUci = null;
+
+    try {
+      if (this.maia.isReady()) {
+        const style = this._getEffectiveBossStyle();
+        const moveTags = style ? computeBossMoveTags(this.chess) : null;
+        const pred = await this.maia.predictMove(this.chess, {
+          selfElo: this.prefs.bossElo,
+          oppoElo: this.prefs.bossElo,
+          temperature: 1.0,
+          style,
+          moveTags
+        });
+        if (myToken !== this.turnToken || this.overlayActive || this.postMortem) return;
+        chosenUci = pred?.uci || null;
+      } else if (this.judge.isReady()) {
+        chosenUci = await this.judge.pickFallbackMove(this.chess.fen(), this.prefs.bossElo);
+      } else {
+        chosenUci = pickEmergencyLocalMove(this.chess);
+      }
+    } catch {
+      if (myToken !== this.turnToken || this.overlayActive || this.postMortem) return;
+      chosenUci = pickEmergencyLocalMove(this.chess);
+    }
+
+    if (
+      myToken !== this.turnToken ||
+      this.overlayActive ||
+      this.postMortem ||
+      this.chess.isGameOver() ||
+      this.chess.turn === this.prefs.playerColor
+    ) {
+      return;
+    }
+
+    const targetMs = this._computeBossDelayMs(chosenUci);
+    const elapsed = performance.now() - startTs;
+    const waitMs = Math.max(0, targetMs - elapsed);
+    this._scheduleBossMoveCommit(myToken, chosenUci, waitMs);
+  }
+
+  _scheduleBossMoveCommit(myToken, chosenUci, waitMs) {
+    if (
+      myToken !== this.turnToken ||
+      this.overlayActive ||
+      this.postMortem ||
+      this.chess.isGameOver() ||
+      this.chess.turn === this.prefs.playerColor
+    ) {
+      return;
+    }
+
+    if (document.hidden) {
+      this._deferredBossTurn = {
+        token: myToken,
+        chosenUci,
+        remainingMs: Math.min(Math.max(120, Math.round(waitMs)), 350),
+        active: false
+      };
+      this._updateTurnUi(true, 'turn.paused');
+      return;
+    }
+
+    this._clearPendingBossDelay();
+    if (waitMs <= 0) {
+      this._commitBossMove(myToken, chosenUci);
+      return;
+    }
+
+    const deadline = performance.now() + waitMs;
+    this._deferredBossTurn = { token: myToken, chosenUci, deadline, active: true };
+    this._bossDelayTimer = setTimeout(() => {
+      this._bossDelayTimer = null;
+      this._deferredBossTurn = null;
+      this._commitBossMove(myToken, chosenUci);
+    }, waitMs);
+  }
+
+  _commitBossMove(myToken, chosenUci) {
+    if (
+      myToken !== this.turnToken ||
+      this.overlayActive ||
+      this.postMortem ||
+      this.chess.isGameOver() ||
+      this.chess.turn === this.prefs.playerColor
+    ) {
+      return;
+    }
+
+    if (document.hidden) {
+      this._deferredBossTurn = { token: myToken, chosenUci, remainingMs: 180, active: false };
+      this._updateTurnUi(true, 'turn.paused');
+      return;
+    }
+
+    const played = chosenUci ? this.chess.moveUci(chosenUci) : null;
+    if (!played) {
+      // Safety fallback if engine returned an illegal move
+      const backup = pickEmergencyLocalMove(this.chess);
+      if (backup) this.chess.moveUci(backup);
+    }
+
+    const lastMove = this.chess.history[this.chess.history.length - 1]?.move;
+    this.board.clearArrows();
+    this.board.clearHighlights();
+    this._syncBoard();
+    this._saveActiveRun();
+
+    try {
+      if (lastMove) {
+        const { slides } = this._buildMoveSlides(lastMove, false);
+        this.board.animateTransition?.(slides, { duration: 240 });
+        if (lastMove.captured) {
+          this.board.flashCapture?.(lastMove.to);
+        }
+      }
+    } catch {
+      // Never let visual animation errors stall the turn loop
+    }
+
+    this._playAudio(
+      this.chess.inCheck() ? 'playCheck' : lastMove?.captured ? 'playCapture' : 'playMove'
+    );
+
+    if (this.chess.isGameOver()) {
+      this._handleGameEnd();
+      return;
+    }
+
+    this.board.setInteractive(true);
+    this._updateTurnUi(false);
+    this._primeBaselineEval();
+    this._updateThreatArrow();
+  }
+
+  _buildGameEndCopy({ kind, reason = null, earnedNoHit = false, moveCount = 1, bossElo, bossStyle = undefined }) {
+    const boss = getBossMeta(bossElo ?? this.prefs.bossElo);
+    const effStyle = this._getEffectiveBossStyle(bossStyle);
+    const bossTitle = formatBossTitle(boss.elo, effStyle);
+    const loc = getLocale();
+    if (kind === 'victory') {
+      const moveWord = loc === 'pl'
+        ? (moveCount === 1 ? 'ruchu' : 'ruchach')
+        : pluralEn(moveCount, 'move', 'moves');
+      return {
+        boss,
+        bossTitle,
+        bossStyle: effStyle,
+        title: t('splash.triumph'),
+        badge: earnedNoHit ? t('pm.badgeNoHitTriumph') : t('pm.badgeTriumph'),
+        tag: earnedNoHit ? t('splash.noHit') : null,
+        summary: t('summary.victory', { boss: bossTitle, elo: boss.elo, moves: moveCount, moveWord })
+      };
+    }
+    if (kind === 'died' && reason === 'resign') {
+      return {
+        boss,
+        bossTitle,
+        bossStyle: effStyle,
+        title: t('splash.youFell'),
+        badge: t('pm.badgeResigned'),
+        tag: null,
+        summary: t('summary.resign', { boss: bossTitle, elo: boss.elo })
+      };
+    }
+    if (kind === 'died') {
+      return {
+        boss,
+        bossTitle,
+        bossStyle: effStyle,
+        title: t('splash.youFell'),
+        badge: t('pm.badgeCheckmate'),
+        tag: null,
+        summary: t('summary.checkmateLoss', { boss: bossTitle, elo: boss.elo, moves: moveCount })
+      };
+    }
+
+    const drawKeyMap = {
+      stalemate: 'draw.stalemate',
+      repetition: 'draw.repetition',
+      'fifty-move': 'draw.fiftyMove',
+      insufficient: 'draw.insufficient'
+    };
+    const drawReasonText = t(drawKeyMap[reason] || 'draw.generic');
+    const isStalemate = reason === 'stalemate';
+    return {
+      boss,
+      bossTitle,
+      bossStyle: effStyle,
+      title: isStalemate ? t('splash.stalemate') : t('splash.draw'),
+      badge: isStalemate ? t('pm.badgeStalemate') : t('pm.badgeDraw'),
+      tag: null,
+      summary: t('summary.draw', { reason: drawReasonText, boss: bossTitle, elo: boss.elo })
+    };
+  }
+
+  _handleGameEnd() {
+    this._hideMissedWinPill();
+    this.board.setInteractive(false);
+    this._clearActiveRun();
+    const res = this.chess.gameResult();
+    const moveCount = Math.max(1, Math.ceil(this.chess.history.length / 2));
+
+    if (res.winner === this.prefs.playerColor) {
+      const eloKey = String(this.prefs.bossElo);
+      this.stats.bossKills[eloKey] = (this.stats.bossKills[eloKey] || 0) + 1;
+      this._saveStats();
+      this._renderStats();
+
+      this._playAudio('playTriumph');
+      const earnedNoHit = this.prefs.deathMode === 'blunder' && this.judge.isReady() && this.noHitEligible;
+      this._enterNonBlunderPostMortem({
+        kind: 'victory',
+        reason: 'checkmate',
+        earnedNoHit,
+        moveCount,
+        bossElo: this.prefs.bossElo
+      });
+      return;
+    }
+
+    if (res.winner && res.winner !== this.prefs.playerColor) {
+      this._recordBossDeath();
+      this._playAudio('playDefeat');
+      this._enterNonBlunderPostMortem({
+        kind: 'died',
+        reason: 'checkmate',
+        earnedNoHit: false,
+        moveCount,
+        bossElo: this.prefs.bossElo
+      });
+      return;
+    }
+
+    // Draw
+    this._enterNonBlunderPostMortem({
+      kind: 'draw',
+      reason: res.reason || 'draw',
+      earnedNoHit: false,
+      moveCount,
+      bossElo: this.prefs.bossElo
+    });
+  }
+
+  _handleResign() {
+    if (this.overlayActive || this.postMortem || this.chess.isGameOver()) return;
+    this.turnToken++;
+    this._closeStylePopover();
+    this._clearPendingBossDelay();
+    this.judge.cancelAll();
+    this.maia.cancelPendingPredictions();
+    this._hideMissedWinPill();
+    this.board.setInteractive(false);
+    this._clearActiveRun();
+
+    this._recordBossDeath();
+    this._playAudio('playDefeat');
+    this._enterNonBlunderPostMortem({
+      kind: 'died',
+      reason: 'resign',
+      earnedNoHit: false,
+      moveCount: Math.max(1, Math.ceil(this.chess.history.length / 2)),
+      bossElo: this.prefs.bossElo
+    });
+  }
+
+  _enterNonBlunderPostMortem({ kind, reason = null, earnedNoHit = false, moveCount = 1, bossElo }) {
+    if (kind === 'died') {
+      this.noHitEligible = false;
+    }
+    const { boss, bossTitle, bossStyle, title, badge, tag, summary } = this._buildGameEndCopy({
+      kind,
+      reason,
+      earnedNoHit,
+      moveCount,
+      bossElo
+    });
+    const pgn = this._buildCurrentPgn(bossStyle);
+    const currentFen = this.chess.fen();
+
+    // For Checkmate deaths & Resignations in Souls mode, attach top turning-point mistakes if available
+    let mistakeAnalysis = null;
+    const lastLogged = this.moveEvalLog.length > 0
+      ? this.moveEvalLog[this.moveEvalLog.length - 1]
+      : null;
+    if (kind === 'died' && this.moveEvalLog.length > 0) {
+      const candidate = analyzeBleedOut({
+        moveEvalLog: this.moveEvalLog,
+        currentFen,
+        currentCp: lastLogged?.currCp ?? null,
+        currentMate: lastLogged?.currMate ?? null,
+        pgn,
+        bossName: bossTitle,
+        bossElo: boss.elo,
+        playerColor: this.prefs.playerColor,
+        badge,
+        isBleedOut: false,
+        customHeadline: summary,
+        displayMode: this.prefs.displayMode,
+        locale: this.prefs.locale
+      });
+      if (candidate.mistakesCount > 0) {
+        mistakeAnalysis = candidate;
+      }
+    }
+
+    const copyText = mistakeAnalysis
+      ? mistakeAnalysis.copyText
+      : formatGameSummaryForClipboard({
+        pgn,
+        fen: currentFen,
+        summary,
+        bossName: bossTitle,
+        bossElo: boss.elo,
+        playerColor: this.prefs.playerColor,
+        locale: this.prefs.locale
+      });
+
+    const hasMistakes = Boolean(mistakeAnalysis && mistakeAnalysis.steps.length > 0);
+    const finalEval = kind === 'victory'
+      ? { cp: 1000, mate: 0, checkmate: 'win' }
+      : kind === 'died' && reason === 'checkmate'
+        ? { cp: -1000, mate: 0, checkmate: 'loss' }
+        : kind === 'draw'
+          ? { cp: 0, mate: null }
+          : (this.lastVitalityEval ?? (lastLogged ? { cp: lastLogged.currCp ?? null, mate: lastLogged.currMate ?? null } : null));
+    const gameSteps = buildGameHistorySteps({
+      chess: this.chess,
+      moveEvalLog: this.moveEvalLog,
+      mistakePlies: mistakeAnalysis?.mistakePlies || [],
+      playerColor: this.prefs.playerColor,
+      finalEval,
+      displayMode: this.prefs.displayMode,
+      locale: this.prefs.locale
+    });
+    const hasGame = gameSteps.length > 0;
+    // Start viewing the full game timeline so Victory / Draw / Checkmate / Resign
+    // can immediately step through every played move, with Mistakes filter if available.
+    const initialSteps = hasGame ? gameSteps : (hasMistakes ? mistakeAnalysis.steps : []);
+    const initialStep = initialSteps.length > 0 ? initialSteps.length - 1 : 0;
+
+    this.postMortem = {
+      kind,
+      badge,
+      allowUndo: false,
+      allowResume: false,
+      isBlunder: false,
+      isMissedWin: false,
+      isMistakeReview: hasMistakes,
+      isBleedOut: false,
+      mistakesCount: mistakeAnalysis?.mistakesCount || 0,
+      headline: summary,
+      bestLabel: null,
+      evalBadge: '',
+      copyText,
+      primarySteps: hasMistakes ? mistakeAnalysis.steps : [],
+      altSteps: [],
+      gameSteps,
+      primaryLabel: hasMistakes ? t('pm.mistakesCount', { n: mistakeAnalysis.mistakesCount }) : null,
+      altLabel: null,
+      viewingAlt: false,
+      viewingGame: hasGame,
+      stepsExpanded: !this._isSimpleMode(),
+      steps: initialSteps,
+      startStepIndex: initialStep,
+      stepIndex: initialStep,
+      playing: false,
+      userStepped: true,
+      autoplayTimer: null,
+      bossElo: boss.elo,
+      bossStyle,
+      blunderCtx: null,
+      bleedCtx: null,
+      gameEndCtx: {
+        kind,
+        reason,
+        earnedNoHit,
+        moveCount,
+        bossElo: boss.elo,
+        bossStyle,
+        pgn,
+        currentFen,
+        lastLoggedCp: lastLogged?.currCp ?? null,
+        lastLoggedMate: lastLogged?.currMate ?? null,
+        finalEval
+      }
+    };
+
+    this._syncReplayVisualState();
+    this._updateTurnUi(false);
+    this._showSplashOverlay({
+      kind,
+      title,
+      tag,
+      diagnosis: summary,
+      promptKey: 'splash.promptBoardHtml'
+    });
+  }
+
+  _handleUndoFromDeath() {
+    if (!this.postMortem?.allowUndo || !this._hasFlaskAvailable()) return;
+    const pm = this.postMortem;
+    const historyLenAtMissed = pm.historyLenAtMissed ?? null;
+    const activeStep = pm.isMistakeReview ? pm.steps[pm.stepIndex] : null;
+    const rewindToPly = pm.isMistakeReview ? (activeStep?.rewindToPly ?? null) : null;
+    if (pm.isMistakeReview && rewindToPly === null) return;
+
+    this.turnToken++;
+    this._closeStylePopover();
+    this._clearPendingBossDelay();
+    this.judge.cancelAll();
+    this.maia.cancelPendingPredictions();
+    this._hideMissedWinPill();
+    this._exitPostMortem();
+    this._consumeFlask();
+
+    let undone = null;
+    if (rewindToPly !== null && this.chess.history.length > rewindToPly) {
+      // Rewind back to just before the chosen turning-point leak
+      while (this.chess.history.length > rewindToPly) {
+        undone = this.chess.undo();
+      }
+    } else {
+      // If rolling back from a non-lethal Souls missed-win inspect after Boss already replied, undo Boss reply too
+      if (historyLenAtMissed !== null && this.chess.history.length > historyLenAtMissed) {
+        while (this.chess.history.length > historyLenAtMissed) {
+          this.chess.undo();
+        }
+      }
+      // Step back 1 ply (the player's move)
+      undone = this.chess.undo();
+    }
+
+    // Trim eval log to match rewound history & reset slow-bleed counter
+    this.moveEvalLog = this.moveEvalLog.filter((e) => e.plyIndex <= this.chess.history.length);
+    this.deepLostStreak = 0;
+    this.bleedOutContinued = false;
+    this._updateVitalityBar(null);
+
+    this.noHitEligible = false;
+    this.cleanMoves = 0;
+    this.baselineFen = null;
+    this.baselinePromise = null;
+
+    this.board.clearArrows();
+    this.board.clearHighlights();
+    this._syncBoard();
+    this._saveActiveRun();
+
+    if (undone) {
+      try {
+        const { slides, restoredSqs } = this._buildMoveSlides(undone, true);
+        this.board.animateTransition?.(slides, { duration: 240, restoredSqs });
+        this.board.flashSquare?.(undone.from);
+      } catch {
+        // Never let visual animation errors stall rollback
+      }
+      this._playAudio('playRollback');
+    }
+
+    this.board.setInteractive(true);
+    this._renderStats();
+    this._updateTurnUi(false);
+    this._primeBaselineEval();
+    this._updateThreatArrow();
+  }
+
+  _handleManualUndo() {
+    if (!this._canManualUndo()) return;
+    this.turnToken++;
+    this._closeStylePopover();
+    this._clearPendingBossDelay();
+    this.judge.cancelAll();
+    this.maia.cancelPendingPredictions();
+    this._hideMissedWinPill();
+    this._consumeFlask();
+
+    // Undo back to player's turn
+    if (this.chess.turn === this.prefs.playerColor) {
+      // Boss already replied -> undo Boss + Player (2 plies)
+      this.chess.undo();
+      this.chess.undo();
+    } else {
+      // Boss was thinking -> undo Player's move (1 ply)
+      this.chess.undo();
+    }
+
+    this.moveEvalLog = this.moveEvalLog.filter((e) => e.plyIndex <= this.chess.history.length);
+    this.deepLostStreak = 0;
+    this.bleedOutContinued = false;
+    this._updateVitalityBar(null);
+
+    this.noHitEligible = false;
+    this.cleanMoves = 0;
+    this.baselineFen = null;
+    this.baselinePromise = null;
+
+    this.board.clearArrows();
+    this.board.clearHighlights();
+    this._syncBoard();
+    this.board.setInteractive(true);
+    this._renderStats();
+    this._updateTurnUi(false);
+    this._saveActiveRun();
+    this._primeBaselineEval();
+    this._updateThreatArrow();
+  }
+
+  _showSplashOverlay({ kind, title, diagnosis, tag = null, promptKey = 'splash.promptBoardHtml', prompt = '' }) {
+    clearTimeout(this.splashDismissTimer);
+    this._closeStylePopover();
+    this.overlayActive = true;
+    this.overlayPromptKey = promptKey || 'splash.promptBoardHtml';
+    this.splashShownAt = performance.now();
+    this.lastOverlayKind = kind;
+    this.board.setInteractive(false);
+    if (this.dom.appShell) this.dom.appShell.inert = true;
+
+    this.dom.soulsOverlay.classList.remove('hidden', 'dismissing', 'state-died', 'state-victory', 'state-draw', 'state-missed');
+    this.dom.soulsOverlay.classList.add(`state-${kind}`);
+
+    this.dom.overlayTitle.textContent = title;
+    this.dom.overlayDiagnosis.textContent = diagnosis || '';
+    this.dom.overlayPrompt.innerHTML = prompt || t(this.overlayPromptKey);
+    if (tag) {
+      this.dom.overlayTag.textContent = tag;
+      this.dom.overlayTag.classList.remove('hidden');
+    } else {
+      this.dom.overlayTag.classList.add('hidden');
+    }
+
+    this.dom.btnUndo.disabled = true;
+    this.dom.btnResign.disabled = true;
+    if (document.activeElement && document.activeElement !== document.body) {
+      document.activeElement.blur();
+    }
+  }
+
+  _dismissSplashToPostMortem() {
+    if (!this.overlayActive) return;
+    // Brief guard so releasing a mouse drag right as YOU FELL appears won't accidentally skip it
+    if (performance.now() - this.splashShownAt < 320) return;
+
+    this.overlayActive = false;
+    if (this.dom.appShell) this.dom.appShell.inert = false;
+    this.dom.soulsOverlay.classList.add('dismissing');
+
+    clearTimeout(this.splashDismissTimer);
+    this.splashDismissTimer = setTimeout(() => {
+      this.dom.soulsOverlay.classList.add('hidden');
+      this.dom.soulsOverlay.classList.remove('dismissing');
+    }, 190);
+
+    if (!this.postMortem) return;
+
+    this.dom.statusFooter.classList.add('hidden');
+    this.dom.postMortemPanel.classList.remove('hidden');
+    this._renderPostMortemPanel();
+
+    const pm = this.postMortem;
+    if (pm.steps.length > 0) {
+      this._renderPostMortemBoardStep(pm.startStepIndex, { animate: false, sound: false });
+      if (pm.stepsExpanded && !pm.viewingGame && !pm.isMistakeReview && pm.steps.length > pm.startStepIndex + 1) {
+        this._startPostMortemAutoplay(500);
+      }
+    }
+  }
+
+  _syncReplayVisualState() {
+    const frame = this.dom.boardFrame;
+    const banner = this.dom.replayBanner;
+    const bannerText = this.dom.replayBannerText;
+    const shell = this.dom.appShell;
+    if (!frame || !banner || !bannerText) return;
+
+    const pm = this.postMortem;
+    frame.classList.remove('replay-active', 'replay-crimson', 'replay-gold', 'replay-slate');
+    if (shell) shell.classList.toggle('replay-mode', Boolean(pm));
+
+    if (!pm) {
+      banner.classList.add('hidden');
+      return;
+    }
+
+    frame.classList.add('replay-active');
+    banner.classList.remove('hidden');
+
+    let theme = 'replay-slate';
+    let label = t('replay.fullGame');
+
+    if (pm.isBlunder && !pm.viewingGame && !pm.viewingAlt) {
+      theme = 'replay-crimson';
+      label = t('replay.blunder');
+    } else if (pm.isBlunder && !pm.viewingGame && pm.viewingAlt) {
+      theme = 'replay-gold';
+      label = t('replay.bestLine');
+    } else if (pm.isBleedOut) {
+      theme = 'replay-crimson';
+      label = pm.viewingGame ? t('replay.bleedGame') : t('replay.bleedMistakes');
+    } else if (pm.isMissedWin && !pm.viewingGame) {
+      theme = 'replay-gold';
+      label = pm.viewingAlt ? t('replay.compareMove') : t('replay.missedWin');
+    } else if (pm.kind === 'victory') {
+      theme = 'replay-gold';
+      label = t('replay.victory');
+    } else if (!pm.viewingGame && pm.isMistakeReview) {
+      theme = 'replay-crimson';
+      label = t('replay.keyMistakes');
+    } else {
+      theme = 'replay-slate';
+      label = t('replay.fullGame');
+    }
+
+    frame.classList.add(theme);
+    bannerText.textContent = label;
+  }
+
+  _exitPostMortem() {
+    clearTimeout(this.splashDismissTimer);
+    clearTimeout(this.copyResetTimer);
+    if (this.postMortem) {
+      this._stopPostMortemAutoplay();
+    }
+    this.postMortem = null;
+    this.replayVitalityEval = null;
+    this.overlayActive = false;
+    if (this.dom.appShell) this.dom.appShell.inert = false;
+
+    this.dom.soulsOverlay.classList.add('hidden');
+    this.dom.soulsOverlay.classList.remove('dismissing');
+    this.dom.postMortemPanel.classList.add('hidden');
+    this.dom.statusFooter.classList.remove('hidden');
+    this.dom.btnPmCopy.classList.remove('copied');
+    this.dom.btnPmCopyLabel.textContent = t('pm.copy');
+    if (this.dom.btnPmCopyExt) this.dom.btnPmCopyExt.textContent = t('pm.copyExtAnalysis');
+    if (this.dom.pmReplayCollapse) {
+      this.dom.pmReplayCollapse.classList.remove('is-collapsed');
+      this.dom.pmReplayCollapse.inert = false;
+    }
+    if (this.dom.btnPmToggleSteps) {
+      this.dom.btnPmToggleSteps.classList.add('hidden');
+      this.dom.btnPmToggleSteps.setAttribute('aria-expanded', 'false');
+    }
+    this._syncReplayVisualState();
+    this._updateVitalityBar(this.lastVitalityEval);
+  }
+
+  _setPostMortemStepsExpanded(expanded) {
+    const pm = this.postMortem;
+    if (!pm) return;
+    pm.stepsExpanded = Boolean(expanded);
+    if (!pm.stepsExpanded) {
+      this._stopPostMortemAutoplay();
+    }
+    this._renderPostMortemPanel();
+  }
+
+  _togglePostMortemSteps() {
+    const pm = this.postMortem;
+    if (!pm) return;
+    this._setPostMortemStepsExpanded(!pm.stepsExpanded);
+  }
+
+  _rebuildOpenPostMortem({ resetExpandedForMode = false } = {}) {
+    const pm = this.postMortem;
+    if (!pm) return;
+
+    const displayMode = this.prefs.displayMode;
+    const locale = this.prefs.locale;
+    const prevStepIndex = pm.stepIndex;
+    const prevViewingAlt = pm.viewingAlt;
+    const prevViewingGame = pm.viewingGame;
+
+    if (pm.isBlunder && pm.blunderCtx) {
+      const { played, moveNumber, fenBefore, fenAfter, verdict, bossElo, bossStyle } = pm.blunderCtx;
+      const boss = getBossMeta(bossElo ?? this.prefs.bossElo);
+      const effStyle = this._getEffectiveBossStyle(bossStyle);
+      const bossTitle = formatBossTitle(boss.elo, effStyle);
+      const pgn = this._buildCurrentPgn(effStyle);
+      pm.blunderCtx.pgn = pgn;
+      const updated = analyzeBlunder({
+        fenBefore,
+        fenAfter,
+        playedMove: played,
+        moveNumber,
+        verdict,
+        punishPv: verdict.punishPv,
+        missedBestPv: verdict.missedBestPv,
+        pgn,
+        bossName: bossTitle,
+        bossElo: boss.elo,
+        displayMode,
+        locale
+      });
+      const blunderLogEntry = {
+        plyIndex: this.chess.history.length,
+        moveNumber,
+        played,
+        fenBefore,
+        fenAfter,
+        prevCp: verdict.prevCp,
+        currCp: verdict.currCp,
+        prevMate: verdict.prevMate,
+        currMate: verdict.currMate,
+        winDrop: verdict.winDrop,
+        dropCp: verdict.dropCp,
+        missedBestUci: verdict.missedBestUci,
+        missedBestPv: verdict.missedBestPv,
+        punishUci: verdict.punishUci,
+        punishPv: verdict.punishPv,
+        isBlunder: true,
+        reason: verdict.reason || null
+      };
+      pm.badge = updated.badge;
+      pm.headline = updated.headline;
+      pm.bestLabel = updated.bestLabel;
+      pm.evalBadge = updated.evalBadge;
+      pm.copyText = updated.copyText;
+      pm.primarySteps = updated.steps;
+      pm.altSteps = updated.altSteps;
+      pm.primaryLabel = updated.primaryLabel;
+      pm.altLabel = updated.altLabel;
+      pm.gameSteps = buildGameHistorySteps({
+        chess: this.chess,
+        moveEvalLog: [...this.moveEvalLog, blunderLogEntry],
+        playerColor: this.prefs.playerColor,
+        finalEval: { cp: verdict.currCp ?? null, mate: verdict.currMate ?? null },
+        displayMode,
+        locale
+      });
+    } else if (pm.isMissedWin && pm.blunderCtx) {
+      const { played, moveNumber, fenBefore, fenAfter, verdict, bossElo, bossStyle } = pm.blunderCtx;
+      const boss = getBossMeta(bossElo ?? this.prefs.bossElo);
+      const effStyle = this._getEffectiveBossStyle(bossStyle);
+      const bossTitle = formatBossTitle(boss.elo, effStyle);
+      const pgn = this._buildCurrentPgn(effStyle);
+      pm.blunderCtx.pgn = pgn;
+      const updated = analyzeMissedWin({
+        fenBefore,
+        fenAfter,
+        playedMove: played,
+        moveNumber,
+        verdict,
+        missedBestPv: verdict.missedBestPv,
+        punishPv: verdict.punishPv,
+        pgn,
+        bossName: bossTitle,
+        bossElo: boss.elo,
+        displayMode,
+        locale
+      });
+      pm.badge = updated.badge;
+      pm.headline = updated.headline;
+      pm.bestLabel = updated.bestLabel;
+      pm.evalBadge = updated.evalBadge;
+      pm.copyText = updated.copyText;
+      pm.primarySteps = updated.steps;
+      pm.altSteps = updated.altSteps;
+      pm.primaryLabel = updated.primaryLabel;
+      pm.altLabel = updated.altLabel;
+      pm.gameSteps = buildGameHistorySteps({
+        chess: this.chess,
+        moveEvalLog: this.moveEvalLog,
+        playerColor: this.prefs.playerColor,
+        finalEval: this.lastVitalityEval ?? { cp: verdict.currCp ?? null, mate: verdict.currMate ?? null },
+        displayMode,
+        locale
+      });
+    } else if (pm.bleedCtx) {
+      const { currentFen, currentCp, currentMate, bossElo, bossStyle, finalEval } = pm.bleedCtx;
+      const boss = getBossMeta(bossElo ?? this.prefs.bossElo);
+      const effStyle = this._getEffectiveBossStyle(bossStyle);
+      const bossTitle = formatBossTitle(boss.elo, effStyle);
+      const pgn = this._buildCurrentPgn(effStyle);
+      pm.bleedCtx.pgn = pgn;
+      const updated = analyzeBleedOut({
+        moveEvalLog: this.moveEvalLog,
+        currentFen,
+        currentCp,
+        currentMate,
+        pgn,
+        bossName: bossTitle,
+        bossElo: boss.elo,
+        playerColor: this.prefs.playerColor,
+        badge: t('pm.badgeBledOut'),
+        isBleedOut: true,
+        displayMode,
+        locale
+      });
+      pm.badge = updated.badge;
+      pm.headline = updated.headline;
+      pm.evalBadge = updated.evalBadge;
+      pm.copyText = updated.copyText;
+      pm.primarySteps = updated.steps;
+      pm.mistakesCount = updated.mistakesCount;
+      pm.primaryLabel = updated.mistakesCount > 0 ? t('pm.mistakesCount', { n: updated.mistakesCount }) : null;
+      pm.gameSteps = buildGameHistorySteps({
+        chess: this.chess,
+        moveEvalLog: this.moveEvalLog,
+        mistakePlies: updated.mistakePlies,
+        playerColor: this.prefs.playerColor,
+        finalEval,
+        displayMode,
+        locale
+      });
+    } else if (pm.gameEndCtx) {
+      const { kind, reason, earnedNoHit, moveCount, bossElo, bossStyle, currentFen, lastLoggedCp, lastLoggedMate, finalEval } = pm.gameEndCtx;
+      const { boss, bossTitle, bossStyle: effStyle, title, badge, tag, summary } = this._buildGameEndCopy({
+        kind,
+        reason,
+        earnedNoHit,
+        moveCount,
+        bossElo,
+        bossStyle
+      });
+      const pgn = this._buildCurrentPgn(effStyle);
+      pm.gameEndCtx.pgn = pgn;
+      let mistakeAnalysis = null;
+      if (kind === 'died' && this.moveEvalLog.length > 0) {
+        const candidate = analyzeBleedOut({
+          moveEvalLog: this.moveEvalLog,
+          currentFen,
+          currentCp: lastLoggedCp,
+          currentMate: lastLoggedMate,
+          pgn,
+          bossName: bossTitle,
+          bossElo: boss.elo,
+          playerColor: this.prefs.playerColor,
+          badge,
+          isBleedOut: false,
+          customHeadline: summary,
+          displayMode,
+          locale
+        });
+        if (candidate.mistakesCount > 0) {
+          mistakeAnalysis = candidate;
+        }
+      }
+      const hasMistakes = Boolean(mistakeAnalysis && mistakeAnalysis.steps.length > 0);
+      pm.badge = badge;
+      pm.headline = summary;
+      pm.copyText = mistakeAnalysis
+        ? mistakeAnalysis.copyText
+        : formatGameSummaryForClipboard({
+          pgn,
+          fen: currentFen,
+          summary,
+          bossName: bossTitle,
+          bossElo: boss.elo,
+          playerColor: this.prefs.playerColor,
+          locale
+        });
+      pm.primarySteps = hasMistakes ? mistakeAnalysis.steps : [];
+      pm.mistakesCount = mistakeAnalysis?.mistakesCount || 0;
+      pm.primaryLabel = hasMistakes ? t('pm.mistakesCount', { n: mistakeAnalysis.mistakesCount }) : null;
+      pm.gameSteps = buildGameHistorySteps({
+        chess: this.chess,
+        moveEvalLog: this.moveEvalLog,
+        mistakePlies: mistakeAnalysis?.mistakePlies || [],
+        playerColor: this.prefs.playerColor,
+        finalEval,
+        displayMode,
+        locale
+      });
+      if (this.overlayActive) {
+        this.dom.overlayTitle.textContent = title;
+        if (tag) {
+          this.dom.overlayTag.textContent = tag;
+          this.dom.overlayTag.classList.remove('hidden');
+        }
+      }
+    }
+
+    pm.viewingGame = Boolean(prevViewingGame && pm.gameSteps?.length > 0);
+    pm.viewingAlt = Boolean(!pm.viewingGame && prevViewingAlt && pm.altSteps?.length > 1);
+    pm.steps = pm.viewingGame
+      ? pm.gameSteps
+      : (pm.viewingAlt ? pm.altSteps : pm.primarySteps);
+    pm.stepIndex = Math.max(0, Math.min(prevStepIndex, Math.max(0, pm.steps.length - 1)));
+
+    if (resetExpandedForMode) {
+      if (displayMode === 'simple') {
+        pm.stepsExpanded = false;
+        this._stopPostMortemAutoplay();
+      } else {
+        pm.stepsExpanded = true;
+      }
+    }
+
+    if (this.overlayActive) {
+      if (pm.isBlunder || pm.isBleedOut) {
+        this.dom.overlayTitle.textContent = t('splash.youFell');
+        if (pm.isBleedOut) this.dom.overlayTag.textContent = t('splash.bledOut');
+      }
+      this.dom.overlayDiagnosis.textContent = pm.headline;
+      this.dom.overlayPrompt.innerHTML = t(this.overlayPromptKey || 'splash.promptBoardHtml');
+      if (pm.steps.length > 0) {
+        this._renderPostMortemBoardStep(pm.stepIndex, { animate: false, sound: false });
+      }
+    } else {
+      this._renderPostMortemPanel();
+      if (pm.steps.length > 0) {
+        this._renderPostMortemBoardStep(pm.stepIndex, { animate: false, sound: false });
+      }
+    }
+    this._updateVitalityBar(this.replayVitalityEval ?? this.lastVitalityEval, { isReplayPreview: true });
+  }
+
+  _canAutoplayPostMortem(pm) {
+    if (!pm || !pm.steps?.length) return false;
+    if (pm.viewingGame) return pm.steps.length > 1;
+    if (pm.isMistakeReview) return false;
+    return pm.steps.length > (pm.startStepIndex ?? 0) + 1;
+  }
+
+  _handlePostMortemGameToggle() {
+    const pm = this.postMortem;
+    if (!pm || !pm.gameSteps?.length || !pm.primarySteps?.length) return;
+    this._stopPostMortemAutoplay();
+
+    if (pm.viewingGame) {
+      // Switch from Full Game to primary analysis / Mistakes filter
+      const currentGameStep = pm.steps[pm.stepIndex] || null;
+      pm.viewingGame = false;
+      pm.viewingAlt = false;
+      pm.steps = pm.primarySteps;
+      let defaultIdx = pm.isMistakeReview ? 0 : (pm.isMissedWin ? 0 : 1);
+      if (pm.isMistakeReview && currentGameStep && Number.isFinite(currentGameStep.ply)) {
+        const matchIdx = pm.primarySteps.findIndex(
+          (s) => !s.isCurrentPos && s.rewindToPly === currentGameStep.ply - 1
+        );
+        if (matchIdx >= 0) defaultIdx = matchIdx;
+      }
+      pm.startStepIndex = Math.min(defaultIdx, Math.max(0, pm.steps.length - 1));
+      pm.stepIndex = pm.startStepIndex;
+      pm.userStepped = true;
+      this._renderPostMortemPanel();
+      this._renderPostMortemBoardStep(pm.stepIndex, { animate: false, sound: false });
+      this._updateTurnUi(false);
+      return;
+    }
+
+    // Switch into Full Game playback; if currently on a Mistake chip, land right on that ply!
+    const currentStep = pm.steps[pm.stepIndex] || null;
+    let targetPly = pm.gameSteps.length - 1;
+    if (pm.isMistakeReview && currentStep && !currentStep.isCurrentPos && Number.isFinite(currentStep.rewindToPly)) {
+      targetPly = Math.max(0, Math.min(pm.gameSteps.length - 1, currentStep.rewindToPly + 1));
+    }
+
+    pm.viewingGame = true;
+    pm.viewingAlt = false;
+    pm.steps = pm.gameSteps;
+    pm.startStepIndex = targetPly;
+    pm.stepIndex = targetPly;
+    pm.userStepped = true;
+    this._renderPostMortemPanel();
+    this._renderPostMortemBoardStep(targetPly, { animate: false, sound: false });
+    this._updateTurnUi(false);
+  }
+
+  _handlePostMortemLineToggle() {
+    const pm = this.postMortem;
+    if (!pm) return;
+    this._stopPostMortemAutoplay();
+
+    if (pm.altSteps && pm.altSteps.length > 1) {
+      pm.viewingGame = false;
+      pm.viewingAlt = !pm.viewingAlt;
+      pm.steps = pm.viewingAlt ? pm.altSteps : pm.primarySteps;
+      // Best line / Missed Win primary starts at Step 0 (Before); Punishment / Compare starts at Step 1 (Played move)
+      const isShowingBest = (pm.isMissedWin && !pm.viewingAlt) || (!pm.isMissedWin && pm.viewingAlt);
+      pm.startStepIndex = isShowingBest ? 0 : 1;
+      pm.stepIndex = pm.startStepIndex;
+      pm.userStepped = true;
+      if (isShowingBest && this._isSimpleMode() && !pm.stepsExpanded) {
+        pm.stepsExpanded = true;
+      }
+      this._renderPostMortemPanel();
+      this._renderPostMortemBoardStep(pm.startStepIndex, { animate: false, sound: false });
+      this._updateTurnUi(false);
+      if (isShowingBest && pm.stepsExpanded && pm.steps.length > 1) {
+        this._startPostMortemAutoplay(420);
+      }
+      return;
+    }
+
+    if (pm.steps.length > 0) {
+      const target = (pm.stepIndex === 0 && pm.startStepIndex > 0) ? pm.startStepIndex : 0;
+      this._goToPostMortemStep(target);
+    }
+  }
+
+  _getDisplayedPostMortemHeadline(pm) {
+    if (!pm) return '';
+    if (this._isSimpleMode() && !pm.viewingGame) {
+      if (pm.isBlunder) {
+        if (pm.viewingAlt) {
+          return pm.stepIndex === 0
+            ? t('pm.simpleHeadlineBeforeAlt')
+            : t('pm.simpleHeadlinePlayingAlt');
+        }
+        if (pm.stepIndex === 0 && pm.bestLabel) {
+          return t('pm.simpleHeadlineBeforeBest');
+        }
+      } else if (pm.isMissedWin && pm.viewingAlt) {
+        return t('pm.simpleHeadlineCompare');
+      }
+    }
+    return pm.headline;
+  }
+
+  _renderPostMortemPanel() {
+    const pm = this.postMortem;
+    if (!pm) return;
+
+    const isSimple = this._isSimpleMode();
+    const panel = this.dom.postMortemPanel;
+    const visualKind = (!pm.isMissedWin && !pm.viewingGame && pm.viewingAlt) ? 'missed' : pm.kind;
+    panel.classList.remove('state-died', 'state-victory', 'state-draw', 'state-missed');
+    panel.classList.add(`state-${visualKind}`);
+
+    const showGameBadge = pm.viewingGame && (pm.isBlunder || pm.isMissedWin);
+    this.dom.pmBadge.textContent = showGameBadge
+      ? t('pm.badgeGameLog')
+      : (!pm.isMissedWin && !pm.viewingGame && pm.viewingAlt)
+        ? (isSimple ? t('pm.badgeBetterMove') : t('pm.badgeBestLine'))
+        : pm.badge;
+    this.dom.pmHeadline.textContent = this._getDisplayedPostMortemHeadline(pm);
+
+    if (this.dom.pmBossRow) {
+      const pmBoss = getBossMeta(pm.bossElo ?? this.prefs.bossElo);
+      const pmStyle = this._getEffectiveBossStyle(pm.bossStyle);
+      if (pmStyle) {
+        this.dom.pmBossTitle.textContent = `${pmBoss.name} · ${pmBoss.elo}`;
+        this._renderStyleBadgeEl(this.dom.pmBossStyleBadge, pmStyle, pmBoss.genderPl, { showLabel: true });
+        this.dom.pmBossRow.classList.remove('hidden');
+      } else {
+        this.dom.pmBossRow.classList.add('hidden');
+      }
+    }
+
+    if (!isSimple && pm.evalBadge) {
+      this.dom.pmEval.textContent = pm.evalBadge;
+      this.dom.pmEval.classList.remove('hidden');
+    } else {
+      this.dom.pmEval.classList.add('hidden');
+    }
+
+    const hasAlt = Boolean(!pm.viewingGame && pm.altSteps && pm.altSteps.length > 1);
+    if (hasAlt) {
+      if (pm.viewingAlt) {
+        this.dom.pmBestHint.textContent = `← ${pm.primaryLabel || t('pm.back')}`;
+        this.dom.pmBestHint.title = t('pm.switchPrimaryTitle');
+      } else if (pm.isMissedWin) {
+        this.dom.pmBestHint.textContent = pm.altLabel || (isSimple ? t('pm.yourMove') : t('pm.compareMove'));
+        this.dom.pmBestHint.title = t('pm.compareTitle');
+      } else {
+        this.dom.pmBestHint.textContent = isSimple
+          ? t('pm.betterMoveBtn')
+          : (pm.bestLabel ? t('pm.bestMoveBtn', { best: pm.bestLabel }) : t('pm.playBestLineBtn'));
+        this.dom.pmBestHint.title = t('pm.watchBestTitle');
+      }
+      this.dom.pmBestHint.classList.remove('hidden');
+    } else if (!pm.viewingGame && pm.bestLabel && !pm.isMissedWin) {
+      if (isSimple) {
+        this.dom.pmBestHint.textContent = pm.stepIndex === 0 ? t('pm.backToPunish') : t('pm.showBetterMove');
+        this.dom.pmBestHint.title = pm.stepIndex === 0 ? t('pm.showPunishTitle') : t('pm.showBetterTitle');
+      } else {
+        this.dom.pmBestHint.textContent = t('pm.bestStaticBtn', { best: pm.bestLabel });
+        this.dom.pmBestHint.title = t('pm.bestStaticTitle');
+      }
+      this.dom.pmBestHint.classList.remove('hidden');
+    } else {
+      this.dom.pmBestHint.classList.add('hidden');
+    }
+
+    this._syncReplayVisualState();
+
+    const hasReplay = pm.steps.length > 0;
+    const isExpanded = !isSimple || Boolean(pm.stepsExpanded);
+    const canToggleGame = Boolean(pm.gameSteps?.length > 1 && pm.primarySteps?.length > 0);
+    if (canToggleGame && (isExpanded || pm.viewingGame)) {
+      const movePlies = Math.max(0, pm.gameSteps.length - 1);
+      const moveCount = Math.max(1, Math.ceil(movePlies / 2));
+      if (pm.viewingGame) {
+        if (pm.isMistakeReview) {
+          this.dom.pmGameToggle.textContent = pm.mistakesCount > 0
+            ? t('pm.mistakesCount', { n: pm.mistakesCount })
+            : t('pm.mistakes');
+          this.dom.pmGameToggle.title = t('pm.filterMistakesTitle');
+        } else {
+          const backLabel = pm.primaryLabel || t('pm.analysis');
+          this.dom.pmGameToggle.textContent = `← ${backLabel}`;
+          this.dom.pmGameToggle.title = t('pm.returnToTitle', { label: backLabel });
+        }
+      } else {
+        const countLabel = isSimple ? moveCount : movePlies;
+        this.dom.pmGameToggle.textContent = pm.isMistakeReview
+          ? t('pm.fullGameCount', { n: countLabel })
+          : t('pm.gameCount', { n: countLabel });
+        this.dom.pmGameToggle.title = t('pm.browseGameTitle');
+      }
+      this.dom.pmGameToggle.classList.remove('hidden');
+    } else {
+      this.dom.pmGameToggle.classList.add('hidden');
+    }
+
+    if (this.dom.btnPmToggleSteps) {
+      const showStepsToggle = isSimple && hasReplay;
+      this.dom.btnPmToggleSteps.classList.toggle('hidden', !showStepsToggle);
+      this.dom.btnPmToggleSteps.setAttribute('aria-expanded', String(isExpanded));
+      if (this.dom.btnPmToggleStepsLabel) {
+        this.dom.btnPmToggleStepsLabel.textContent = isExpanded ? t('pm.hideSteps') : t('pm.showSteps');
+      }
+    }
+
+    const activeStep = pm.steps[pm.stepIndex] || null;
+    const showRestart = pm.allowRestart !== undefined ? Boolean(pm.allowRestart) : !pm.allowResume;
+    this.dom.btnPmResume.classList.toggle('hidden', !pm.allowResume);
+    if (this.dom.btnPmResumeLabel) {
+      this.dom.btnPmResumeLabel.textContent = t('pm.continue');
+    }
+    this.dom.btnPmRollback.classList.toggle('hidden', !pm.allowUndo);
+    this.dom.btnPmRollback.classList.toggle('is-optional', Boolean(pm.allowResume));
+    this.dom.btnPmRestart.classList.toggle('hidden', !showRestart);
+    this.dom.btnPmRestartLabel.textContent = pm.kind === 'victory' ? t('pm.fightAgain') : t('pm.restart');
+    this._syncPostMortemRollbackUi(pm, activeStep);
+    const isTactical = pm.isBlunder || pm.isMissedWin || pm.isMistakeReview;
+    if (!this.dom.btnPmCopy.classList.contains('copied')) {
+      this.dom.btnPmCopyLabel.textContent = t('pm.copy');
+      if (this.dom.btnPmCopyExt) {
+        this.dom.btnPmCopyExt.textContent = isTactical ? t('pm.copyExtAnalysis') : t('pm.copyExtNotation');
+      }
+    } else {
+      this.dom.btnPmCopyLabel.textContent = t('pm.copied');
+      if (this.dom.btnPmCopyExt) {
+        this.dom.btnPmCopyExt.textContent = '';
+      }
+    }
+
+    this.dom.pmReplaySection.classList.toggle('hidden', !hasReplay);
+    if (this.dom.pmReplayCollapse) {
+      this.dom.pmReplayCollapse.classList.toggle('hidden', !hasReplay);
+      const collapsed = hasReplay && !isExpanded;
+      this.dom.pmReplayCollapse.classList.toggle('is-collapsed', collapsed);
+      this.dom.pmReplayCollapse.inert = collapsed;
+    }
+    this.dom.btnPmPlay.classList.toggle('hidden', !this._canAutoplayPostMortem(pm));
+
+    if (hasReplay) {
+      const frag = document.createDocumentFragment();
+      for (const step of pm.steps) {
+        const chip = document.createElement('button');
+        chip.type = 'button';
+        chip.role = 'tab';
+        chip.className = `pm-chip chip-${step.kind}`;
+        chip.dataset.step = String(step.index);
+        chip.textContent = step.chipLabel;
+        chip.setAttribute('aria-selected', String(step.index === pm.stepIndex));
+        if (step.index === pm.stepIndex) chip.classList.add('active');
+        chip.addEventListener('click', () => this._goToPostMortemStep(step.index));
+        frag.appendChild(chip);
+      }
+      this.dom.pmChips.replaceChildren(frag);
+      this._syncPostMortemStepUi();
+    }
+  }
+
+  _syncPostMortemRollbackUi(pm, step = null) {
+    const hasFlask = this._hasFlaskAvailable();
+    const hasValidTarget = !pm.isMistakeReview || (step?.rewindToPly !== null && step?.rewindToPly !== undefined);
+    const canRollbackNow = Boolean(pm.allowUndo && hasFlask && hasValidTarget);
+
+    this.dom.btnPmRollback.disabled = !canRollbackNow;
+    this.dom.btnPmRollback.title = !hasFlask
+      ? t('pm.rollbackNoChargeTitle')
+      : !hasValidTarget
+        ? t('pm.rollbackNoTargetTitle')
+        : (pm.isMistakeReview && step?.rewindMoveNumber)
+          ? t('pm.rollbackToMoveTitle', { move: step.rewindMoveNumber })
+          : t('pm.rollbackDefaultTitle');
+    if (this.dom.btnPmRollbackLabel) {
+      this.dom.btnPmRollbackLabel.textContent = this._formatRollbackLabel(pm, step);
+    }
+    // Keep Restart restrained when Rollback or Continue is usable; promote to primary only when stuck or on game end
+    const promoteRestart = !canRollbackNow && !pm.allowResume;
+    this.dom.btnPmRestart.classList.toggle('pm-btn-primary', promoteRestart);
+    this.dom.btnPmRestart.classList.toggle('pm-btn-danger-ghost', !promoteRestart);
+  }
+
+  _syncPostMortemStepUi() {
+    const pm = this.postMortem;
+    if (!pm || !pm.steps.length) return;
+
+    const step = pm.steps[pm.stepIndex];
+    this.dom.pmStepCaption.textContent = step?.caption || '';
+    this.dom.pmStepCaption.title = step?.captionTitle || step?.caption || '';
+    this.dom.btnPmBefore.disabled = pm.stepIndex <= 0;
+    this.dom.btnPmBefore.title = pm.viewingGame ? t('pm.startPosTitle') : t('pm.beforeMoveTitle');
+    this.dom.btnPmPrev.disabled = pm.stepIndex <= 0;
+    this.dom.btnPmNext.disabled = pm.stepIndex >= pm.steps.length - 1;
+    if (this.dom.btnPmEnd) {
+      this.dom.btnPmEnd.disabled = pm.stepIndex >= pm.steps.length - 1;
+      this.dom.btnPmEnd.title = pm.viewingGame ? t('pm.finalMoveTitle') : t('pm.lastStepTitle');
+    }
+    this.dom.btnPmPlay.disabled = !this._canAutoplayPostMortem(pm);
+
+    if (pm.allowUndo) {
+      this._syncPostMortemRollbackUi(pm, step);
+    }
+
+    if (this._isSimpleMode() && pm.isBlunder && !pm.viewingGame) {
+      this.dom.pmHeadline.textContent = this._getDisplayedPostMortemHeadline(pm);
+    }
+
+    if (
+      this._isSimpleMode() &&
+      !pm.viewingGame &&
+      !pm.isMissedWin &&
+      pm.bestLabel &&
+      !(pm.altSteps && pm.altSteps.length > 1)
+    ) {
+      this.dom.pmBestHint.textContent = pm.stepIndex === 0 ? t('pm.backToPunish') : t('pm.showBetterMove');
+      this.dom.pmBestHint.title = pm.stepIndex === 0
+        ? t('pm.showPunishTitle')
+        : t('pm.showBetterTitle');
+    }
+
+    this.dom.iconPmPlay.classList.toggle('hidden', pm.playing);
+    this.dom.iconPmPause.classList.toggle('hidden', !pm.playing);
+    this.dom.btnPmPlay.title = pm.playing ? t('pm.pauseTitle') : t('pm.playTitle');
+
+    const replayVisible = !this._isSimpleMode() || Boolean(pm.stepsExpanded);
+    for (const chip of this.dom.pmChips.querySelectorAll('.pm-chip')) {
+      const active = Number(chip.dataset.step) === pm.stepIndex;
+      chip.classList.toggle('active', active);
+      chip.setAttribute('aria-selected', String(active));
+      if (active && replayVisible) {
+        chip.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' });
+      }
+    }
+  }
+
+  _renderPostMortemBoardStep(targetIndex, { prevIndex = null, animate = false, sound = false } = {}) {
+    const pm = this.postMortem;
+    if (!pm || !pm.steps.length) return;
+    const clamped = Math.max(0, Math.min(pm.steps.length - 1, targetIndex));
+    const step = pm.steps[clamped];
+    const prevStep = prevIndex !== null ? pm.steps[prevIndex] : null;
+
+    pm.stepIndex = clamped;
+    const viewChess = new Chess(step.fen);
+    this.board.sync(viewChess, step.lastMove);
+    this.board.setArrows(step.arrows || []);
+    this.board.setHighlights(step.highlights || []);
+    if (step && step.evalPlayer !== undefined) {
+      this._updateVitalityBar(step.evalPlayer, { isReplayPreview: true });
+    }
+
+    if (animate && prevIndex !== null && Math.abs(clamped - prevIndex) === 1) {
+      try {
+        if (clamped === prevIndex + 1 && step.move) {
+          const { slides } = this._buildMoveSlides(step.move, false);
+          this.board.animateTransition?.(slides, { duration: 220 });
+        } else if (clamped === prevIndex - 1 && prevStep?.move) {
+          const { slides, restoredSqs } = this._buildMoveSlides(prevStep.move, true);
+          this.board.animateTransition?.(slides, { duration: 200, restoredSqs });
+        }
+      } catch {
+        // Never let visual animation errors stall post-mortem stepping/autoplay
+      }
+    }
+
+    if (sound && prevIndex !== null) {
+      if (clamped === prevIndex + 1 && step.move) {
+        this._playAudio(
+          viewChess.inCheck() ? 'playCheck' : step.move.captured ? 'playCapture' : 'playMove'
+        );
+      } else if (clamped === prevIndex - 1) {
+        this._playAudio('playMove');
+      }
+    }
+
+    this._syncPostMortemStepUi();
+  }
+
+  _goToPostMortemStep(targetIndex, { fromAutoplay = false, animate = true, sound = true } = {}) {
+    const pm = this.postMortem;
+    if (!pm || !pm.steps.length) return;
+    const prevIndex = pm.stepIndex;
+
+    if (!fromAutoplay) {
+      pm.userStepped = true;
+      this._stopPostMortemAutoplay();
+    }
+
+    if (targetIndex === prevIndex) {
+      this._syncPostMortemStepUi();
+      return;
+    }
+
+    this._renderPostMortemBoardStep(targetIndex, { prevIndex, animate, sound });
+  }
+
+  _startPostMortemAutoplay(initialDelayMs = 600) {
+    const pm = this.postMortem;
+    if (document.hidden || !this._canAutoplayPostMortem(pm)) return;
+
+    this._stopPostMortemAutoplay();
+    pm.playing = true;
+    this._syncPostMortemStepUi();
+
+    const tick = () => {
+      if (!this.postMortem || !this.postMortem.playing) return;
+      const next = this.postMortem.stepIndex + 1;
+      if (next >= this.postMortem.steps.length) {
+        this._stopPostMortemAutoplay();
+        return;
+      }
+      this._goToPostMortemStep(next, { fromAutoplay: true, animate: true, sound: true });
+      if (!this.postMortem) return;
+      if (this.postMortem.stepIndex >= this.postMortem.steps.length - 1) {
+        this._stopPostMortemAutoplay();
+      } else {
+        const stepMs = this.postMortem.viewingGame ? 650 : 860;
+        this.postMortem.autoplayTimer = setTimeout(tick, stepMs);
+      }
+    };
+
+    pm.autoplayTimer = setTimeout(tick, initialDelayMs);
+  }
+
+  _stopPostMortemAutoplay() {
+    const pm = this.postMortem;
+    if (!pm) return;
+    clearTimeout(pm.autoplayTimer);
+    pm.autoplayTimer = null;
+    if (pm.playing) {
+      pm.playing = false;
+      this._syncPostMortemStepUi();
+    }
+  }
+
+  _togglePostMortemPlay() {
+    const pm = this.postMortem;
+    if (!this._canAutoplayPostMortem(pm)) return;
+    if (pm.playing) {
+      this._stopPostMortemAutoplay();
+      return;
+    }
+    pm.userStepped = false;
+    const playStart = pm.viewingGame ? 0 : (pm.startStepIndex ?? 0);
+    // If at the end (or before the replay's start index), jump cleanly to playStart before replaying
+    if (pm.stepIndex >= pm.steps.length - 1 || pm.stepIndex < playStart) {
+      this._renderPostMortemBoardStep(playStart, { animate: false, sound: false });
+    }
+    this._startPostMortemAutoplay(360);
+  }
+
+  async _copyPostMortemAnalysis() {
+    const pm = this.postMortem;
+    if (!pm || !pm.copyText) return;
+    const isTactical = pm.isBlunder || pm.isMissedWin || pm.isMistakeReview;
+    try {
+      await navigator.clipboard.writeText(pm.copyText);
+      this.dom.btnPmCopy.classList.add('copied');
+      this.dom.btnPmCopyLabel.textContent = t('pm.copied');
+      if (this.dom.btnPmCopyExt) this.dom.btnPmCopyExt.textContent = '';
+      this._showToast(isTactical ? t('toast.analysisCopied') : t('toast.notationCopied'));
+      clearTimeout(this.copyResetTimer);
+      this.copyResetTimer = setTimeout(() => {
+        this.dom.btnPmCopy.classList.remove('copied');
+        if (this.postMortem) {
+          const curTactical = this.postMortem.isBlunder || this.postMortem.isMissedWin || this.postMortem.isMistakeReview;
+          this.dom.btnPmCopyLabel.textContent = t('pm.copy');
+          if (this.dom.btnPmCopyExt) {
+            this.dom.btnPmCopyExt.textContent = curTactical ? t('pm.copyExtAnalysis') : t('pm.copyExtNotation');
+          }
+        }
+      }, 2000);
+    } catch {
+      this._showToast(t('toast.clipboardBlocked'));
+    }
+  }
+
+  _showToast(message) {
+    this.dom.toastBanner.textContent = message;
+    this.dom.toastBanner.classList.remove('hidden');
+    clearTimeout(this.toastTimer);
+    this.toastTimer = setTimeout(() => {
+      this.dom.toastBanner.classList.add('hidden');
+    }, 3200);
+  }
+
+  _renderStats() {
+    if (this.dom.statClean) {
+      this.dom.statClean.textContent = String(this.cleanMoves);
+    }
+    if (this.dom.statBest) {
+      this.dom.statBest.textContent = String(this.stats.bestStreak || 0);
+    }
+  }
+
+  _renderBossLedger() {
+    const frag = document.createDocumentFragment();
+    const activeElo = Number(this.prefs.bossElo);
+    for (const b of BOSS_ROSTER) {
+      const boss = getBossMeta(b.elo);
+      const eloKey = String(boss.elo);
+      const k = Number(this.stats.bossKills[eloKey]) || 0;
+      const d = Number(this.stats.bossDeaths[eloKey]) || 0;
+      const s = Number(this.stats.bossBestStreak[eloKey]) || 0;
+
+      const item = document.createElement('div');
+      item.className = boss.elo === activeElo ? 'ledger-item is-current' : 'ledger-item';
+
+      const bossEl = document.createElement('span');
+      bossEl.className = 'ledger-boss';
+      bossEl.textContent = `${boss.name} (${boss.elo})`;
+
+      const metaEl = document.createElement('span');
+      metaEl.className = 'ledger-meta';
+      metaEl.textContent = t('settings.ledgerRowMeta', { kills: k, deaths: d, streak: s });
+
+      item.append(bossEl, metaEl);
+      frag.appendChild(item);
+    }
+    this.dom.bossLedger.replaceChildren(frag);
+  }
+
+  async _copyPgn() {
+    const pgn = this._buildCurrentPgn();
+    try {
+      await navigator.clipboard.writeText(pgn);
+      this._showToast(t('toast.pgnCopied'));
+    } catch {
+      this._showToast(t('toast.clipboardBlocked'));
+    }
+  }
+}
+
+new SoulsChessApp();

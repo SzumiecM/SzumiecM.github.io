@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Souls Chess — Maia-3 Boss Styles Validation Harness</title>
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="
+    default-src 'self';
+    script-src 'self' 'wasm-unsafe-eval';
+    worker-src 'self';
+    style-src 'self';
+    img-src 'self';
+    connect-src 'self';
+    form-action 'none';
+    media-src 'none';
+    object-src 'none';
+    base-uri 'none';
+  ">
+  <meta name="theme-color" content="#07090e">
+  <link rel="icon" href="../logo.svg">
+  <link rel="stylesheet" href="validate_styles.css?v=1">
+</head>
+
+<body>
+  <div class="bg-canvas" aria-hidden="true">
+    <div class="bg-grid"></div>
+  </div>
+
+  <main class="shell">
+    <header class="top-header">
+      <div class="title-block">
+        <span class="eyebrow">Internal Validation Tool · Unlinked · Zero Production Bloat</span>
+        <h1>Maia-3 Boss Styles &amp; Elo Validation Harness</h1>
+        <p class="subtitle">
+          Audits the exact production engines (<code>maia.js</code> + <code>maia-worker.js</code> ONNX WASM,
+          <code>chess.js</code>, and <code>judge.js</code> Stockfish 19 WASM) across curated positions.
+        </p>
+      </div>
+      <div class="engine-badges">
+        <div class="engine-pill" id="maiaBadge">
+          <span class="dot loading" id="maiaDot"></span>
+          <span id="maiaStatus">Maia-3: idle</span>
+        </div>
+        <div class="engine-pill" id="sfBadge">
+          <span class="dot loading" id="sfDot"></span>
+          <span id="sfStatus">Stockfish 19: idle</span>
+        </div>
+      </div>
+    </header>
+
+    <section class="control-panel">
+      <div class="control-group">
+        <h2>Tier 1 · Exact Policy Distribution + Stockfish Strength Audit</h2>
+        <p class="hint">
+          Deterministic sweep across <strong>3 Elo tiers (800 / 1200 / 1800)</strong> ×
+          <strong>5 modes (neutral, relentless, trickster, steadfast, schemer)</strong> on the curated test suite.
+        </p>
+        <div class="control-row">
+          <label class="field">
+            <span>Stockfish Nodes / Move</span>
+            <select id="sfNodesSelect">
+              <option value="20000">20,000 (Fast)</option>
+              <option value="25000" selected>25,000 (Balanced)</option>
+              <option value="35000">35,000 (Judge Exact)</option>
+            </select>
+          </label>
+          <button type="button" id="btnRunTier1" class="btn primary">Run Tier 1 Audit</button>
+          <button type="button" id="btnCancel" class="btn ghost" disabled>Stop</button>
+          <button type="button" id="btnCopyMd" class="btn secondary" disabled>Copy Markdown Report</button>
+          <button type="button" id="btnSaveMd" class="btn secondary" disabled>Download Report (.md)</button>
+          <button type="button" id="btnCopyJson" class="btn secondary" disabled>Copy JSON</button>
+        </div>
+      </div>
+
+      <div class="control-divider"></div>
+
+      <div class="control-group">
+        <h2>Tier 2 · On-Demand Simulated Mini-Rollout (Optional)</h2>
+        <p class="hint">
+          Plays each persona vs neutral Maia-3 (half White, half Black) to inspect opening diversity, castling rate,
+          tactical tempo, and W/D/L balance.
+        </p>
+        <div class="control-row">
+          <label class="field">
+            <span>Rollout Elo</span>
+            <select id="rolloutEloSelect">
+              <option value="800">800</option>
+              <option value="1200" selected>1200</option>
+              <option value="1800">1800</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>Games / Style</span>
+            <select id="rolloutGamesSelect">
+              <option value="6">6 (3W / 3B)</option>
+              <option value="10" selected>10 (5W / 5B)</option>
+              <option value="20">20 (10W / 10B)</option>
+            </select>
+          </label>
+          <button type="button" id="btnRunTier2" class="btn secondary">Run Mini Rollout (10 games/style @ 1200)</button>
+        </div>
+      </div>
+
+      <div class="progress-wrap" id="progressWrap">
+        <div class="progress-meta">
+          <span id="progressLabel">Ready. Click "Run Tier 1 Audit" to boot engines and evaluate suite.</span>
+          <span id="progressCount" class="mono">0%</span>
+        </div>
+        <progress id="progressBar" value="0" max="100"></progress>
+      </div>
+    </section>
+
+    <div id="copyToast" class="toast hidden" role="status" aria-live="polite"></div>
+
+    <section id="assertionsSection" class="panel hidden">
+      <div class="panel-head">
+        <h2>Assertion Summary</h2>
+        <div id="assertionCounts" class="pill-row"></div>
+      </div>
+      <div id="assertionsGrid" class="assertions-grid"></div>
+    </section>
+
+    <section id="eloSection" class="panel hidden">
+      <div class="panel-head">
+        <h2>Elo Separation Audit (Neutral Maia-3)</h2>
+        <span class="panel-note">Verifies 800 &gt; 1200 &gt; 1800 Expected CP Loss and distinct policy distributions</span>
+      </div>
+      <div class="table-scroll" id="eloTableWrap"></div>
+      <div class="subtable-wrap" id="eloPairsWrap"></div>
+    </section>
+
+    <section id="personaSection" class="panel hidden">
+      <div class="panel-head">
+        <h2>Persona Identity &amp; Strength Guardrails</h2>
+        <div class="tab-row" id="eloFilterTabs" role="tablist" aria-label="Filter persona table by Elo">
+          <button type="button" class="tab-btn active" role="tab" aria-selected="true" data-elo="all">All Elos Avg</button>
+          <button type="button" class="tab-btn" role="tab" aria-selected="false" data-elo="800">800</button>
+          <button type="button" class="tab-btn" role="tab" aria-selected="false" data-elo="1200">1200</button>
+          <button type="button" class="tab-btn" role="tab" aria-selected="false" data-elo="1800">1800</button>
+        </div>
+      </div>
+      <div class="table-scroll" id="personaTableWrap"></div>
+    </section>
+
+    <section id="trapSection" class="panel hidden">
+      <div class="panel-head">
+        <h2>Hanging-Check &amp; Trap Sacrifice Audit</h2>
+        <span class="panel-note">Checks whether CHECK | CAPTURE multipliers inflate dumb sacrifices (e.g. Bxf7+??, Qxh7+??)</span>
+      </div>
+      <div class="table-scroll" id="trapTableWrap"></div>
+    </section>
+
+    <section id="matrixSection" class="panel hidden">
+      <div class="panel-head">
+        <h2>Pairwise Separation Matrix (TVD &amp; Move Disagreement)</h2>
+        <span class="panel-note">Cell shows TVD / Disagreement prob averaged across non-forced positions (all-pos TVD in subtitle)</span>
+      </div>
+      <div class="table-scroll" id="matrixTableWrap"></div>
+    </section>
+
+    <section id="drilldownSection" class="panel hidden">
+      <div class="panel-head">
+        <h2>Per-Position Drill-Down</h2>
+        <label class="field inline-field">
+          <span>View Elo</span>
+          <select id="drilldownEloSelect">
+            <option value="800">800</option>
+            <option value="1200" selected>1200</option>
+            <option value="1800">1800</option>
+          </select>
+        </label>
+      </div>
+      <div id="drilldownList" class="drilldown-list"></div>
+    </section>
+
+    <section id="tier2Section" class="panel hidden">
+      <div class="panel-head">
+        <h2>Tier 2 · Simulated Self-Play Mini-Rollout</h2>
+        <span id="tier2SummaryNote" class="panel-note"></span>
+      </div>
+      <div class="table-scroll" id="tier2TableWrap"></div>
+    </section>
+
+    <section id="reportSection" class="panel hidden">
+      <div class="panel-head">
+        <h2>Markdown Report Preview</h2>
+        <span class="panel-note">Ready to save to <code>souls-chess/tools/STYLE_VALIDATION_REPORT.md</code></span>
+      </div>
+      <pre id="markdownPreview" class="report-pre"></pre>
+    </section>
+  </main>
+
+  <script type="module" src="validate_styles.js?v=5"></script>
+</body>
+
+</html>

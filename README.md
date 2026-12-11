@@ -43,6 +43,8 @@
 | **⏳ Kairos** | Minimalist focus timer & timebox engine with procedural ambient sound synthesis and local statistics. | `Web Audio Synthesis` · `Procedural Noise` · `SVG Ring` | [Launch App →](https://szumiecm.github.io/kairos/) |
 | **🧩 Sudoku** | Zero-dependency client-side Sudoku engine with guaranteed solvability, rotary mobile touch dial, and keyboard shortcuts. | `Isomorphic Generation` · `MRV Bitmask Solver` · `Rotary Touch Dial` | [Launch App →](https://szumiecm.github.io/sudoku/) |
 | **🗂️ Fiszki** | Spaced repetition flashcards (Leitner 5-box) for EN ⇄ PL language acquisition with speech synthesis, audio controls, and touch gestures. | `SRS Leitner Engine` · `Web Speech API` · `Zero Dependencies` | [Launch App →](https://szumiecm.github.io/fiszki/) |
+| **🏀 Hoops** | Zero-dependency 2D arcade basketball with predictive slingshot arcs, procedural ball skins, swish streaks, and Web Audio. | `Canvas Physics` · `Procedural Skins` · `Web Audio` | [Launch App →](https://szumiecm.github.io/hoops/) |
+| **⚔️ Souls Chess** | Soulslike chess against local Maia-3 neural bosses with an optional Stockfish WASM blunder judge, no-hit streaks, and procedural Web Audio. | `Local Maia-3 ONNX` · `Stockfish Judge` · `Zero-Dep SVG Board` | [Launch App →](https://szumiecm.github.io/souls-chess/) |
 
 ---
 
@@ -57,7 +59,7 @@
 
 ## 📝 License
 
-Distributed under the MIT License.
+Distributed under the MIT License, except [`souls-chess/`](./souls-chess/), which is licensed under **AGPL-3.0** (see [`souls-chess/LICENSE`](./souls-chess/LICENSE) and [`souls-chess/vendor/THIRD_PARTY_LICENSES.md`](./souls-chess/vendor/THIRD_PARTY_LICENSES.md)).
 
 <br />
 

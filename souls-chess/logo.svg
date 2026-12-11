@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="none">
+  <rect width="32" height="32" rx="8" fill="#0b090c"/>
+  <rect x="1" y="1" width="30" height="30" rx="7" stroke="#dc2626" stroke-opacity="0.45" stroke-width="1.25"/>
+  <!-- Minimalist Soulslike Knight Crest -->
+  <path d="M10 24.5h12" stroke="#f59e0b" stroke-width="2" stroke-linecap="round"/>
+  <path d="M11.5 21.5h9l-1-3.2c1.8-1.4 3-3.6 3-6.1 0-3.2-2.2-5.4-5.4-5.7L15 5l-1.3 2.1c-2.5 1-4.2 3.1-4.2 5.4 0 1.4.8 2.3 2 2.3 1.1 0 1.9-.6 2.6-1.3l.6 1.8c-1.7 1.1-2.8 3-3.2 6.2Z" stroke="#ef4444" stroke-width="1.8" stroke-linejoin="round" fill="#dc2626" fill-opacity="0.16"/>
+  <circle cx="13.6" cy="10.8" r="1" fill="#fbbf24"/>
+</svg>

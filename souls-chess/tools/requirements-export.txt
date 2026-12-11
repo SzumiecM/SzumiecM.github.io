@@ -1,0 +1,12 @@
+# Pinned build-time dependencies for tools/export_maia3_onnx.py
+# Dev/export host ONLY — never shipped to or executed by the browser.
+# Uses PyTorch's official CPU wheel index (~200 MB instead of ~3 GB CUDA wheels).
+--extra-index-url https://download.pytorch.org/whl/cpu
+
+torch==2.6.0+cpu
+numpy==2.2.3
+chess==1.11.2
+onnx==1.17.0
+onnxconverter-common==1.14.0
+onnxruntime==1.21.0
+huggingface-hub==0.29.3

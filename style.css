@@ -22,6 +22,8 @@
   --fiszki-glow: rgba(16, 185, 129, 0.4);
   --hoops-orange: #ea580c;
   --hoops-glow: rgba(234, 88, 12, 0.4);
+  --souls-crimson: #dc2626;
+  --souls-glow: rgba(220, 38, 38, 0.42);
   
   --font-stack: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
@@ -83,7 +85,7 @@ html, body {
 .hero {
   text-align: center;
   margin-bottom: 64px;
-  animation: fadeInUp 0.8s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: fadeInUp 0.8s cubic-bezier(0.16, 1, 0.3, 1) backwards;
 }
 
 .badge {
@@ -169,9 +171,7 @@ html, body {
   justify-content: space-between;
   transition: all 0.4s cubic-bezier(0.16, 1, 0.3, 1);
   overflow: hidden;
-  opacity: 0;
-  transform: translateY(24px);
-  animation: fadeInUp 0.8s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: fadeInUp 0.8s cubic-bezier(0.16, 1, 0.3, 1) backwards;
 }
 
 .card:nth-child(1) {
@@ -188,6 +188,24 @@ html, body {
 
 .card:nth-child(4) {
   animation-delay: 0.6s;
+}
+
+.card:nth-child(5) {
+  animation-delay: 0.75s;
+}
+
+.card:nth-child(6) {
+  animation-delay: 0.9s;
+}
+
+.card:nth-child(7) {
+  animation-delay: 1.05s;
+}
+
+@supports (animation-delay: calc(sibling-index() * 0.15s)) {
+  .card {
+    animation-delay: calc(sibling-index() * 0.15s);
+  }
 }
 
 .card::before {
@@ -237,6 +255,10 @@ html, body {
 
 .card-hoops:hover {
   box-shadow: 0 20px 40px -15px var(--hoops-glow), 0 0 25px rgba(234, 88, 12, 0.15);
+}
+
+.card-souls:hover {
+  box-shadow: 0 20px 40px -15px var(--souls-glow), 0 0 25px rgba(220, 38, 38, 0.18);
 }
 
 .card-header {
@@ -317,6 +339,18 @@ html, body {
   border-color: rgba(16, 185, 129, 0.25);
 }
 
+.card-hoops .tag-badge {
+  color: #fb923c;
+  background: rgba(234, 88, 12, 0.12);
+  border-color: rgba(234, 88, 12, 0.25);
+}
+
+.card-souls .tag-badge {
+  color: #f87171;
+  background: rgba(220, 38, 38, 0.14);
+  border-color: rgba(220, 38, 38, 0.28);
+}
+
 .card-body {
   margin-bottom: 32px;
 }
@@ -375,6 +409,18 @@ html, body {
   color: #818cf8;
 }
 
+.card-fiszki:hover .cta-text {
+  color: #34d399;
+}
+
+.card-hoops:hover .cta-text {
+  color: #fb923c;
+}
+
+.card-souls:hover .cta-text {
+  color: #f87171;
+}
+
 .arrow-icon {
   width: 16px;
   height: 16px;
@@ -412,8 +458,7 @@ footer {
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  animation: fadeInUp 0.8s cubic-bezier(0.16, 1, 0.3, 1) 0.4s forwards;
-  opacity: 0;
+  animation: fadeInUp 0.8s cubic-bezier(0.16, 1, 0.3, 1) 1.2s backwards;
 }
 
 .footer-links {

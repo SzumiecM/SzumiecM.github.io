@@ -1,0 +1,968 @@
+/**
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ * Souls Chess — Zero-Dependency Client-Side Localization (EN / PL)
+ * Provides locale detection, Polish declensions & grammatical gender for all
+ * 6 chess piece types (Queen locked to "Hetman"), Polish pluralization,
+ * boss roster metadata, and declarative DOM translation helpers.
+ */
+
+export const SUPPORTED_LOCALES = ['en', 'pl'];
+
+export const BOSS_ROSTER = [
+  { elo: 600,  name: { en: 'Hollow Pawn',        pl: 'Pusty Pion' },          genderPl: 'm' },
+  { elo: 800,  name: { en: 'Crypt Knight',       pl: 'Skoczek z Krypty' },    genderPl: 'm' },
+  { elo: 1000, name: { en: 'Cathedral Bishop',   pl: 'Katedralny Goniec' },   genderPl: 'm' },
+  { elo: 1200, name: { en: 'Iron Rook',          pl: 'Żelazna Wieża' },       genderPl: 'f' },
+  { elo: 1500, name: { en: 'Abyssal Queen',      pl: 'Hetman Otchłani' },     genderPl: 'm' },
+  { elo: 1800, name: { en: 'Ashen King',         pl: 'Popielny Król' },       genderPl: 'm' },
+  { elo: 2000, name: { en: 'Obsidian Sovereign', pl: 'Obsydianowy Władca' },  genderPl: 'm' }
+];
+
+export const BOSS_STYLE_IDS = ['relentless', 'trickster', 'steadfast', 'schemer'];
+
+export const BOSS_STYLES = {
+  relentless: {
+    id: 'relentless',
+    epithet: { en: 'the Relentless', pl: { m: 'Nieustępliwy', f: 'Nieustępliwa' } },
+    label: { en: 'Relentless', pl: { m: 'Nieustępliwy', f: 'Nieustępliwa' } },
+    desc: {
+      en: 'Favors checks, captures & king attacks',
+      pl: 'Stawia na atak na króla, częste bicia i szachowanie'
+    }
+  },
+  trickster: {
+    id: 'trickster',
+    epithet: { en: 'the Trickster', pl: { m: 'Przebiegły', f: 'Przebiegła' } },
+    label: { en: 'Trickster', pl: { m: 'Przebiegły', f: 'Przebiegła' } },
+    desc: {
+      en: 'Favors sharp sidelines & messy tactics',
+      pl: 'Szuka pułapek, nieoczywistych linii i zawiłych pozycji'
+    }
+  },
+  steadfast: {
+    id: 'steadfast',
+    epithet: { en: 'the Prudent', pl: { m: 'Rozważny', f: 'Rozważna' } },
+    label: { en: 'Prudent', pl: { m: 'Rozważny', f: 'Rozważna' } },
+    desc: {
+      en: 'Favors castling, development & safe structure',
+      pl: 'Dba o szybką roszadę, rozwój figur i solidną strukturę'
+    }
+  },
+  schemer: {
+    id: 'schemer',
+    epithet: { en: 'the Schemer', pl: { m: 'Wyrachowany', f: 'Wyrachowana' } },
+    label: { en: 'Schemer', pl: { m: 'Wyrachowany', f: 'Wyrachowana' } },
+    desc: {
+      en: 'Favors forcing moves & active pieces',
+      pl: 'Naciska konkretnymi groźbami i aktywizuje ciężkie figury'
+    }
+  }
+};
+
+/**
+ * Full piece morphology for English and Polish.
+ * Queen's Polish name is locked to "hetman" everywhere (standard Polish chess terminology).
+ * Cases for Polish: nom (mianownik), gen (dopełniacz), acc (biernik), ins (narzędnik).
+ */
+export const PIECE_MORPH = {
+  en: {
+    p: { nom: 'pawn',   title: 'Pawn' },
+    n: { nom: 'knight', title: 'Knight' },
+    b: { nom: 'bishop', title: 'Bishop' },
+    r: { nom: 'rook',   title: 'Rook' },
+    q: { nom: 'queen',  title: 'Queen' },
+    k: { nom: 'king',   title: 'King' }
+  },
+  pl: {
+    p: { nom: 'pion',    gen: 'piona',   acc: 'piona',   ins: 'pionem',    title: 'Pion',    gender: 'm' },
+    n: { nom: 'skoczek', gen: 'skoczka', acc: 'skoczka', ins: 'skoczkiem', title: 'Skoczek', gender: 'm' },
+    b: { nom: 'goniec',  gen: 'gońca',   acc: 'gońca',   ins: 'gońcem',    title: 'Goniec',  gender: 'm' },
+    r: { nom: 'wieża',   gen: 'wieży',   acc: 'wieżę',   ins: 'wieżą',     title: 'Wieża',   gender: 'f' },
+    q: { nom: 'hetman',  gen: 'hetmana', acc: 'hetmana', ins: 'hetmanem',  title: 'Hetman',  gender: 'm' },
+    k: { nom: 'król',    gen: 'króla',   acc: 'króla',   ins: 'królem',    title: 'Król',    gender: 'm' }
+  }
+};
+
+let currentLocale = 'en';
+
+export function normalizeLocale(raw) {
+  if (typeof raw !== 'string') return null;
+  const lc = raw.trim().toLowerCase();
+  if (lc === 'pl' || lc.startsWith('pl-')) return 'pl';
+  if (lc === 'en' || lc.startsWith('en-')) return 'en';
+  return null;
+}
+
+/**
+ * Detect initial locale from saved prefs.locale ('en' | 'pl'), falling back to
+ * navigator.languages / navigator.language starting with 'pl' -> 'pl', else 'en'.
+ */
+export function detectInitialLocale(savedLocale = null) {
+  const saved = normalizeLocale(savedLocale);
+  if (saved) return saved;
+
+  if (typeof navigator !== 'undefined') {
+    const candidates = Array.isArray(navigator.languages) && navigator.languages.length > 0
+      ? navigator.languages
+      : [navigator.language];
+    for (const lang of candidates) {
+      const matched = normalizeLocale(lang);
+      if (matched) return matched;
+    }
+  }
+  return 'en';
+}
+
+export function getLocale() {
+  return currentLocale;
+}
+
+export function setLocale(locale) {
+  const next = normalizeLocale(locale) || 'en';
+  currentLocale = next;
+  if (typeof document !== 'undefined' && document.documentElement) {
+    document.documentElement.lang = next;
+  }
+  return currentLocale;
+}
+
+export function getBossMeta(elo, locale = currentLocale) {
+  const loc = normalizeLocale(locale) || 'en';
+  const num = Number(elo);
+  const found = BOSS_ROSTER.find((b) => b.elo === num);
+  if (!found) {
+    return {
+      elo: num,
+      name: `Boss ${num}`,
+      enName: `Boss ${num}`,
+      plName: `Boss ${num}`,
+      genderPl: 'm'
+    };
+  }
+  return {
+    elo: found.elo,
+    name: found.name[loc] || found.name.en,
+    enName: found.name.en,
+    plName: found.name.pl,
+    genderPl: found.genderPl
+  };
+}
+
+export function isValidBossStyle(styleId) {
+  return typeof styleId === 'string' && Object.prototype.hasOwnProperty.call(BOSS_STYLES, styleId);
+}
+
+export function getBossStyleMeta(styleId, genderPl = 'm', locale = currentLocale) {
+  if (!isValidBossStyle(styleId)) return null;
+  const loc = normalizeLocale(locale) || 'en';
+  const entry = BOSS_STYLES[styleId];
+  const epithet = loc === 'pl'
+    ? (genderPl === 'f' ? entry.epithet.pl.f : entry.epithet.pl.m)
+    : entry.epithet.en;
+  const label = loc === 'pl'
+    ? (genderPl === 'f' ? entry.label.pl.f : entry.label.pl.m)
+    : entry.label.en;
+  const desc = entry.desc[loc] || entry.desc.en;
+  return {
+    id: entry.id,
+    epithet,
+    label,
+    trait: label,
+    desc,
+    tooltip: `${label} — ${desc}`
+  };
+}
+
+export function formatBossTitle(elo, styleId = null, locale = currentLocale) {
+  const boss = getBossMeta(elo, locale);
+  const style = getBossStyleMeta(styleId, boss.genderPl, locale);
+  return style ? `${boss.name}, ${style.epithet}` : boss.name;
+}
+
+/**
+ * Polish pluralization helper (1 -> one; 2-4 except 12-14 -> few; else -> many).
+ * Examples:
+ *   pluralPl(1, 'ruch', 'ruchy', 'ruchów') -> 'ruch'
+ *   pluralPl(2, 'ruch', 'ruchy', 'ruchów') -> 'ruchy'
+ *   pluralPl(5, 'ruch', 'ruchy', 'ruchów') -> 'ruchów'
+ *   pluralPl(1, 'klepsydra', 'klepsydry', 'klepsydr') -> 'klepsydra'
+ */
+export function pluralPl(n, one, few, many) {
+  const abs = Math.abs(Math.trunc(Number(n) || 0));
+  if (abs === 1) return one;
+  const mod10 = abs % 10;
+  const mod100 = abs % 100;
+  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) {
+    return few;
+  }
+  return many;
+}
+
+export function pluralEn(n, one, many) {
+  return Math.abs(Math.trunc(Number(n) || 0)) === 1 ? one : many;
+}
+
+/**
+ * Piece name helper respecting Polish declensions (`nom` | `gen` | `acc` | `ins` | `title`).
+ */
+export function pieceForm(type, gramCase = 'nom', locale = currentLocale) {
+  const loc = normalizeLocale(locale) || 'en';
+  if (loc === 'pl') {
+    const entry = PIECE_MORPH.pl[type];
+    if (!entry) {
+      if (gramCase === 'title') return 'Figura';
+      if (gramCase === 'gen') return 'figury';
+      if (gramCase === 'acc') return 'figurę';
+      if (gramCase === 'ins') return 'figurą';
+      return 'figura';
+    }
+    return entry[gramCase] || entry.nom;
+  }
+  const entry = PIECE_MORPH.en[type];
+  if (!entry) return gramCase === 'title' ? 'Piece' : 'piece';
+  return gramCase === 'title' ? entry.title : entry.nom;
+}
+
+export function pieceGenderPl(type) {
+  return PIECE_MORPH.pl[type]?.gender || 'f';
+}
+
+/**
+ * Polish possessive "Twój / Twoja" + piece in the requested case.
+ * All 5 masculine chess pieces (pion, skoczek, goniec, hetman, król) take animate
+ * accusative (= genitive: Twojego piona/skoczka/gońca/hetmana/króla);
+ * feminine wieża takes Twoja / Twojej / Twoją / Twoją.
+ */
+export function yourPiecePl(type, gramCase = 'acc', { capitalize = true } = {}) {
+  const g = pieceGenderPl(type);
+  const forms = g === 'f'
+    ? { nom: 'twoja', gen: 'twojej', acc: 'twoją', ins: 'twoją' }
+    : { nom: 'twój',  gen: 'twojego', acc: 'twojego', ins: 'twoim' };
+  let pron = forms[gramCase] || forms.acc;
+  if (capitalize) {
+    pron = pron.charAt(0).toUpperCase() + pron.slice(1);
+  }
+  return `${pron} ${pieceForm(type, gramCase, 'pl')}`;
+}
+
+/**
+ * Polish preposition "z / ze" + piece in instrumental case ("ze skoczkiem", "z wieżą", "z królem").
+ */
+export function withPieceInsPl(type) {
+  const ins = pieceForm(type, 'ins', 'pl');
+  const prep = type === 'n' ? 'ze' : 'z';
+  return `${prep} ${ins}`;
+}
+
+export const DICTS = {
+  en: {
+    'meta.title': 'Souls Chess — Human-Like Bosses, Zero Mercy',
+    'meta.description': 'Soulslike chess against local Maia-3 neural bosses with a Stockfish WASM blunder judge, Hourglass rewinds, procedural Web Audio, and no-hit runs.',
+
+    'brand.homeAria': 'SzumiecM Home',
+    'header.engineInspectTitle': 'Inspect local engine status',
+    'header.booting': 'Booting…',
+    'header.engineSubLocal': 'Maia-3 · Local',
+    'header.restartTitle': 'Restart Fight (refills Hourglasses)',
+    'header.restartAria': 'Restart Fight',
+    'header.muteTitle': 'Toggle Sound (M)',
+    'header.muteAria': 'Toggle Sound',
+    'header.helpTitle': 'How to Play (?)',
+    'header.helpAria': 'How to Play',
+    'header.settingsTitle': 'Settings & Boss Ledger',
+    'header.settingsAria': 'Settings and Boss Ledger',
+
+    'stage.boardAria': 'Chessboard',
+    'stage.matchBarTitle': 'Change Boss Elo, Side, or Rules',
+    'stage.modeSouls': 'Souls',
+    'stage.modeCheckmate': 'Checkmate',
+    'stage.noHitBadge': 'NO-HIT',
+    'stage.noHitTitle': 'Flawless run — beat the boss with zero blunders and zero Hourglasses spent',
+    'stage.hourglassTitleUnlimited': 'Hourglasses: Unlimited (Practice — spending an Hourglass still costs NO-HIT). Click to configure.',
+    'stage.hourglassTitleEmpty': 'No Hourglasses left — Restart Fight to refill. Click to configure.',
+    'stage.hourglassTitleLeft': 'Hourglasses: {left}/{cap} left — rewind a mistake at the cost of NO-HIT. Click to configure.',
+
+    'turn.yourTurn': 'Your Turn',
+    'turn.inCheck': 'In Check!',
+    'turn.thinking': 'Thinking…',
+    'turn.loadingBoss': 'Loading Boss…',
+    'turn.bossTurn': 'Boss Turn',
+    'turn.judging': 'Judging…',
+    'turn.paused': 'Paused',
+    'turn.ended': 'Ended',
+
+    'vitality.label': 'Vitality',
+    'vitality.healthy': 'Healthy',
+    'vitality.strong': 'Strong',
+    'vitality.wounded': 'Wounded',
+    'vitality.critical': 'Critical',
+    'vitality.bleedNote': ' (2 turns triggers BLED OUT)',
+    'vitality.titleSimple': 'Vitality: {state}{bleed}',
+    'vitality.ariaSimple': 'Vitality: {state}{bleed}.',
+    'vitality.titleShow': 'Vitality: {state}{bleed} — click to show engine score',
+    'vitality.titleHide': 'Vitality: {state} ({eval}){bleed} — click to hide engine score',
+    'vitality.ariaShow': 'Vitality: {state}{bleed}. Activate to show engine score.',
+    'vitality.ariaHide': 'Vitality: {state}, engine score {eval}{bleed}. Activate to hide engine score.',
+
+    'load.maia': 'Loading Maia-3…',
+    'load.stockfish': 'Loading Stockfish…',
+    'load.engines': 'Loading local engines…',
+    'engine.maiaLoading': 'Loading… ({pct}%)',
+    'engine.maiaReady': 'Ready · Local FP16 ONNX (Worker)',
+    'engine.maiaMissing': 'Not compiled yet',
+    'engine.judgeLoading': 'Loading…',
+    'engine.judgeReady': 'Ready · Local WASM',
+    'engine.judgeMissing': 'Not vendored yet',
+    'engine.pillSfReadyMaiaLoading': 'SF Ready · Maia-3 {pct}%',
+    'engine.pillMaiaReadySfLoading': 'Maia-3 · Loading SF…',
+    'engine.pillLoadingSf': 'Loading SF…',
+    'engine.pillBooting': 'Booting… {pct}%',
+    'engine.pillAllReady': 'Maia-3 · SF Judge',
+    'engine.pillMaiaOnly': 'Maia-3 · No Judge',
+    'engine.subMaiaOnly': 'Maia-3 Only',
+    'engine.pillSfFallback': 'SF Fallback · Setup Maia-3',
+    'engine.subSfFallback': 'Stockfish Fallback',
+    'engine.pillSetup': 'Setup Vendor Engines',
+    'engine.subPreview': 'Local Preview AI',
+
+    'missedPill.missedWin': 'Missed win',
+    'missedPill.missedMate': 'Missed mate',
+    'missedPill.simpleWin': 'Missed winning move',
+    'missedPill.simpleMate': 'Missed checkmate',
+    'missedPill.onMove': '{kind} on move {move}',
+    'missedPill.withBest': '{kind}: {best}',
+    'missedPill.inspect': 'Inspect',
+    'missedPill.dismissAria': 'Dismiss hint',
+
+    'replay.default': 'REPLAY · Board locked',
+    'replay.fullGame': 'REPLAY · Full Game (board locked)',
+    'replay.blunder': 'REPLAY · Inspecting your blunder (board locked)',
+    'replay.bestLine': 'REPLAY · Best move line (board locked)',
+    'replay.bleedGame': 'REPLAY · Bled Out · Full Game (board locked)',
+    'replay.bleedMistakes': 'REPLAY · Bled Out · Mistakes (board locked)',
+    'replay.compareMove': 'REPLAY · Comparing your move (board locked)',
+    'replay.missedWin': 'REPLAY · Missed win line (board locked)',
+    'replay.victory': 'REPLAY · Triumph · Full Game (board locked)',
+    'replay.keyMistakes': 'REPLAY · Key mistakes (board locked)',
+
+    'pm.regionAria': 'Post-mortem board analysis',
+    'pm.controlsAria': 'Move replay controls',
+    'pm.chipsAria': 'Move history sequence',
+    'pm.showSteps': 'Show steps',
+    'pm.hideSteps': 'Hide steps',
+    'pm.firstStepTitle': 'First step (Home)',
+    'pm.firstStepAria': 'First step',
+    'pm.startPosTitle': 'Starting position (Home)',
+    'pm.beforeMoveTitle': 'Before move (Home)',
+    'pm.prevMoveTitle': 'Previous move (Left Arrow)',
+    'pm.prevMoveAria': 'Previous move',
+    'pm.playPauseTitle': 'Play / Pause sequence (Space)',
+    'pm.playPauseAria': 'Play or pause sequence',
+    'pm.playTitle': 'Play sequence (Space)',
+    'pm.pauseTitle': 'Pause sequence (Space)',
+    'pm.nextMoveTitle': 'Next move (Right Arrow)',
+    'pm.nextMoveAria': 'Next move',
+    'pm.lastStepTitle': 'Last step (End)',
+    'pm.lastStepAria': 'Last step',
+    'pm.finalMoveTitle': 'Final move (End)',
+
+    'pm.badgeBlunder': 'BLUNDER',
+    'pm.badgeMissedWin': 'MISSED WIN',
+    'pm.badgeMissedMate': 'MISSED MATE',
+    'pm.badgeBledOut': 'BLED OUT',
+    'pm.badgeGameLog': 'GAME LOG',
+    'pm.badgeBestLine': 'BEST LINE',
+    'pm.badgeBetterMove': 'BETTER MOVE',
+    'pm.badgeTriumph': 'TRIUMPH',
+    'pm.badgeNoHitTriumph': 'NO-HIT TRIUMPH',
+    'pm.badgeCheckmate': 'CHECKMATE',
+    'pm.badgeResigned': 'RESIGNED',
+    'pm.badgeStalemate': 'STALEMATE',
+    'pm.badgeDraw': 'DRAW',
+
+    'pm.back': 'Back',
+    'pm.analysis': 'Analysis',
+    'pm.switchPrimaryTitle': 'Switch back to primary sequence',
+    'pm.yourMove': 'Your move',
+    'pm.compareMove': 'Compare move',
+    'pm.compareTitle': 'Compare with the move you played',
+    'pm.betterMoveBtn': 'Better move ▸',
+    'pm.bestMoveBtn': 'Best: {best} ▸',
+    'pm.playBestLineBtn': 'Play Best Line ▸',
+    'pm.watchBestTitle': 'Watch the best move sequence on the board',
+    'pm.backToPunish': '← Punish',
+    'pm.showBetterMove': 'Show better move',
+    'pm.showPunishTitle': 'Show your mistake and the boss punish',
+    'pm.showBetterTitle': 'Show the better move before your mistake',
+    'pm.bestStaticBtn': 'Best: {best}',
+    'pm.bestStaticTitle': 'Show best move before blunder',
+    'pm.mistakesCount': 'Mistakes ({n})',
+    'pm.mistakes': 'Mistakes',
+    'pm.filterMistakesTitle': 'Filter to turning-point mistakes',
+    'pm.returnToTitle': 'Return to {label}',
+    'pm.fullGameCount': 'Full Game ({n})',
+    'pm.gameCount': 'Game ({n})',
+    'pm.browseGameTitle': 'Step back & forth through all played moves',
+    'pm.simpleHeadlineBeforeAlt': 'Before your mistake — gold arrow shows the better move',
+    'pm.simpleHeadlinePlayingAlt': 'Playing out the better move sequence',
+    'pm.simpleHeadlineBeforeBest': 'Before your mistake — gold arrow shows a better move',
+    'pm.simpleHeadlineCompare': 'Comparing the move you actually played',
+
+    'pm.continue': 'Continue',
+    'pm.continueTitle': 'Continue playing (Esc)',
+    'pm.rollback': 'Rollback',
+    'pm.rewindMoveShort': 'Rewind M{move}',
+    'pm.rewindMoveSimple': 'Rewind Move {move}',
+    'pm.ironmanZero': 'Ironman (0)',
+    'pm.noHourglasses': 'No Hourglasses',
+    'pm.rollbackNoChargeTitle': 'No Hourglasses left — Restart Fight to refill',
+    'pm.rollbackNoTargetTitle': 'No player move before this step to rewind to',
+    'pm.rollbackToMoveTitle': 'Spend an Hourglass to rewind before move {move} (costs NO-HIT)',
+    'pm.rollbackDefaultTitle': 'Spend an Hourglass to rewind your move (costs NO-HIT)',
+    'pm.copy': 'Copy',
+    'pm.copied': 'Copied!',
+    'pm.copyExtAnalysis': ' Analysis',
+    'pm.copyExtNotation': ' Notation',
+    'pm.copyTitle': 'Copy FEN, PGN, and analysis line for external tools',
+    'pm.restart': 'Restart Fight',
+    'pm.fightAgain': 'Fight Again',
+    'pm.restartTitle': 'Restart Fight and refill Hourglasses (R)',
+
+    'footer.streakTitle': 'Consecutive clean moves without a mistake',
+    'footer.streakLabel': 'Streak:',
+    'footer.bestLabel': 'Best',
+    'footer.undo': 'Undo',
+    'footer.undoTitleSouls': 'Spend an Hourglass to undo your last move (costs NO-HIT)',
+    'footer.undoTitleCheckmate': 'Undo your last move',
+    'footer.resign': 'Resign',
+    'footer.resignTitle': 'Resign Fight (triggers YOU FELL)',
+    'footer.copyPgn': 'Copy PGN',
+    'footer.copyPgnTitle': 'Copy PGN to Clipboard',
+
+    'legal.aria': 'Source code and licenses',
+    'legal.sourceCode': 'Source Code',
+    'legal.thirdParty': 'Third-Party Licenses',
+
+    'splash.youFell': 'YOU FELL',
+    'splash.triumph': 'TRIUMPH',
+    'splash.noHit': 'NO-HIT',
+    'splash.bledOut': 'BLED OUT',
+    'splash.stalemate': 'STALEMATE',
+    'splash.draw': 'DRAW',
+    'splash.promptBoardHtml': 'Tap anywhere<span class="kbd-hint"> or press <kbd>Space</kbd></span> to inspect board',
+    'splash.promptPunishHtml': 'Tap anywhere<span class="kbd-hint"> or press <kbd>Space</kbd></span> to see how it punishes you',
+    'splash.promptBleedHtml': 'Tap anywhere<span class="kbd-hint"> or press <kbd>Space</kbd></span> to inspect the turning points',
+
+    'summary.victory': '{boss} ({elo} Elo) checkmated in {moves} {moveWord}.',
+    'summary.checkmateLoss': 'Checkmated by {boss} ({elo} Elo) on move {moves}.',
+    'summary.resign': 'You surrendered to {boss} ({elo} Elo).',
+    'summary.draw': '{reason} against {boss} ({elo} Elo).',
+    'draw.stalemate': 'Stalemate',
+    'draw.repetition': 'Threefold repetition',
+    'draw.fiftyMove': '50-move rule',
+    'draw.insufficient': 'Insufficient material',
+    'draw.generic': 'Draw',
+
+    'toast.soulsIronman': 'Souls Mode (Ironman): Zero Hourglasses — a single blunder ends the run.',
+    'toast.soulsMode': 'Souls Mode: Blunders trigger YOU FELL — spend an Hourglass to rewind, or Restart Fight.',
+    'toast.checkmateMode': 'Checkmate Mode: Play uninterrupted — only checkmate or resignation triggers YOU FELL.',
+    'toast.newCapNextRestart': 'New cap ({cap} {unit}) applies on next Restart.',
+    'toast.ledgerCleared': 'Boss ledger cleared.',
+    'toast.analysisCopied': 'Analysis & PGN copied.',
+    'toast.notationCopied': 'Game notation copied.',
+    'toast.pgnCopied': 'PGN copied to clipboard.',
+    'toast.clipboardBlocked': 'Clipboard blocked — check browser permissions.',
+
+    'settings.heading': 'Settings & Ledger',
+    'settings.closeAria': 'Close',
+    'settings.secMatch': 'Match',
+    'settings.bossSideMode': 'Boss, Side & Mode',
+    'settings.bossSideModeSub': 'Choose your Maia-3 boss tier, color, and stakes',
+    'settings.bossEloAria': 'Boss Elo',
+    'settings.bossEloTitle': 'Select Boss Elo',
+    'settings.sideAria': 'Play side',
+    'settings.sideTitle': 'Play as Random, White, or Black',
+    'settings.sideRandom': 'Random',
+    'settings.sideWhite': 'White',
+    'settings.sideBlack': 'Black',
+    'settings.deathModeAria': 'Death Rule Mode',
+    'settings.modeSoulsTitle': 'Blunders & Slow Bleed trigger YOU FELL — spend an Hourglass to rewind, or Restart Fight',
+    'settings.modeCheckmateTitle': 'Play uninterrupted — YOU FELL triggers only on checkmate or resignation',
+    'settings.deathModeHintSouls': 'Souls: Blunders & Slow Bleed trigger YOU FELL — spend Hourglasses to rewind',
+    'settings.deathModeHintCheckmate': 'Checkmate: Play uninterrupted — YOU FELL triggers only on checkmate or resignation',
+
+    'settings.hourglassesLabel': 'Rewind Charges (Hourglasses)',
+    'settings.hourglassesAria': 'Hourglasses per Fight',
+    'settings.hourglassesIronman': '0 · Ironman',
+    'settings.hourglassesPractice': '∞ · Practice',
+    'settings.hourglassesHintIronman': 'Ironman: Zero Hourglasses — a single blunder ends the run',
+    'settings.hourglassesHintPractice': 'Practice: Unlimited Hourglass rewinds (spending one still costs NO-HIT)',
+    'settings.hourglassesHintCount': '{cap} {unit} per fight · Rewind costs NO-HIT · Restart Fight refills',
+
+    'settings.bossPaceLabel': 'Boss Pacing',
+    'settings.bossPaceAria': 'Boss Move Pacing',
+    'settings.bossPaceSnappy': 'Snappy',
+    'settings.bossPaceHuman': 'Human-Like',
+    'settings.bossPaceHintSnappy': 'Snappy: Crisp, near-instant boss replies (~260ms)',
+    'settings.bossPaceHintHuman': 'Human-Like: Natural thinking cadence (~0.7–2.0s)',
+    'settings.bossStylesLabel': 'Boss Styles',
+    'settings.bossStylesSub': 'Roll a random playstyle persona & title for your boss each fight (any Elo)',
+    'bossStyle.popoverTitle': 'Boss Styles',
+    'bossStyle.activeTag': 'Active',
+    'bossStyle.inspectAria': 'Inspect boss style: {style}',
+    'bossStyle.closeAria': 'Close boss styles',
+
+    'settings.secAssists': 'Assists',
+    'settings.strictnessLabel': 'Judge Strictness (Souls Mode)',
+    'settings.strictnessAria': 'Judge Strictness',
+    'settings.strictnessStandard': 'Standard · ~2.5p',
+    'settings.strictnessStrict': 'Strict · ~1.8p',
+    'settings.strictnessHintStandard': 'Standard: Catches clear blunders (~2.5+ pawn swing) and forced mates',
+    'settings.strictnessHintStrict': 'Strict: Punishes sharper tactical mistakes (~1.8+ pawn swing) and forced mates',
+
+    'settings.missedWinLabel': 'Missed Win Review',
+    'settings.missedWinAria': 'Missed Win Review',
+    'settings.missedWinPause': 'Pause',
+    'settings.missedWinHint': 'Hint',
+    'settings.missedWinOff': 'Off',
+    'settings.missedWinHintPause': 'Pause: Opens a gold review card when you miss a winning tactic (non-lethal)',
+    'settings.missedWinHintHint': 'Hint: Shows a quiet non-blocking banner so play keeps flowing',
+    'settings.missedWinHintOff': 'Off: Disables missed-win alerts; only blunders & bleed-outs are flagged',
+
+    'settings.slowBleedLabel': 'Slow Bleed (BLED OUT)',
+    'settings.slowBleedSub': 'Vitality: Critical (2 turns) triggers BLED OUT — a rescue pause to Rewind, Continue, or Restart',
+    'settings.threatLabel': 'Show Threat Arrow',
+    'settings.threatSub': "Highlights the boss's strongest threat (training assist)",
+
+    'settings.secDisplay': 'Display',
+    'settings.languageLabel': 'Language / Język',
+    'settings.languageSub': 'Updates interface & explanations live without resetting the fight',
+    'settings.languageAria': 'Interface Language',
+    'settings.interfaceLabel': 'Interface',
+    'settings.interfaceAria': 'Interface Mode',
+    'settings.interfaceStandard': 'Standard',
+    'settings.interfaceSimple': 'Simple',
+    'settings.interfaceHintStandard': 'Standard: Full chess notation & eval numbers (Simple hides them for compact arrow cards)',
+    'settings.interfaceHintSimple': 'Simple: Hides chess notation & eval numbers and shows compact blunder cards with arrows',
+    'settings.audioLabel': 'Procedural Web Audio',
+    'settings.audioSub': 'Board clicks, check ring, YOU FELL drone',
+
+    'settings.secLedger': 'Ledger & Local Engines',
+    'settings.enginesLabel': 'Local Engines (Zero External Calls)',
+    'settings.enginesSubHtml': 'All binaries load strictly from <code>./vendor/</code>',
+    'settings.engineOpponent': 'Opponent · Maia-3 5M',
+    'settings.engineJudge': 'Judge · Stockfish WASM',
+    'settings.checking': 'Checking…',
+    'settings.vendorHintHtml': 'To run official self-hosted Maia-3 + Stockfish locally, follow <code>souls-chess/vendor/README.md</code> and run <code>tools/export_maia3_onnx.py</code>.',
+    'settings.ledgerLabel': 'Boss Kill Ledger',
+    'settings.ledgerSub': 'Kills, deaths & best clean streaks stored locally',
+    'settings.ledgerRowMeta': 'Kills: {kills} · Deaths: {deaths} · Best streak: {streak}',
+    'settings.licensesLabel': 'Source & Licenses (AGPL-3.0)',
+    'settings.licensesSub': 'Corresponding source for this app, Maia-3, Stockfish, and ONNX Runtime Web',
+    'settings.linkAppSource': 'App Source',
+    'settings.linkAgpl': 'AGPL-3.0 License',
+    'settings.linkThirdParty': 'Third-Party Notices',
+    'settings.resetLedger': 'Reset Ledger',
+    'settings.done': 'Done',
+
+    'help.heading': 'How to Play',
+    'help.introHtml': 'Face human-like Maia-3 chess bosses under Soulslike stakes in <strong>Souls</strong> mode, or switch to <strong>Checkmate</strong> mode for uninterrupted games where only checkmate or resignation kills.',
+    'help.tagFell': 'YOU FELL',
+    'help.titleFell': 'Blunders → YOU FELL',
+    'help.descFell': 'Stockfish judges every move. Big mistakes halt the game and replay the exact refutation on the board, along with the best move you missed.',
+    'help.tagHourglass': 'HOURGLASS',
+    'help.titleHourglass': 'Hourglasses → Limited Rewinds',
+    'help.descHourglassHtml': 'Spend an Hourglass to undo a blunder or rewind to a losing turning point. <strong>Restart Fight</strong> refills your Hourglasses. Configure 0 (Ironman), 1, 3, or ∞ in Settings.',
+    'help.tagNoHit': 'NO-HIT',
+    'help.titleNoHit': 'NO-HIT → Flawless Run',
+    'help.descNoHitHtml': 'Beat the boss without blundering, bleeding out, or spending an Hourglass to earn a <strong>NO-HIT</strong> triumph.',
+    'help.tagVitality': 'HP BAR',
+    'help.titleVitality': 'Vitality Bar → Position Health',
+    'help.descVitalityHtml': 'Full when even or winning (glows ember-gold when ahead); drains as your position worsens. Staying at <strong>Vitality: Critical (2 turns)</strong> triggers <strong>BLED OUT</strong> — a rescue pause where you can <strong>Rewind</strong> to a turning point, <strong>Continue</strong> fighting, or <strong>Restart Fight</strong>. In Standard mode, tap the bar to toggle the numeric engine score.',
+    'help.shortcutsHtml': '<strong>Shortcuts:</strong> <kbd>Space</kbd> dismiss / replay · <kbd>←</kbd> <kbd>→</kbd> step · <kbd>Esc</kbd> continue · <kbd>R</kbd> restart (post-mortem) · <kbd>M</kbd> mute · <kbd>?</kbd> help',
+    'help.openSettings': 'Settings',
+    'help.gotIt': 'Got It',
+
+    'board.choosePromotionAria': 'Choose promotion piece',
+    'board.promoteToAria': 'Promote to {piece}'
+  },
+
+  pl: {
+    'meta.title': 'Souls Chess — Ludzcy bossowie, zero litości',
+    'meta.description': 'Szachy w stylu soulslike przeciwko lokalnym bossom Maia-3 z sędzią błędów Stockfish WASM, cofaniem Klepsydrą, proceduralnym audio i grą bez obrażeń.',
+
+    'brand.homeAria': 'Strona główna SzumiecM',
+    'header.engineInspectTitle': 'Sprawdź stan lokalnych silników',
+    'header.booting': 'Start…',
+    'header.engineSubLocal': 'Maia-3 · Lokalnie',
+    'header.restartTitle': 'Nowa walka (odnawia Klepsydry)',
+    'header.restartAria': 'Nowa walka',
+    'header.muteTitle': 'Przełącz dźwięk (M)',
+    'header.muteAria': 'Przełącz dźwięk',
+    'header.helpTitle': 'Jak grać (?)',
+    'header.helpAria': 'Jak grać',
+    'header.settingsTitle': 'Ustawienia i Kronika',
+    'header.settingsAria': 'Ustawienia i Kronika',
+
+    'stage.boardAria': 'Szachownica',
+    'stage.matchBarTitle': 'Zmień Elo bossa, kolor lub zasady',
+    'stage.modeSouls': 'Souls',
+    'stage.modeCheckmate': 'Mat',
+    'stage.noHitBadge': 'BEZ OBRAŻEŃ',
+    'stage.noHitTitle': 'Bezbłędne podejście — pokonaj bossa bez podstawek i bez użycia Klepsydr',
+    'stage.hourglassTitleUnlimited': 'Klepsydry: Bez limitu (Trening — cofnięcie nadal odbiera BEZ OBRAŻEŃ). Kliknij, aby skonfigurować.',
+    'stage.hourglassTitleEmpty': 'Brak Klepsydr — Nowa walka odnawia ładunki. Kliknij, aby skonfigurować.',
+    'stage.hourglassTitleLeft': 'Klepsydry: {left}/{cap} — cofnij błąd kosztem BEZ OBRAŻEŃ. Kliknij, aby skonfigurować.',
+
+    'turn.yourTurn': 'Twój ruch',
+    'turn.inCheck': 'Szach!',
+    'turn.thinking': 'Myśli…',
+    'turn.loadingBoss': 'Ładowanie…',
+    'turn.bossTurn': 'Ruch bossa',
+    'turn.judging': 'Ocena…',
+    'turn.paused': 'Pauza',
+    'turn.ended': 'Koniec',
+
+    'vitality.label': 'Witalność',
+    'vitality.healthy': 'W pełni sił',
+    'vitality.strong': 'Przewaga',
+    'vitality.wounded': 'Ranny',
+    'vitality.critical': 'Krytyczny',
+    'vitality.bleedNote': ' (2 ruchy wywołują WYKRWAWIENIE)',
+    'vitality.titleSimple': 'Witalność: {state}{bleed}',
+    'vitality.ariaSimple': 'Witalność: {state}{bleed}.',
+    'vitality.titleShow': 'Witalność: {state}{bleed} — kliknij, aby pokazać ocenę silnika',
+    'vitality.titleHide': 'Witalność: {state} ({eval}){bleed} — kliknij, aby ukryć ocenę silnika',
+    'vitality.ariaShow': 'Witalność: {state}{bleed}. Aktywuj, aby pokazać ocenę silnika.',
+    'vitality.ariaHide': 'Witalność: {state}, ocena silnika {eval}{bleed}. Aktywuj, aby ukryć ocenę silnika.',
+
+    'load.maia': 'Ładowanie Maia-3…',
+    'load.stockfish': 'Ładowanie Stockfish…',
+    'load.engines': 'Ładowanie lokalnych silników…',
+    'engine.maiaLoading': 'Ładowanie… ({pct}%)',
+    'engine.maiaReady': 'Gotowy · Lokalny FP16 ONNX (Worker)',
+    'engine.maiaMissing': 'Nie skompilowano',
+    'engine.judgeLoading': 'Ładowanie…',
+    'engine.judgeReady': 'Gotowy · Lokalny WASM',
+    'engine.judgeMissing': 'Brak pliku w vendor/',
+    'engine.pillSfReadyMaiaLoading': 'SF gotowy · Maia-3 {pct}%',
+    'engine.pillMaiaReadySfLoading': 'Maia-3 · Ładowanie SF…',
+    'engine.pillLoadingSf': 'Ładowanie SF…',
+    'engine.pillBooting': 'Start… {pct}%',
+    'engine.pillAllReady': 'Maia-3 · Sędzia SF',
+    'engine.pillMaiaOnly': 'Maia-3 · Bez sędziego',
+    'engine.subMaiaOnly': 'Tylko Maia-3',
+    'engine.pillSfFallback': 'Zapasowy SF · Ustaw Maia-3',
+    'engine.subSfFallback': 'Zapasowy Stockfish',
+    'engine.pillSetup': 'Skonfiguruj silniki',
+    'engine.subPreview': 'Lokalne AI podglądowe',
+
+    'missedPill.missedWin': 'Przeoczona wygrana',
+    'missedPill.missedMate': 'Przeoczony mat',
+    'missedPill.simpleWin': 'Przeoczony wygrywający ruch',
+    'missedPill.simpleMate': 'Przeoczony mat',
+    'missedPill.onMove': '{kind} w ruchu {move}',
+    'missedPill.withBest': '{kind}: {best}',
+    'missedPill.inspect': 'Zobacz',
+    'missedPill.dismissAria': 'Zamknij podpowiedź',
+
+    'replay.default': 'POWTÓRKA · Szachownica zablokowana',
+    'replay.fullGame': 'POWTÓRKA · Cała partia (szachownica zablokowana)',
+    'replay.blunder': 'POWTÓRKA · Analiza podstawki (szachownica zablokowana)',
+    'replay.bestLine': 'POWTÓRKA · Najlepsza linia (szachownica zablokowana)',
+    'replay.bleedGame': 'POWTÓRKA · Wykrwawienie · Cała partia',
+    'replay.bleedMistakes': 'POWTÓRKA · Wykrwawienie · Błędy',
+    'replay.compareMove': 'POWTÓRKA · Porównanie Twojego ruchu',
+    'replay.missedWin': 'POWTÓRKA · Przeoczona wygrana',
+    'replay.victory': 'POWTÓRKA · Triumf · Cała partia',
+    'replay.keyMistakes': 'POWTÓRKA · Kluczowe błędy',
+
+    'pm.regionAria': 'Analiza po ruchu',
+    'pm.controlsAria': 'Sterowanie powtórką ruchów',
+    'pm.chipsAria': 'Sekwencja ruchów',
+    'pm.showSteps': 'Pokaż kroki',
+    'pm.hideSteps': 'Ukryj kroki',
+    'pm.firstStepTitle': 'Pierwszy krok (Home)',
+    'pm.firstStepAria': 'Pierwszy krok',
+    'pm.startPosTitle': 'Pozycja startowa (Home)',
+    'pm.beforeMoveTitle': 'Przed ruchem (Home)',
+    'pm.prevMoveTitle': 'Poprzedni ruch (Strzałka w lewo)',
+    'pm.prevMoveAria': 'Poprzedni ruch',
+    'pm.playPauseTitle': 'Odtwórz / Pauza (Spacja)',
+    'pm.playPauseAria': 'Odtwórz lub wstrzymaj sekwencję',
+    'pm.playTitle': 'Odtwórz sekwencję (Spacja)',
+    'pm.pauseTitle': 'Wstrzymaj sekwencję (Spacja)',
+    'pm.nextMoveTitle': 'Następny ruch (Strzałka w prawo)',
+    'pm.nextMoveAria': 'Następny ruch',
+    'pm.lastStepTitle': 'Ostatni krok (End)',
+    'pm.lastStepAria': 'Ostatni krok',
+    'pm.finalMoveTitle': 'Ostatni ruch (End)',
+
+    'pm.badgeBlunder': 'PODSTAWKA',
+    'pm.badgeMissedWin': 'PRZEOCZONA WYGRANA',
+    'pm.badgeMissedMate': 'PRZEOCZONY MAT',
+    'pm.badgeBledOut': 'WYKRWAWIENIE',
+    'pm.badgeGameLog': 'ZAPIS PARTII',
+    'pm.badgeBestLine': 'NAJLEPSZA LINIA',
+    'pm.badgeBetterMove': 'LEPSZY RUCH',
+    'pm.badgeTriumph': 'TRIUMF',
+    'pm.badgeNoHitTriumph': 'TRIUMF BEZ OBRAŻEŃ',
+    'pm.badgeCheckmate': 'MAT',
+    'pm.badgeResigned': 'PODDANIE',
+    'pm.badgeStalemate': 'PAT',
+    'pm.badgeDraw': 'REMIS',
+
+    'pm.back': 'Wróć',
+    'pm.analysis': 'Analiza',
+    'pm.switchPrimaryTitle': 'Wróć do głównej sekwencji',
+    'pm.yourMove': 'Twój ruch',
+    'pm.compareMove': 'Porównaj ruch',
+    'pm.compareTitle': 'Porównaj z zagranym ruchem',
+    'pm.betterMoveBtn': 'Lepszy ruch ▸',
+    'pm.bestMoveBtn': 'Najlepszy: {best} ▸',
+    'pm.playBestLineBtn': 'Najlepsza linia ▸',
+    'pm.watchBestTitle': 'Zobacz najlepszą sekwencję ruchów na szachownicy',
+    'pm.backToPunish': '← Kara',
+    'pm.showBetterMove': 'Pokaż lepszy ruch',
+    'pm.showPunishTitle': 'Pokaż swój błąd i karę bossa',
+    'pm.showBetterTitle': 'Pokaż lepszy ruch przed błędem',
+    'pm.bestStaticBtn': 'Najlepszy: {best}',
+    'pm.bestStaticTitle': 'Pokaż najlepszy ruch przed podstawką',
+    'pm.mistakesCount': 'Błędy ({n})',
+    'pm.mistakes': 'Błędy',
+    'pm.filterMistakesTitle': 'Pokaż tylko kluczowe błędy',
+    'pm.returnToTitle': 'Wróć do: {label}',
+    'pm.fullGameCount': 'Cała partia ({n})',
+    'pm.gameCount': 'Partia ({n})',
+    'pm.browseGameTitle': 'Przeglądaj wszystkie zagrane ruchy',
+    'pm.simpleHeadlineBeforeAlt': 'Przed Twoim błędem — złota strzałka pokazuje lepszy ruch',
+    'pm.simpleHeadlinePlayingAlt': 'Odtwarzanie lepszej sekwencji ruchów',
+    'pm.simpleHeadlineBeforeBest': 'Przed Twoim błędem — złota strzałka pokazuje lepszą opcję',
+    'pm.simpleHeadlineCompare': 'Porównanie z ruchem, który został zagrany',
+
+    'pm.continue': 'Kontynuuj',
+    'pm.continueTitle': 'Kontynuuj partię (Esc)',
+    'pm.rollback': 'Cofnij',
+    'pm.rewindMoveShort': 'Cofnij R{move}',
+    'pm.rewindMoveSimple': 'Cofnij ruch {move}',
+    'pm.ironmanZero': 'Ironman (0)',
+    'pm.noHourglasses': 'Brak Klepsydr',
+    'pm.rollbackNoChargeTitle': 'Brak Klepsydr — Nowa walka odnawia ładunki',
+    'pm.rollbackNoTargetTitle': 'Brak Twojego ruchu przed tym krokiem do cofnięcia',
+    'pm.rollbackToMoveTitle': 'Zużyj Klepsydrę, aby cofnąć przed ruch {move} (odbiera BEZ OBRAŻEŃ)',
+    'pm.rollbackDefaultTitle': 'Zużyj Klepsydrę, aby cofnąć swój ruch (odbiera BEZ OBRAŻEŃ)',
+    'pm.copy': 'Kopiuj',
+    'pm.copied': 'Skopiowano!',
+    'pm.copyExtAnalysis': ' analizę',
+    'pm.copyExtNotation': ' zapis',
+    'pm.copyTitle': 'Kopiuj FEN, PGN i linię analizy do narzędzi zewnętrznych',
+    'pm.restart': 'Nowa walka',
+    'pm.fightAgain': 'Walcz znów',
+    'pm.restartTitle': 'Nowa walka i odnowienie Klepsydr (R)',
+
+    'footer.streakTitle': 'Kolejne czyste ruchy bez błędu',
+    'footer.streakLabel': 'Seria:',
+    'footer.bestLabel': 'Rekord',
+    'footer.undo': 'Cofnij',
+    'footer.undoTitleSouls': 'Zużyj Klepsydrę, aby cofnąć ostatni ruch (odbiera BEZ OBRAŻEŃ)',
+    'footer.undoTitleCheckmate': 'Cofnij ostatni ruch',
+    'footer.resign': 'Poddaj',
+    'footer.resignTitle': 'Poddaj walkę (wywołuje POLEGŁEŚ)',
+    'footer.copyPgn': 'Kopiuj PGN',
+    'footer.copyPgnTitle': 'Kopiuj PGN do schowka',
+
+    'legal.aria': 'Kod źródłowy i licencje',
+    'legal.sourceCode': 'Kod źródłowy',
+    'legal.thirdParty': 'Licencje zewnętrzne',
+
+    'splash.youFell': 'POLEGŁEŚ',
+    'splash.triumph': 'TRIUMF',
+    'splash.noHit': 'BEZ OBRAŻEŃ',
+    'splash.bledOut': 'WYKRWAWIENIE',
+    'splash.stalemate': 'PAT',
+    'splash.draw': 'REMIS',
+    'splash.promptBoardHtml': 'Dotknij ekranu<span class="kbd-hint"> lub naciśnij <kbd>Spację</kbd></span>, aby zbadać szachownicę',
+    'splash.promptPunishHtml': 'Dotknij ekranu<span class="kbd-hint"> lub naciśnij <kbd>Spację</kbd></span>, aby zobaczyć karę',
+    'splash.promptBleedHtml': 'Dotknij ekranu<span class="kbd-hint"> lub naciśnij <kbd>Spację</kbd></span>, aby przejrzeć punkty zwrotne',
+
+    'summary.victory': '{boss} ({elo} Elo) — mat w {moves} {moveWord}.',
+    'summary.checkmateLoss': 'Mat od: {boss} ({elo} Elo) w ruchu {moves}.',
+    'summary.resign': 'Poddano partię z: {boss} ({elo} Elo).',
+    'summary.draw': '{reason} przeciwko: {boss} ({elo} Elo).',
+    'draw.stalemate': 'Pat',
+    'draw.repetition': 'Trzykrotne powtórzenie pozycji',
+    'draw.fiftyMove': 'Reguła 50 ruchów',
+    'draw.insufficient': 'Niewystarczający materiał',
+    'draw.generic': 'Remis',
+
+    'toast.soulsIronman': 'Tryb Souls (Ironman): Zero Klepsydr — jedna podstawka kończy podejście.',
+    'toast.soulsMode': 'Tryb Souls: Podstawki wywołują POLEGŁEŚ — cofnij Klepsydrą lub zacznij Nową walkę.',
+    'toast.checkmateMode': 'Tryb Mat: Gra bez przerw — POLEGŁEŚ tylko przy macie lub poddaniu.',
+    'toast.newCapNextRestart': 'Nowy limit ({cap} {unit}) zadziała od następnej walki.',
+    'toast.ledgerCleared': 'Kronika bossów wyczyszczona.',
+    'toast.analysisCopied': 'Analiza i PGN skopiowane.',
+    'toast.notationCopied': 'Zapis partii skopiowany.',
+    'toast.pgnCopied': 'PGN skopiowano do schowka.',
+    'toast.clipboardBlocked': 'Schowek zablokowany — sprawdź uprawnienia przeglądarki.',
+
+    'settings.heading': 'Ustawienia i Kronika',
+    'settings.closeAria': 'Zamknij',
+    'settings.secMatch': 'Partia',
+    'settings.bossSideMode': 'Boss, Kolor i Tryb',
+    'settings.bossSideModeSub': 'Wybierz poziom bossa Maia-3, kolor bierek i stawkę',
+    'settings.bossEloAria': 'Elo bossa',
+    'settings.bossEloTitle': 'Wybierz Elo bossa',
+    'settings.sideAria': 'Kolor bierek',
+    'settings.sideTitle': 'Graj jako Losowy, Białe lub Czarne',
+    'settings.sideRandom': 'Losowy',
+    'settings.sideWhite': 'Białe',
+    'settings.sideBlack': 'Czarne',
+    'settings.deathModeAria': 'Tryb porażki',
+    'settings.modeSoulsTitle': 'Podstawki i Wykrwawienie wywołują POLEGŁEŚ — cofnij Klepsydrą lub zacznij Nową walkę',
+    'settings.modeCheckmateTitle': 'Gra bez przerw — POLEGŁEŚ tylko przy macie lub poddaniu',
+    'settings.deathModeHintSouls': 'Souls: Podstawki i Wykrwawienie wywołują POLEGŁEŚ — cofaj błędy Klepsydrą',
+    'settings.deathModeHintCheckmate': 'Mat: Gra bez przerw — POLEGŁEŚ tylko przy macie lub poddaniu',
+
+    'settings.hourglassesLabel': 'Ładunki cofania (Klepsydry)',
+    'settings.hourglassesAria': 'Klepsydry na walkę',
+    'settings.hourglassesIronman': '0 · Ironman',
+    'settings.hourglassesPractice': '∞ · Trening',
+    'settings.hourglassesHintIronman': 'Ironman: Zero Klepsydr — jedna podstawka kończy podejście',
+    'settings.hourglassesHintPractice': 'Trening: Nieograniczone cofanie Klepsydrą (cofnięcie nadal odbiera BEZ OBRAŻEŃ)',
+    'settings.hourglassesHintCount': '{cap} {unit} na walkę · Cofnięcie odbiera BEZ OBRAŻEŃ · Nowa walka odnawia',
+
+    'settings.bossPaceLabel': 'Tempo bossa',
+    'settings.bossPaceAria': 'Tempo ruchów bossa',
+    'settings.bossPaceSnappy': 'Szybkie',
+    'settings.bossPaceHuman': 'Ludzkie',
+    'settings.bossPaceHintSnappy': 'Szybkie: Natychmiastowe odpowiedzi bossa (~260 ms)',
+    'settings.bossPaceHintHuman': 'Ludzkie: Naturalne tempo namysłu (~0,7–2,0 s)',
+    'settings.bossStylesLabel': 'Style bossów',
+    'settings.bossStylesSub': 'Losuje styl gry i przydomek bossa w każdej walce (dowolne Elo)',
+    'bossStyle.popoverTitle': 'Style bossów',
+    'bossStyle.activeTag': 'Aktywny',
+    'bossStyle.inspectAria': 'Sprawdź styl bossa: {style}',
+    'bossStyle.closeAria': 'Zamknij style bossów',
+
+    'settings.secAssists': 'Pomoc',
+    'settings.strictnessLabel': 'Surowość sędziego (Tryb Souls)',
+    'settings.strictnessAria': 'Surowość sędziego',
+    'settings.strictnessStandard': 'Standard · ~2,5p',
+    'settings.strictnessStrict': 'Surowy · ~1,8p',
+    'settings.strictnessHintStandard': 'Standard: Wyłapuje wyraźne podstawki (~2,5+ piona) i wymuszone maty',
+    'settings.strictnessHintStrict': 'Surowy: Karze ostrzejsze błędy taktyczne (~1,8+ piona) i wymuszone maty',
+
+    'settings.missedWinLabel': 'Przeoczona wygrana',
+    'settings.missedWinAria': 'Przegląd przeoczonej wygranej',
+    'settings.missedWinPause': 'Pauza',
+    'settings.missedWinHint': 'Podpowiedź',
+    'settings.missedWinOff': 'Wył.',
+    'settings.missedWinHintPause': 'Pauza: Otwiera złotą kartę analizy przy przeoczeniu wygrywającej taktyki (bez porażki)',
+    'settings.missedWinHintHint': 'Podpowiedź: Pokazuje dyskretny pasek, nie przerywając gry',
+    'settings.missedWinHintOff': 'Wył.: Wyłącza alerty przeoczonych wygranych — tylko podstawki i wykrwawienie',
+
+    'settings.slowBleedLabel': 'Powolne wykrwawienie (WYKRWAWIENIE)',
+    'settings.slowBleedSub': 'Witalność: Krytyczny (2 ruchy) wywołuje WYKRWAWIENIE — pauzę na Cofnięcie, Kontynuację lub Nową walkę',
+    'settings.threatLabel': 'Pokaż strzałkę groźby',
+    'settings.threatSub': 'Wskazuje najsilniejszą groźbę bossa (pomoc treningowa)',
+
+    'settings.secDisplay': 'Wygląd',
+    'settings.languageLabel': 'Language / Język',
+    'settings.languageSub': 'Zmienia język interfejsu i analiz na żywo, bez resetowania partii',
+    'settings.languageAria': 'Język interfejsu',
+    'settings.interfaceLabel': 'Interfejs',
+    'settings.interfaceAria': 'Tryb interfejsu',
+    'settings.interfaceStandard': 'Standardowy',
+    'settings.interfaceSimple': 'Prosty',
+    'settings.interfaceHintStandard': 'Standardowy: Pełna notacja szachowa i oceny silnika (Prosty ukrywa je na rzecz strzałek)',
+    'settings.interfaceHintSimple': 'Prosty: Ukrywa notację i oceny, pokazując zwięzłe karty ze strzałkami',
+    'settings.audioLabel': 'Proceduralne Web Audio',
+    'settings.audioSub': 'Dźwięk bierek, sygnał szacha, akord POLEGŁEŚ',
+
+    'settings.secLedger': 'Kronika i lokalne silniki',
+    'settings.enginesLabel': 'Lokalne silniki (Zero zapytań sieciowych)',
+    'settings.enginesSubHtml': 'Wszystkie pliki ładują się wyłącznie z <code>./vendor/</code>',
+    'settings.engineOpponent': 'Przeciwnik · Maia-3 5M',
+    'settings.engineJudge': 'Sędzia · Stockfish WASM',
+    'settings.checking': 'Sprawdzanie…',
+    'settings.vendorHintHtml': 'Aby uruchomić lokalnie Maia-3 i Stockfish, sprawdź <code>souls-chess/vendor/README.md</code> i uruchom <code>tools/export_maia3_onnx.py</code>.',
+    'settings.ledgerLabel': 'Kronika pokonanych bossów',
+    'settings.ledgerSub': 'Zwycięstwa, porażki i najlepsze serie zapisywane lokalnie',
+    'settings.ledgerRowMeta': 'Wygrane: {kills} · Porażki: {deaths} · Najlepsza seria: {streak}',
+    'settings.licensesLabel': 'Kod źródłowy i licencje (AGPL-3.0)',
+    'settings.licensesSub': 'Kod źródłowy aplikacji, Maia-3, Stockfish oraz ONNX Runtime Web',
+    'settings.linkAppSource': 'Kod aplikacji',
+    'settings.linkAgpl': 'Licencja AGPL-3.0',
+    'settings.linkThirdParty': 'Licencje zewnętrzne',
+    'settings.resetLedger': 'Wyczyść kronikę',
+    'settings.done': 'Gotowe',
+
+    'help.heading': 'Jak grać',
+    'help.introHtml': 'Zmierz się z ludzkimi bossami Maia-3 przy bezlitosnych zasadach w trybie <strong>Souls</strong> lub przełącz na tryb <strong>Mat</strong>, gdzie partię kończy wyłącznie mat lub poddanie.',
+    'help.tagFell': 'POLEGŁEŚ',
+    'help.titleFell': 'Podstawki → POLEGŁEŚ',
+    'help.descFell': 'Stockfish ocenia każdy ruch. Poważne błędy zatrzymują grę i odtwarzają na szachownicy dokładną karę oraz najlepszy przeoczony ruch.',
+    'help.tagHourglass': 'KLEPSYDRA',
+    'help.titleHourglass': 'Klepsydry → Limitowane cofanie',
+    'help.descHourglassHtml': 'Zużyj Klepsydrę, aby cofnąć podstawkę lub wrócić do punktu zwrotnego. <strong>Nowa walka</strong> odnawia Klepsydry. W Ustawieniach ustawisz 0 (Ironman), 1, 3 lub ∞.',
+    'help.tagNoHit': 'BEZ OBRAŻEŃ',
+    'help.titleNoHit': 'BEZ OBRAŻEŃ → Czysty triumf',
+    'help.descNoHitHtml': 'Pokonaj bossa bez podstawek, wykrwawienia i bez użycia Klepsydry, aby zdobyć <strong>TRIUMF BEZ OBRAŻEŃ</strong>.',
+    'help.tagVitality': 'PASEK HP',
+    'help.titleVitality': 'Pasek Witalności → Stan pozycji',
+    'help.descVitalityHtml': 'Pełny przy równej lub wygrywającej grze (lśni złotem przy przewadze); spada, gdy pozycja się pogarsza. Utrzymanie <strong>Witalność: Krytyczny (2 ruchy)</strong> wywołuje <strong>WYKRWAWIENIE</strong> — pauzę ratunkową, w której możesz <strong>Cofnąć</strong> do punktu zwrotnego, <strong>Kontynuować</strong> lub rozpocząć <strong>Nową walkę</strong>. W trybie Standardowym dotknij paska, aby pokazać ocenę silnika.',
+    'help.shortcutsHtml': '<strong>Skróty:</strong> <kbd>Spacja</kbd> zamknij / odtwórz · <kbd>←</kbd> <kbd>→</kbd> krok · <kbd>Esc</kbd> kontynuuj · <kbd>R</kbd> nowa walka (analiza) · <kbd>M</kbd> wycisz · <kbd>?</kbd> pomoc',
+    'help.openSettings': 'Ustawienia',
+    'help.gotIt': 'Rozumiem',
+
+    'board.choosePromotionAria': 'Wybierz figurę do promocji',
+    'board.promoteToAria': 'Promuj na {piece}'
+  }
+};
+
+export function t(key, vars = null, locale = currentLocale) {
+  const loc = normalizeLocale(locale) || 'en';
+  const dict = DICTS[loc] || DICTS.en;
+  let template = dict[key] ?? DICTS.en[key] ?? key;
+  if (vars && typeof template === 'string') {
+    template = template.replace(/\{(\w+)\}/g, (_, k) => (
+      vars[k] !== undefined && vars[k] !== null ? String(vars[k]) : `{${k}}`
+    ));
+  }
+  return template;
+}
+
+/**
+ * Apply translations to static DOM nodes using:
+ *   data-i18n       -> textContent
+ *   data-i18n-title -> title attribute
+ *   data-i18n-aria  -> aria-label attribute
+ *   data-i18n-html  -> innerHTML (trusted static dictionary strings only)
+ */
+export function applyDomTranslations(root = document) {
+  if (!root || typeof root.querySelectorAll !== 'function') return;
+
+  for (const el of root.querySelectorAll('[data-i18n]')) {
+    const key = el.dataset.i18n;
+    if (key) el.textContent = t(key);
+  }
+  for (const el of root.querySelectorAll('[data-i18n-title]')) {
+    const key = el.dataset.i18nTitle;
+    if (key) el.title = t(key);
+  }
+  for (const el of root.querySelectorAll('[data-i18n-aria]')) {
+    const key = el.dataset.i18nAria;
+    if (key) el.setAttribute('aria-label', t(key));
+  }
+  for (const el of root.querySelectorAll('[data-i18n-html]')) {
+    const key = el.dataset.i18nHtml;
+    if (key) el.innerHTML = t(key);
+  }
+
+  if (typeof document !== 'undefined' && root === document) {
+    document.title = t('meta.title');
+    const desc = document.querySelector('meta[name="description"]');
+    if (desc) desc.setAttribute('content', t('meta.description'));
+    document.documentElement.lang = currentLocale;
+  }
+}
