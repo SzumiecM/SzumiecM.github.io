@@ -1,0 +1,5 @@
+https://:worker.:subdomain.workers.dev/*
+  X-Robots-Tag: noindex
+
+/vendor/*
+  Cache-Control: public, max-age=604800
