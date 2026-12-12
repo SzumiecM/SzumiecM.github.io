@@ -1,6 +1,6 @@
-# Local Official Vendor Binaries (`souls-chess/vendor/`)
+# Local Official Vendor Binaries (`chesscrypt/vendor/`)
 
-Souls Chess runs **100% locally from this directory** — no runtime CDNs, no runtime Hugging Face calls, and no third-party converted ONNX models.
+Chesscrypt runs **100% locally from this directory** — no runtime CDNs, no runtime Hugging Face calls, and no third-party converted ONNX models.
 
 > **Security & CSP Note (GitHub Pages):** GitHub Pages does not allow custom HTTP response headers, so `index.html` delivers its CSP (`default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; form-action 'none'; media-src 'none'; object-src 'none'; base-uri 'none'`) via a `<meta>` tag (`'wasm-unsafe-eval'` permits WASM compilation without allowing JS `eval()`, and `worker-src 'self'` restricts workers to same-origin files with zero `blob:` workers). Both Maia-3 (`maia-worker.js`, single-threaded `onnxruntime-web` with `proxy = false`, `numThreads = 1`) and Stockfish (`stockfish-worker.js`) run inside dedicated same-origin Web Workers and persist their `.wasm`/`.onnx` binaries in the browser Cache API. Because **dedicated Web Workers loaded from same-origin `.js` files do not inherit `<meta>` CSPs**, worker safety relies on verifying upstream package provenance, SRI integrity hashes, and the committed `SHA256SUMS` manifest *before* vendoring binaries into this directory.
 
@@ -38,7 +38,7 @@ Run each self-contained step below from the **repository root** (`SzumiecM.githu
 (
   set -euo pipefail
   REPO_ROOT="$(pwd)"
-  mkdir -p "$REPO_ROOT/souls-chess/vendor/licenses"
+  mkdir -p "$REPO_ROOT/chesscrypt/vendor/licenses"
   WORKDIR="$(mktemp -d)"
   trap 'rm -rf "$WORKDIR"' EXIT
   cd "$WORKDIR"
@@ -57,10 +57,10 @@ Run each self-contained step below from the **repository root** (`SzumiecM.githu
   ls -lh package/bin/
 
   # 4. Copy BOTH files with identical unrenamed stems + upstream GPL-3.0 license
-  cp package/bin/stockfish-19-lite-single.js   "$REPO_ROOT/souls-chess/vendor/stockfish-19-lite-single.js"
-  cp package/bin/stockfish-19-lite-single.wasm "$REPO_ROOT/souls-chess/vendor/stockfish-19-lite-single.wasm"
-  cp package/Copying.txt                       "$REPO_ROOT/souls-chess/vendor/licenses/stockfish-GPL-3.0.txt"
-  test -s "$REPO_ROOT/souls-chess/vendor/licenses/stockfish-GPL-3.0.txt"
+  cp package/bin/stockfish-19-lite-single.js   "$REPO_ROOT/chesscrypt/vendor/stockfish-19-lite-single.js"
+  cp package/bin/stockfish-19-lite-single.wasm "$REPO_ROOT/chesscrypt/vendor/stockfish-19-lite-single.wasm"
+  cp package/Copying.txt                       "$REPO_ROOT/chesscrypt/vendor/licenses/stockfish-GPL-3.0.txt"
+  test -s "$REPO_ROOT/chesscrypt/vendor/licenses/stockfish-GPL-3.0.txt"
 )
 ```
 
@@ -74,7 +74,7 @@ Copy **only the single `.mjs` + `.wasm` pair** requested by `ort.wasm.min.js` (d
 (
   set -euo pipefail
   REPO_ROOT="$(pwd)"
-  mkdir -p "$REPO_ROOT/souls-chess/vendor/licenses"
+  mkdir -p "$REPO_ROOT/chesscrypt/vendor/licenses"
   WORKDIR="$(mktemp -d)"
   trap 'rm -rf "$WORKDIR"' EXIT
   cd "$WORKDIR"
@@ -93,14 +93,14 @@ Copy **only the single `.mjs` + `.wasm` pair** requested by `ort.wasm.min.js` (d
   ls -lh package/dist/ort*wasm*
 
   # 4. Copy ONLY ort.wasm.min.js + its single paired .mjs/.wasm
-  cp package/dist/ort.wasm.min.js              "$REPO_ROOT/souls-chess/vendor/ort.wasm.min.js"
-  cp package/dist/ort-wasm-simd-threaded.mjs   "$REPO_ROOT/souls-chess/vendor/ort-wasm-simd-threaded.mjs"
-  cp package/dist/ort-wasm-simd-threaded.wasm  "$REPO_ROOT/souls-chess/vendor/ort-wasm-simd-threaded.wasm"
+  cp package/dist/ort.wasm.min.js              "$REPO_ROOT/chesscrypt/vendor/ort.wasm.min.js"
+  cp package/dist/ort-wasm-simd-threaded.mjs   "$REPO_ROOT/chesscrypt/vendor/ort-wasm-simd-threaded.mjs"
+  cp package/dist/ort-wasm-simd-threaded.wasm  "$REPO_ROOT/chesscrypt/vendor/ort-wasm-simd-threaded.wasm"
 
   # 5. Fetch MIT license from Microsoft's matching v1.31.1 tag (not bundled inside npm tarball)
   curl -fsSL https://raw.githubusercontent.com/microsoft/onnxruntime/v1.31.1/LICENSE \
-    -o "$REPO_ROOT/souls-chess/vendor/licenses/onnxruntime-web-MIT.txt"
-  test -s "$REPO_ROOT/souls-chess/vendor/licenses/onnxruntime-web-MIT.txt"
+    -o "$REPO_ROOT/chesscrypt/vendor/licenses/onnxruntime-web-MIT.txt"
+  test -s "$REPO_ROOT/chesscrypt/vendor/licenses/onnxruntime-web-MIT.txt"
 )
 ```
 
@@ -117,7 +117,7 @@ The block below is already pinned to verified upstream releases (update only whe
 (
   set -euo pipefail
   REPO_ROOT="$(pwd)"
-  mkdir -p "$REPO_ROOT/souls-chess/vendor/licenses"
+  mkdir -p "$REPO_ROOT/chesscrypt/vendor/licenses"
   MAIA3_SHA="1e13597c42d4858b7cfd7cfdae01e297263364b2"
   HF_REV="b6559de2398d7140b985f28fd2c19fb5e47ddabe"
   HF_CKPT_SHA256="ba14208b2992d85502f5fb501934abf6aaaeb355e9f3fdf90e326911f562524f"
@@ -128,13 +128,13 @@ The block below is already pinned to verified upstream releases (update only whe
   python3 -m venv "$WORKDIR/venv"
   source "$WORKDIR/venv/bin/activate"
 
-  pip install -r "$REPO_ROOT/souls-chess/tools/requirements-export.txt"
+  pip install -r "$REPO_ROOT/chesscrypt/tools/requirements-export.txt"
   git clone https://github.com/CSSLab/maia3.git "$WORKDIR/maia3"
   git -C "$WORKDIR/maia3" checkout --detach "$MAIA3_SHA"
   pip install --no-deps "$WORKDIR/maia3"
 
   # Copy upstream AGPL-3.0 license for compliance
-  MAIA3_LIC="$REPO_ROOT/souls-chess/vendor/licenses/maia3-AGPL-3.0.txt"
+  MAIA3_LIC="$REPO_ROOT/chesscrypt/vendor/licenses/maia3-AGPL-3.0.txt"
   for f in "$WORKDIR/maia3/LICENSE" "$WORKDIR/maia3/LICENSE.md" "$WORKDIR/maia3/LICENSE.txt"; do
     if [ -f "$f" ]; then
       cp "$f" "$MAIA3_LIC"
@@ -143,10 +143,10 @@ The block below is already pinned to verified upstream releases (update only whe
   done
   test -s "$MAIA3_LIC" || { echo "Missing upstream Maia-3 license file!" >&2; exit 1; }
 
-  python3 "$REPO_ROOT/souls-chess/tools/export_maia3_onnx.py" \
+  python3 "$REPO_ROOT/chesscrypt/tools/export_maia3_onnx.py" \
     --revision "$HF_REV" \
     --expected-sha256 "$HF_CKPT_SHA256" \
-    --out "$REPO_ROOT/souls-chess/vendor"
+    --out "$REPO_ROOT/chesscrypt/vendor"
 )
 ```
 
@@ -156,12 +156,12 @@ The block below is already pinned to verified upstream releases (update only whe
 
 ```bash
 # 1. Verify custom zero-dep chess.js move generation (5 FIDE perft benchmarks + undo FEN parity)
-node souls-chess/tools/perft_check.mjs
+node chesscrypt/tools/perft_check.mjs
 
 # 2. Generate & verify tracked SHA256SUMS manifest and confirm all 3 upstream licenses are present
 (
   set -euo pipefail
-  cd souls-chess/vendor
+  cd chesscrypt/vendor
   sha256sum *.js *.mjs *.wasm *.onnx *.json > SHA256SUMS
   sha256sum -c SHA256SUMS
   test -s licenses/stockfish-GPL-3.0.txt
@@ -170,7 +170,7 @@ node souls-chess/tools/perft_check.mjs
 )
 ```
 
-> **Cache Busting on Upgrades:** Whenever `stockfish-19-lite-single.wasm` or `ort-wasm-simd-threaded.wasm` changes, update the matching 16-character SHA-256 prefix (and byte size) in `souls-chess/stockfish-worker.js` (`STOCKFISH_WASM_VERSION`) and `souls-chess/maia-worker.js` (`ORT_WASM_VERSION`, `ORT_WASM_EXPECTED_BYTES`) so returning clients do not load a stale cached `.wasm` against updated `.js`/`.mjs` glue.
+> **Cache Busting on Upgrades:** Whenever `stockfish-19-lite-single.wasm` or `ort-wasm-simd-threaded.wasm` changes, update the matching 16-character SHA-256 prefix (and byte size) in `chesscrypt/stockfish-worker.js` (`STOCKFISH_WASM_VERSION`) and `chesscrypt/maia-worker.js` (`ORT_WASM_VERSION`, `ORT_WASM_EXPECTED_BYTES`) so returning clients do not load a stale cached `.wasm` against updated `.js`/`.mjs` glue.
 
 ### Optional Local Cache Cleanup
 
@@ -183,7 +183,7 @@ rm -rf ~/.cache/pip
 
 ### Final Browser Verification
 
-Open `souls-chess/index.html` over a local static server (e.g., `python3 -m http.server 8000`) and verify in **DevTools → Network & Console**:
+Open `chesscrypt/index.html` over a local static server (e.g., `python3 -m http.server 8000`) and verify in **DevTools → Network & Console**:
 - Status pill turns green: **`Maia-3 · SF Judge`**.
 - Zero console errors, zero 404s on `.wasm`/`.mjs` files, zero `blob:` worker spawns, and zero external network requests.
 - Confirm [`THIRD_PARTY_LICENSES.md`](./THIRD_PARTY_LICENSES.md) and the visible in-UI source/license links remain intact before committing.

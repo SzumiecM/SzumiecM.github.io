@@ -2,9 +2,9 @@ MIT License
 
 Copyright (c) 2026 SzumiecM
 
-Note: This license covers the repository except `souls-chess/`, which is
-licensed under GNU AGPL-3.0 (see `souls-chess/LICENSE` and
-`souls-chess/vendor/THIRD_PARTY_LICENSES.md`).
+Note: This license covers the repository except `chesscrypt/`, which is
+licensed under GNU AGPL-3.0 (see `chesscrypt/LICENSE` and
+`chesscrypt/vendor/THIRD_PARTY_LICENSES.md`).
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal

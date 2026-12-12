@@ -1,6 +1,6 @@
 /**
  * SPDX-License-Identifier: AGPL-3.0-or-later
- * Souls Chess — Dedicated Web Worker for Local Maia-3 ONNX Runtime Web Engine
+ * Chesscrypt — Dedicated Web Worker for Local Maia-3 ONNX Runtime Web Engine
  *
  * Offloads ONNX Runtime WASM loading, Cache API persistence, session compilation,
  * board tensor encoding, and neural inference off the main thread so iOS Safari
@@ -12,7 +12,7 @@
 
 'use strict';
 
-const CACHE_NAME = 'souls-chess-maia3-v1';
+const CACHE_NAME = 'chesscrypt-maia3-v1';
 const ORT_SCRIPT_URL = './vendor/ort.wasm.min.js';
 const ORT_WASM_URL = './vendor/ort-wasm-simd-threaded.wasm';
 // Matches vendor/SHA256SUMS prefix for ort-wasm-simd-threaded.wasm

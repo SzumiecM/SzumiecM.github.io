@@ -1,6 +1,6 @@
 /**
  * SPDX-License-Identifier: AGPL-3.0-or-later
- * Souls Chess — Maia-3 ONNX Runtime Web Engine Proxy (Dedicated Web Worker)
+ * Chesscrypt — Maia-3 ONNX Runtime Web Engine Proxy (Dedicated Web Worker)
  *
  * Delegates all ONNX Runtime WASM loading, Cache API persistence, graph initialization,
  * and neural inference to ./maia-worker.js so the main thread stays completely

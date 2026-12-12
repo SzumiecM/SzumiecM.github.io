@@ -1,6 +1,6 @@
 /**
  * SPDX-License-Identifier: AGPL-3.0-or-later
- * Souls Chess — Stockfish WASM Worker Wrapper with Cache API Persistence
+ * Chesscrypt — Stockfish WASM Worker Wrapper with Cache API Persistence
  *
  * Wraps unmodified ./vendor/stockfish-19-lite-single.js in a same-origin dedicated
  * Web Worker (worker-src 'self', zero blob: URLs) so stockfish-19-lite-single.wasm
@@ -10,7 +10,7 @@
 
 'use strict';
 
-const CACHE_NAME = 'souls-chess-maia3-v1';
+const CACHE_NAME = 'chesscrypt-maia3-v1';
 // Matches vendor/SHA256SUMS prefix for stockfish-19-lite-single.wasm
 const STOCKFISH_WASM_VERSION = 'ee4f115bdb2d32ca';
 

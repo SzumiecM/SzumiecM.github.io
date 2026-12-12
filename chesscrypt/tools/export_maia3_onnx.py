@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """
-Souls Chess — Self-Compile Official UofTCSSLab/Maia3-5M to Browser ONNX (FP16)
+Chesscrypt — Self-Compile Official UofTCSSLab/Maia3-5M to Browser ONNX (FP16)
 ==============================================================================
 Build-time utility ONLY (never deployed or executed in the browser).
 
@@ -12,17 +12,17 @@ Chain of custody (100% official):
 Usage (run locally on your machine, outside any browser):
   WORKDIR="$(mktemp -d)"
   python3 -m venv "$WORKDIR/venv" && source "$WORKDIR/venv/bin/activate"
-  pip install -r souls-chess/tools/requirements-export.txt
+  pip install -r chesscrypt/tools/requirements-export.txt
   # Pin a verified 40-char commit SHA from https://github.com/CSSLab/maia3/commits/main
   pip install --no-deps "git+https://github.com/CSSLab/maia3.git@<40-CHAR-COMMIT-SHA>"
-  python3 souls-chess/tools/export_maia3_onnx.py \
+  python3 chesscrypt/tools/export_maia3_onnx.py \
     --revision <40-CHAR-HF-COMMIT-SHA> \
     --expected-sha256 <64-CHAR-CHECKPOINT-SHA256> \
-    --out souls-chess/vendor
+    --out chesscrypt/vendor
 
 Outputs:
-  - souls-chess/vendor/maia3-5m.fp16.onnx   (~10.5 MiB FP16 weights, FP32 I/O)
-  - souls-chess/vendor/maia3-meta.json      (exact tensor contract + 4352 move map + SHA-256)
+  - chesscrypt/vendor/maia3-5m.fp16.onnx   (~10.5 MiB FP16 weights, FP32 I/O)
+  - chesscrypt/vendor/maia3-meta.json      (exact tensor contract + 4352 move map + SHA-256)
 """
 
 import argparse
@@ -236,7 +236,7 @@ def main():
                         help="Expected SHA-256 hex digest of the downloaded checkpoint file (required for pickle files)")
     parser.add_argument("--allow-unverified-pickle", action="store_true",
                         help="Explicitly override pre-load SHA-256 enforcement for pickle checkpoints")
-    parser.add_argument("--out", default="souls-chess/vendor", help="Output directory")
+    parser.add_argument("--out", default="chesscrypt/vendor", help="Output directory")
     parser.add_argument("--opset", type=int, default=17, help="ONNX opset version")
     args = parser.parse_args()
 

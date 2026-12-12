@@ -1,6 +1,6 @@
 /**
  * SPDX-License-Identifier: AGPL-3.0-or-later
- * Souls Chess — Zero-Dependency Client-Side Localization (EN / PL)
+ * Chesscrypt — Zero-Dependency Client-Side Localization (EN / PL)
  * Provides locale detection, Polish declensions & grammatical gender for all
  * 6 chess piece types (Queen locked to "Hetman"), Polish pluralization,
  * boss roster metadata, and declarative DOM translation helpers.
@@ -256,7 +256,7 @@ export function withPieceInsPl(type) {
 
 export const DICTS = {
   en: {
-    'meta.title': 'Souls Chess — Human-Like Bosses, Zero Mercy',
+    'meta.title': 'Chesscrypt — Human-Like Bosses, Zero Mercy',
     'meta.description': 'Soulslike chess against local Maia-3 neural bosses with a Stockfish WASM blunder judge, Hourglass rewinds, procedural Web Audio, and no-hit runs.',
 
     'brand.homeAria': 'SzumiecM Home',
@@ -553,7 +553,7 @@ export const DICTS = {
     'settings.engineOpponent': 'Opponent · Maia-3 5M',
     'settings.engineJudge': 'Judge · Stockfish WASM',
     'settings.checking': 'Checking…',
-    'settings.vendorHintHtml': 'To run official self-hosted Maia-3 + Stockfish locally, follow <code>souls-chess/vendor/README.md</code> and run <code>tools/export_maia3_onnx.py</code>.',
+    'settings.vendorHintHtml': 'To run official self-hosted Maia-3 + Stockfish locally, follow <code>chesscrypt/vendor/README.md</code> and run <code>tools/export_maia3_onnx.py</code>.',
     'settings.ledgerLabel': 'Boss Kill Ledger',
     'settings.ledgerSub': 'Kills, deaths & best clean streaks stored locally',
     'settings.ledgerRowMeta': 'Kills: {kills} · Deaths: {deaths} · Best streak: {streak}',
@@ -588,7 +588,7 @@ export const DICTS = {
   },
 
   pl: {
-    'meta.title': 'Souls Chess — Ludzcy bossowie, zero litości',
+    'meta.title': 'Chesscrypt — Ludzcy bossowie, zero litości',
     'meta.description': 'Szachy w stylu soulslike przeciwko lokalnym bossom Maia-3 z sędzią błędów Stockfish WASM, cofaniem Klepsydrą, proceduralnym audio i grą bez obrażeń.',
 
     'brand.homeAria': 'Strona główna SzumiecM',
@@ -885,7 +885,7 @@ export const DICTS = {
     'settings.engineOpponent': 'Przeciwnik · Maia-3 5M',
     'settings.engineJudge': 'Sędzia · Stockfish WASM',
     'settings.checking': 'Sprawdzanie…',
-    'settings.vendorHintHtml': 'Aby uruchomić lokalnie Maia-3 i Stockfish, sprawdź <code>souls-chess/vendor/README.md</code> i uruchom <code>tools/export_maia3_onnx.py</code>.',
+    'settings.vendorHintHtml': 'Aby uruchomić lokalnie Maia-3 i Stockfish, sprawdź <code>chesscrypt/vendor/README.md</code> i uruchom <code>tools/export_maia3_onnx.py</code>.',
     'settings.ledgerLabel': 'Kronika pokonanych bossów',
     'settings.ledgerSub': 'Zwycięstwa, porażki i najlepsze serie zapisywane lokalnie',
     'settings.ledgerRowMeta': 'Wygrane: {kills} · Porażki: {deaths} · Najlepsza seria: {streak}',

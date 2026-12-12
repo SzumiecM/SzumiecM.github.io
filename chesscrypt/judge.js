@@ -1,6 +1,6 @@
 /**
  * SPDX-License-Identifier: AGPL-3.0-or-later
- * Souls Chess — Official Stockfish WASM Judge (Web Worker Wrapper)
+ * Chesscrypt — Official Stockfish WASM Judge (Web Worker Wrapper)
  * Runs official nmrugg/stockfish.js (lite, single-threaded WASM) from ./vendor/.
  * Zero external requests, zero SharedArrayBuffer / COOP-COEP requirements.
  *

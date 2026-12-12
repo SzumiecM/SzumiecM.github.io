@@ -1,6 +1,6 @@
 /**
  * SPDX-License-Identifier: AGPL-3.0-or-later
- * Souls Chess — Main Game Controller
+ * Chesscrypt — Main Game Controller
  * Wires zero-dep Chess rules, interactive SVG Board, local Maia-3 ONNX opponent,
  * local Stockfish WASM Blunder Judge, procedural Web Audio, toggleable Death Modes
  * (blunder | checkmate), No-Hit streaks, and localStorage autosave/ledger.
@@ -98,9 +98,9 @@ function createStyleIconSvg(styleId) {
   return svg;
 }
 
-const STORAGE_PREFS_KEY = 'souls_chess_prefs_v1';
-const STORAGE_STATS_KEY = 'souls_chess_stats_v1';
-const STORAGE_RUN_KEY = 'souls_chess_active_run_v1';
+const STORAGE_PREFS_KEY = 'chesscrypt_prefs_v1';
+const STORAGE_STATS_KEY = 'chesscrypt_stats_v1';
+const STORAGE_RUN_KEY = 'chesscrypt_active_run_v1';
 
 /**
  * Tiny zero-dep 1-ply safety-net mover used ONLY if neither Maia-3 nor Stockfish
@@ -129,7 +129,7 @@ function pickEmergencyLocalMove(chess) {
   return best[Math.floor(Math.random() * best.length)].uci;
 }
 
-class SoulsChessApp {
+class ChesscryptApp {
   constructor() {
     this.chess = new Chess();
     this.audio = new SoulsAudio();
@@ -1391,7 +1391,7 @@ class SoulsChessApp {
         this.maiaReadyState = 'unavailable';
         this.maiaBootRes = { ok: false, reason };
         this.dom.loadProgressWrap.classList.add('hidden');
-        console.warn('[Souls Chess] Maia-3 worker stopped:', reason);
+        console.warn('[Chesscrypt] Maia-3 worker stopped:', reason);
         this._updateEngineDiagnostics();
       }
     };
@@ -1399,7 +1399,7 @@ class SoulsChessApp {
       if (status === 'unavailable' && this.judgeReadyState !== 'unavailable') {
         this.judgeReadyState = 'unavailable';
         this.judgeBootRes = { ok: false, reason };
-        console.warn('[Souls Chess] Stockfish Judge worker stopped:', reason);
+        console.warn('[Chesscrypt] Stockfish Judge worker stopped:', reason);
         this._updateEngineDiagnostics();
       }
     };
@@ -1407,7 +1407,7 @@ class SoulsChessApp {
     const judgeP = this.judge.init().then((res) => {
       this.judgeBootRes = res;
       this.judgeReadyState = res.ok ? 'ready' : 'unavailable';
-      if (!res.ok) console.warn('[Souls Chess] Stockfish Judge init failed:', res.reason);
+      if (!res.ok) console.warn('[Chesscrypt] Stockfish Judge init failed:', res.reason);
       this._updateEngineDiagnostics();
       this._syncFooterButtons();
 
@@ -1434,7 +1434,7 @@ class SoulsChessApp {
     }).then((res) => {
       this.maiaBootRes = res;
       this.maiaReadyState = res.ok ? 'ready' : 'unavailable';
-      if (!res.ok) console.warn('[Souls Chess] Maia-3 init failed:', res.reason);
+      if (!res.ok) console.warn('[Chesscrypt] Maia-3 init failed:', res.reason);
       this.dom.loadProgressWrap.classList.add('hidden');
       this._updateEngineDiagnostics();
       this._syncFooterButtons();
@@ -4384,4 +4384,4 @@ class SoulsChessApp {
   }
 }
 
-new SoulsChessApp();
+new ChesscryptApp();

@@ -1,6 +1,6 @@
 /**
  * SPDX-License-Identifier: AGPL-3.0-or-later
- * Souls Chess — Standalone Browser Validation Harness for Maia-3 Elo & Boss Styles
+ * Chesscrypt — Standalone Browser Validation Harness for Maia-3 Elo & Boss Styles
  *
  * Strictly testing-only (unlinked from index.html). Uses the exact production modules:
  *   ../chess.js, ../maia.js (+ maia-worker.js), ../judge.js (+ stockfish-worker.js).
@@ -1672,7 +1672,7 @@ function renderTier2Table(t2) {
 function generateMarkdownReport(r, t2 = null) {
   const lines = [];
   if (!r && t2) {
-    lines.push('# Souls Chess — Maia-3 Boss Styles Tier 2 Rollout Report');
+    lines.push('# Chesscrypt — Maia-3 Boss Styles Tier 2 Rollout Report');
     lines.push('');
     lines.push(`- **Generated:** ${t2.generatedAt || new Date().toISOString()}`);
     lines.push(`- **Mode:** Tier 2 Mini-Rollout (${t2.gamesPerStyle} games/style vs Neutral @ ${t2.elo} Elo, max ${t2.maxPlies} plies)`);
@@ -1690,7 +1690,7 @@ function generateMarkdownReport(r, t2 = null) {
   }
   if (!r) return '';
 
-  lines.push('# Souls Chess — Maia-3 Boss Styles & Elo Validation Report');
+  lines.push('# Chesscrypt — Maia-3 Boss Styles & Elo Validation Report');
   lines.push('');
   lines.push(`- **Generated:** ${r.generatedAt}`);
   lines.push(`- **Suite:** ${r.positionCount} curated positions across 3 Elo tiers (${r.eloTiers.join(' / ')}) × 5 modes`);

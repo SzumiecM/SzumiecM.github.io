@@ -1,6 +1,6 @@
 /**
  * SPDX-License-Identifier: AGPL-3.0-or-later
- * Souls Chess — Zero-Dependency Chess Rules Engine
+ * Chesscrypt — Zero-Dependency Chess Rules Engine
  * Complete standard FIDE rules: legal move generation, pins/checks, castling,
  * en passant, promotions, FEN, UCI, SAN, PGN, stalemate, 50-move, 3-fold repetition,
  * and insufficient material detection.
@@ -793,8 +793,8 @@ export class Chess {
       resultTag = res.winner === 'w' ? '1-0' : res.winner === 'b' ? '0-1' : '1/2-1/2';
     }
     const merged = {
-      Event: 'Souls Chess',
-      Site: 'szumiecm.github.io/souls-chess',
+      Event: 'Chesscrypt',
+      Site: 'szumiecm.github.io/chesscrypt',
       Date: date,
       White: headers.White || 'Player',
       Black: headers.Black || 'Boss',

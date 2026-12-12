@@ -1,6 +1,6 @@
 /**
  * SPDX-License-Identifier: AGPL-3.0-or-later
- * Souls Chess — Procedural Web Audio Synthesizer
+ * Chesscrypt — Procedural Web Audio Synthesizer
  * Zero external audio assets. Synthesizes wooden move thuds, captures,
  * check rings, a dark-fantasy "YOU FELL" low brass/bell drone,
  * and the resonant "TRIUMPH" chord.

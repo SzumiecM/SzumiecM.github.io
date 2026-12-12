@@ -1,4 +1,4 @@
-# Souls Chess — Maia-3 Boss Styles & Elo Validation Report
+# Chesscrypt — Maia-3 Boss Styles & Elo Validation Report
 
 > Generated with the standalone browser harness ([`validate_styles.html`](./validate_styles.html)) running the exact production engines (`maia.js` + `maia-worker.js` ONNX Runtime WASM, `chess.js`, and `judge.js` Stockfish 19 WASM).
 

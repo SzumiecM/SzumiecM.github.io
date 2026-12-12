@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 /**
  * SPDX-License-Identifier: AGPL-3.0-or-later
- * Souls Chess — FIDE Perft Verification Suite for ./chess.js
+ * Chesscrypt — FIDE Perft Verification Suite for ./chess.js
  * Dev-only host check (never shipped to or loaded by the browser).
  *
  * Run on your host machine:
- *   node souls-chess/tools/perft_check.mjs
+ *   node chesscrypt/tools/perft_check.mjs
  */
 
 import { readFileSync } from 'node:fs';

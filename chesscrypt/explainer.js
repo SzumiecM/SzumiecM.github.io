@@ -1,6 +1,6 @@
 /**
  * SPDX-License-Identifier: AGPL-3.0-or-later
- * Souls Chess — Deterministic Tactical Blunder & Missed-Win Explainer
+ * Chesscrypt — Deterministic Tactical Blunder & Missed-Win Explainer
  * Pure vanilla JS, zero external calls, zero hallucinations.
  * Diffs pre/post-move attack-defense geometry and settles Stockfish's refutation
  * or missed winning PV into a concise 1-line diagnosis + step-by-step board replay
@@ -1719,13 +1719,13 @@ export function formatBlunderAnalysisForClipboard({
 
   const lines = pl
     ? [
-      isMissedWin ? 'Souls Chess — Analiza przeoczonej wygranej' : 'Souls Chess — Analiza podstawki',
+      isMissedWin ? 'Chesscrypt — Analiza przeoczonej wygranej' : 'Chesscrypt — Analiza podstawki',
       `Kolor: ${side} vs ${bossName} (${bossElo} Elo)`,
       `${isMissedWin ? 'Zagrany ruch' : 'Podstawka'}: ${moveLabel}${isMissedWin ? '?' : '??'} (${prevStr} -> ${currStr})`,
       `Przyczyna: ${headline}`
     ]
     : [
-      isMissedWin ? 'Souls Chess — Missed Win Analysis' : 'Souls Chess — Blunder Analysis',
+      isMissedWin ? 'Chesscrypt — Missed Win Analysis' : 'Chesscrypt — Blunder Analysis',
       `Playing as: ${side} vs ${bossName} (${bossElo} Elo)`,
       `${isMissedWin ? 'Move played' : 'Blunder'}: ${moveLabel}${isMissedWin ? '?' : '??'} (${prevStr} -> ${currStr})`,
       `Cause: ${headline}`
@@ -2011,13 +2011,13 @@ export function analyzeBleedOut({
     : (playerColor === 'w' ? 'White' : 'Black');
   const copyLines = pl
     ? [
-      `Souls Chess — ${isBleedOut ? 'Punkty zwrotne (Wykrwawienie)' : 'Punkty zwrotne partii'}`,
+      `Chesscrypt — ${isBleedOut ? 'Punkty zwrotne (Wykrwawienie)' : 'Punkty zwrotne partii'}`,
       `Kolor: ${side} vs ${bossName} (${bossElo} Elo)`,
       `Podsumowanie: ${standardHeadline}`,
       `Bieżąca ocena: ${evalBadge}`
     ]
     : [
-      `Souls Chess — ${isBleedOut ? 'Slow-Bleed Turning Points' : 'Game Turning Points'}`,
+      `Chesscrypt — ${isBleedOut ? 'Slow-Bleed Turning Points' : 'Game Turning Points'}`,
       `Playing as: ${side} vs ${bossName} (${bossElo} Elo)`,
       `Summary: ${standardHeadline}`,
       `Current eval: ${evalBadge}`
@@ -2423,13 +2423,13 @@ export function formatGameSummaryForClipboard({ pgn, fen, summary, bossName, bos
     : (playerColor === 'w' ? 'White' : 'Black');
   const lines = pl
     ? [
-      'Souls Chess — Zapis partii',
+      'Chesscrypt — Zapis partii',
       `Kolor: ${side} vs ${bossName} (${bossElo} Elo)`,
       `Wynik: ${summary}`,
       `Końcowy FEN: ${fen}`
     ]
     : [
-      'Souls Chess — Game Notation',
+      'Chesscrypt — Game Notation',
       `Playing as: ${side} vs ${bossName} (${bossElo} Elo)`,
       `Result: ${summary}`,
       `Final FEN: ${fen}`

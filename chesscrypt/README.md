@@ -1,4 +1,4 @@
-# Souls Chess
+# Chesscrypt
 
 Soulslike chess built with zero-build vanilla JS, inline Cburnett Staunton SVG pieces, procedural Web Audio synthesis, bilingual **English / Polish (`EN / PL`)** localization, local **Maia-3** neural bosses, and an impartial **Stockfish WASM** blunder judge.
 
@@ -27,8 +27,8 @@ See [`vendor/README.md`](./vendor/README.md) for the exact commands to vendor of
 
 ## Credits
 
-- **Maia-3 (Chessformer):** University of Toronto CSSLab (`CSSLab/maia3`, AGPL-3.0)
-- **Stockfish WASM:** Stockfish Team, Chess.com, LLC, Nathan Rugg (`nmrugg/stockfish.js`), & Chris Bao (`nn-61e7af4bb97d`) (GPL-3.0)
+- **Maia-3 (Chessformer):** University of Toronto CSSLab ([`CSSLab/maia3`](https://github.com/CSSLab/maia3), AGPL-3.0)
+- **Stockfish WASM:** Stockfish Team ([`official-stockfish/Stockfish`](https://github.com/official-stockfish/Stockfish)), Chess.com, LLC, Nathan Rugg ([`nmrugg/stockfish.js`](https://github.com/nmrugg/stockfish.js)), & Chris Bao (`nn-61e7af4bb97d`) (GPL-3.0)
 - **ONNX Runtime Web:** Microsoft (`microsoft/onnxruntime`, MIT)
 - **Staunton SVG Chess Pieces:** Colin M.L. Burnett (`User:Cburnett`, Wikimedia Commons; used under GPL-2.0-or-later → GPL-3.0)
 
@@ -39,4 +39,4 @@ Pull requests are not currently accepted, but bug reports are welcome and active
 ## License & Brand Notice
 
 - **Source Code:** Licensed under **AGPL-3.0** (see [`LICENSE`](./LICENSE)). Third-party engine licenses (Stockfish, Maia-3, ONNX Runtime) are listed in [`vendor/THIRD_PARTY_LICENSES.md`](./vendor/THIRD_PARTY_LICENSES.md).
-- **Brand & Assets:** Copyright © 2026 SzumiecM. The AGPL-3.0 license covers the source code only and does not grant rights to the project name, logo, domain, or official branding. Forks and hosted modifications are welcome under AGPL-3.0, provided they use a distinct name and visual identity and do not imply official endorsement.
+- **Brand & Assets:** Copyright © 2026 SzumiecM. The AGPL-3.0 license covers the source code only and does not grant rights to the **Chesscrypt** name, logo, custom artwork, domain, or official branding. Forks and hosted modifications are welcome under AGPL-3.0, provided they use a distinct name and visual identity and do not imply official endorsement.

@@ -1,6 +1,6 @@
 /**
  * SPDX-License-Identifier: AGPL-3.0-or-later
- * Souls Chess — Zero-Dependency Interactive SVG Staunton Chessboard
+ * Chesscrypt — Zero-Dependency Interactive SVG Staunton Chessboard
  * Supports pointer drag-and-drop + click-to-move (desktop & mobile touch),
  * board flipping, legal move dots/rings, last-move & check highlights,
  * inline promotion picker, and crisp SVG arrows (punishment, best, threat).
