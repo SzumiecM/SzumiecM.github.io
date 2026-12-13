@@ -501,6 +501,7 @@ export const DICTS = {
     'bossModal.recordStreak': '{kills}W · {deaths}L · Best {streak}',
     'bossModal.openSettings': 'Settings',
     'bossModal.challenge': 'Challenge Boss',
+    'bossModal.apply': 'Apply Rules',
     'bossModal.done': 'Done',
     'bossModal.currentTag': 'Active',
 
@@ -846,6 +847,7 @@ export const DICTS = {
     'bossModal.recordStreak': '{kills}W · {deaths}P · Rekord {streak}',
     'bossModal.openSettings': 'Ustawienia',
     'bossModal.challenge': 'Wyzwij bossa',
+    'bossModal.apply': 'Zastosuj zasady',
     'bossModal.done': 'Gotowe',
     'bossModal.currentTag': 'Aktywny',
 

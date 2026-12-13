@@ -2333,6 +2333,7 @@ body {
   margin: auto;
   border: none;
   background: transparent;
+  overflow: visible;
   max-width: 500px;
   width: calc(100% - 24px);
   color: var(--text-main);
@@ -2822,7 +2823,7 @@ body {
    Dedicated Boss Selection & Match Setup Modal (#bossModal)
    ========================================================= */
 .modal-dialog-wide {
-  max-width: 580px;
+  max-width: 632px;
 }
 
 .modal-header-title-wrap {
