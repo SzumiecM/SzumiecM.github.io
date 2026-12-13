@@ -51,7 +51,7 @@
 ## 🎨 Core Design & Engineering Principles
 
 * **⚡ Zero External Dependencies:** No node_modules, no heavy JS frameworks, no external Google Fonts or font icons. Everything is self-contained.
-* **🛡️ Privacy & Security First:** Minimal data footprints, local-only persistent storage (`localStorage`), no third-party telemetry, and enforced strict security headers.
+* **🛡️ Privacy & Security First:** Minimal data footprints, local-only persistent storage (`localStorage`), no cookies or cross-site tracking (cookieless Cloudflare Web Analytics on Chesscrypt), and enforced strict security headers.
 * **✨ Modern Pure CSS Aesthetics:** Dark theme glassmorphism (`backdrop-filter`), CSS variables, responsive grid systems, and smooth keyframe animations.
 * **🚀 Instant Load Times:** Ultra lightweight payload size (<10 KB), optimized system typography stack, and instant rendering.
 

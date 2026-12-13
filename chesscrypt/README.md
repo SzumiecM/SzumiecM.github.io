@@ -10,7 +10,7 @@ Soulslike chess built with zero-build vanilla JS, inline Cburnett Staunton SVG p
   - **Checkmate:** Play uninterrupted; `YOU FELL` triggers only on checkmate or resignation.
 - **Live English / Polish (`EN / PL`) Localization:** Zero-dependency `i18n.js` with automatic browser-language detection, live language toggle in Settings and How to Play, full Polish piece declensions (`Hetman` for Queen), and standard international algebraic SAN/PGN export.
 - **No-Hit Runs & Boss Ledger:** Tracks consecutive clean moves, best streak, and kills/deaths per Boss Elo in `localStorage`, plus automatic mid-game resume across refreshes.
-- **Zero External Runtime Dependencies:** Custom zero-dep chess rules (`chess.js`), custom SVG board (`board.js`), procedural Web Audio (`audio.js`), and all WASM/ONNX binaries vendored locally in `./vendor/` (see [`vendor/THIRD_PARTY_LICENSES.md`](./vendor/THIRD_PARTY_LICENSES.md)).
+- **Self-Contained Runtime & Privacy:** Custom zero-dep chess rules (`chess.js`), custom SVG board (`board.js`), procedural Web Audio (`audio.js`), and all WASM/ONNX binaries vendored locally in `./vendor/` (see [`vendor/THIRD_PARTY_LICENSES.md`](./vendor/THIRD_PARTY_LICENSES.md)). Hosted Cloudflare deployments use cookieless Cloudflare Web Analytics (`static.cloudflareinsights.com`).
 
 ## Controls
 
