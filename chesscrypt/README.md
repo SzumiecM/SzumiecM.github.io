@@ -1,4 +1,4 @@
-# Chesscrypt
+# Chess Crypt
 
 Soulslike chess built with zero-build vanilla JS, inline Cburnett Staunton SVG pieces, procedural Web Audio synthesis, bilingual **English / Polish (`EN / PL`)** localization, local **Maia-3** neural bosses, and an impartial **Stockfish WASM** blunder judge.
 
@@ -39,4 +39,4 @@ Pull requests are not currently accepted, but bug reports are welcome and active
 ## License & Brand Notice
 
 - **Source Code:** Licensed under **AGPL-3.0** (see [`LICENSE`](./LICENSE)). Third-party engine licenses (Stockfish, Maia-3, ONNX Runtime) are listed in [`vendor/THIRD_PARTY_LICENSES.md`](./vendor/THIRD_PARTY_LICENSES.md).
-- **Brand & Assets:** Copyright © 2026 SzumiecM. The AGPL-3.0 license covers the source code only and does not grant rights to the **Chesscrypt** name, logo, custom artwork, domain, or official branding. Forks and hosted modifications are welcome under AGPL-3.0, provided they use a distinct name and visual identity and do not imply official endorsement.
+- **Brand & Assets:** Copyright © 2026 SzumiecM. The AGPL-3.0 license covers the source code only and does not grant rights to the **Chess Crypt** name, logo, custom artwork, domain, or official branding. Forks and hosted modifications are welcome under AGPL-3.0, provided they use a distinct name and visual identity and do not imply official endorsement.

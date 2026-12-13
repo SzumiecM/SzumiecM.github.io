@@ -256,7 +256,7 @@ export function withPieceInsPl(type) {
 
 export const DICTS = {
   en: {
-    'meta.title': 'Chesscrypt — Human-Like Bosses, Zero Mercy',
+    'meta.title': 'Chess Crypt — Human-Like Bosses, Zero Mercy',
     'meta.description': 'Soulslike chess against local Maia-3 neural bosses with a Stockfish WASM blunder judge, Hourglass rewinds, procedural Web Audio, and no-hit runs.',
 
     'brand.homeAria': 'SzumiecM Home',
@@ -390,7 +390,7 @@ export const DICTS = {
     'pm.bestMoveBtn': 'Best: {best} ▸',
     'pm.playBestLineBtn': 'Play Best Line ▸',
     'pm.watchBestTitle': 'Watch the best move sequence on the board',
-    'pm.backToPunish': '← Punish',
+    'pm.backToPunish': '◂ Punish',
     'pm.showBetterMove': 'Show better move',
     'pm.showPunishTitle': 'Show your mistake and the boss punish',
     'pm.showBetterTitle': 'Show the better move before your mistake',
@@ -588,7 +588,7 @@ export const DICTS = {
   },
 
   pl: {
-    'meta.title': 'Chesscrypt — Ludzcy bossowie, zero litości',
+    'meta.title': 'Chess Crypt — Ludzcy bossowie, zero litości',
     'meta.description': 'Szachy w stylu soulslike przeciwko lokalnym bossom Maia-3 z sędzią błędów Stockfish WASM, cofaniem Klepsydrą, proceduralnym audio i grą bez obrażeń.',
 
     'brand.homeAria': 'Strona główna SzumiecM',
@@ -722,7 +722,7 @@ export const DICTS = {
     'pm.bestMoveBtn': 'Najlepszy: {best} ▸',
     'pm.playBestLineBtn': 'Najlepsza linia ▸',
     'pm.watchBestTitle': 'Zobacz najlepszą sekwencję ruchów na szachownicy',
-    'pm.backToPunish': '← Kara',
+    'pm.backToPunish': '◂ Kara',
     'pm.showBetterMove': 'Pokaż lepszy ruch',
     'pm.showPunishTitle': 'Pokaż swój błąd i karę bossa',
     'pm.showBetterTitle': 'Pokaż lepszy ruch przed błędem',

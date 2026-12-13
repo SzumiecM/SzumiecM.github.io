@@ -793,7 +793,7 @@ export class Chess {
       resultTag = res.winner === 'w' ? '1-0' : res.winner === 'b' ? '0-1' : '1/2-1/2';
     }
     const merged = {
-      Event: 'Chesscrypt',
+      Event: 'Chess Crypt',
       Site: 'szumiecm.github.io/chesscrypt',
       Date: date,
       White: headers.White || 'Player',

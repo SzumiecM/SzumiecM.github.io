@@ -7,7 +7,7 @@
  */
 
 import { algebraicToSq, sqToAlgebraic } from './chess.js';
-import { t, pieceForm } from './i18n.js?v=10';
+import { t, pieceForm } from './i18n.js?v=13';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const FILES = 'abcdefgh';
@@ -20,7 +20,7 @@ const FILES = 'abcdefgh';
  */
 function buildPieceSvg(color, type) {
   const isWhite = color === 'w';
-  const fill = isWhite ? '#f3efe6' : '#18181f';
+  const fill = isWhite ? '#ede9df' : '#18181f';
   const stroke = isWhite ? '#1b1a22' : '#d6d3d1';
   const detail = isWhite ? '#1b1a22' : '#a8a29e';
   const sw = isWhite ? '1.65' : '1.5';
@@ -230,6 +230,10 @@ export class SoulsBoard {
       const pieceEl = sqEl?.querySelector('.sb-piece');
       if (!pieceEl) continue;
 
+      if (typeof pieceEl.getAnimations === 'function') {
+        for (const prev of pieceEl.getAnimations()) prev.cancel();
+      }
+
       const dx = ((fVis & 7) - (tVis & 7)) * sqSize;
       const dy = ((fVis >> 3) - (tVis >> 3)) * sqSize;
       sqEl.style.zIndex = '6';
@@ -253,6 +257,9 @@ export class SoulsBoard {
       const vis = this._sqToVisual(sq);
       const pieceEl = this.squareEls[vis]?.querySelector('.sb-piece');
       if (!pieceEl) continue;
+      if (typeof pieceEl.getAnimations === 'function') {
+        for (const prev of pieceEl.getAnimations()) prev.cancel();
+      }
       pieceEl.animate(
         [
           { opacity: 0, transform: 'scale(0.72)' },
@@ -292,20 +299,91 @@ export class SoulsBoard {
     this._pulseSquare(sq, 'sb-capture-pulse', duration);
   }
 
-  clearSelection() {
+  clearSelection({ keepDragFlag = false } = {}) {
     this.selectedSq = -1;
     this.legalFromSelected = [];
-    this._hidePromotion();
+    this._hidePromotion({ keepDragFlag });
     this._updateHighlights();
   }
 
+  _snapshotBoard(chess) {
+    if (!chess?.board) return null;
+    const snap = new Array(64);
+    for (let i = 0; i < 64; i++) {
+      const p = chess.board[i];
+      snap[i] = p ? `${p.color}${p.type}` : '';
+    }
+    return snap;
+  }
+
+  _detectAutoSlides(prevSnap, nextSnap, lastMove) {
+    if (!prevSnap || !nextSnap || !lastMove) return [];
+    const fromSq = typeof lastMove.from === 'number' ? lastMove.from : algebraicToSq(lastMove.from);
+    const toSq = typeof lastMove.to === 'number' ? lastMove.to : algebraicToSq(lastMove.to);
+    if (fromSq < 0 || fromSq > 63 || toSq < 0 || toSq > 63 || fromSq === toSq) return [];
+
+    // Guard: skip if this exact move was already rendered
+    if (this._prevLastMove && this._prevLastMove.from === fromSq && this._prevLastMove.to === toSq) {
+      return [];
+    }
+
+    // Guard: only animate clean single-ply transitions (2 normal, 3 en passant, 4 castling)
+    let diffCount = 0;
+    for (let i = 0; i < 64; i++) {
+      if (prevSnap[i] !== nextSnap[i]) diffCount++;
+    }
+    if (diffCount < 2 || diffCount > 4) return [];
+
+    const movedBefore = prevSnap[fromSq];
+    const landedNow = nextSnap[toSq];
+    if (!movedBefore || !landedNow || prevSnap[toSq] === landedNow) return [];
+    if (movedBefore[0] !== landedNow[0]) return [];
+
+    const slides = [];
+    const dragged = this._justDraggedMove;
+    const wasDragged = Boolean(dragged && dragged.from === fromSq && dragged.to === toSq);
+    if (!wasDragged) {
+      slides.push({ from: fromSq, to: toSq });
+    }
+
+    // Detect castling rook slide so the rook glides smoothly too (even when dragging the King)
+    if (movedBefore[1] === 'k' && (fromSq >> 3) === (toSq >> 3) && Math.abs((fromSq & 7) - (toSq & 7)) === 2) {
+      const rankBase = fromSq & ~7;
+      const isKingside = (toSq & 7) > (fromSq & 7);
+      const rookFrom = rankBase + (isKingside ? 7 : 0);
+      const rookTo = rankBase + (isKingside ? 5 : 3);
+      if (prevSnap[rookFrom] === `${movedBefore[0]}r` && nextSnap[rookTo] === `${movedBefore[0]}r`) {
+        slides.push({ from: rookFrom, to: rookTo });
+      }
+    }
+
+    return slides;
+  }
+
   sync(chess, lastMove = null) {
+    const prevSnap = this._prevBoardSnap || null;
+    const nextSnap = this._snapshotBoard(chess);
+    const autoSlides = this._detectAutoSlides(prevSnap, nextSnap, lastMove);
+    this._justDraggedMove = null;
+
     this.chess = chess;
     this.lastMove = lastMove;
     this.selectedSq = -1;
     this.legalFromSelected = [];
     this._hidePromotion();
     this.render();
+
+    this._prevBoardSnap = nextSnap;
+    this._prevLastMove = lastMove
+      ? {
+          from: typeof lastMove.from === 'number' ? lastMove.from : algebraicToSq(lastMove.from),
+          to: typeof lastMove.to === 'number' ? lastMove.to : algebraicToSq(lastMove.to)
+        }
+      : null;
+
+    if (autoSlides.length > 0) {
+      this.animateTransition(autoSlides, { duration: 185 });
+    }
   }
 
   render() {
@@ -404,33 +482,16 @@ export class SoulsBoard {
     this.arrowSvg.innerHTML = '';
     if (!this.arrows.length) return;
 
-    const defs = document.createElementNS(SVG_NS, 'defs');
     const styles = {
-      punish: { stroke: 'rgba(239, 68, 68, 0.92)', markerId: 'arr-punish', width: '15', dashed: false },
-      best: { stroke: 'rgba(245, 158, 11, 0.92)', markerId: 'arr-best', width: '15', dashed: false },
-      played: { stroke: 'rgba(148, 163, 184, 0.62)', markerId: 'arr-played', width: '10', dashed: false },
-      playedMistake: { stroke: 'rgba(239, 68, 68, 0.72)', markerId: 'arr-played-mistake', width: '11', dashed: false },
-      threat: { stroke: 'rgba(248, 113, 113, 0.55)', markerId: 'arr-threat', width: '11', dashed: false },
-      blocked: { stroke: 'rgba(251, 191, 36, 0.72)', markerId: 'arr-blocked', width: '9', dashed: true }
+      punish: { color: '#d94848', opacity: 0.88, shaftW: 13.5, headLen: 33, headHalfW: 19.5, dashed: false },
+      best: { color: '#d8a23e', opacity: 0.9, shaftW: 13.5, headLen: 33, headHalfW: 19.5, dashed: false },
+      played: { color: '#94a0b2', opacity: 0.66, shaftW: 10, headLen: 26, headHalfW: 15, dashed: false },
+      playedMistake: { color: '#c84244', opacity: 0.76, shaftW: 11, headLen: 28, headHalfW: 16.5, dashed: false },
+      threat: { color: '#cf4e4e', opacity: 0.66, shaftW: 10.5, headLen: 27, headHalfW: 15.5, dashed: false },
+      blocked: { color: '#dfc07a', opacity: 0.78, shaftW: 9, headLen: 25, headHalfW: 14.5, dashed: true }
     };
 
-    for (const key of Object.keys(styles)) {
-      const marker = document.createElementNS(SVG_NS, 'marker');
-      marker.setAttribute('id', styles[key].markerId);
-      marker.setAttribute('viewBox', '0 0 10 10');
-      marker.setAttribute('refX', '5.5');
-      marker.setAttribute('refY', '5');
-      marker.setAttribute('markerWidth', '3.8');
-      marker.setAttribute('markerHeight', '3.8');
-      marker.setAttribute('orient', 'auto-start-reverse');
-
-      const path = document.createElementNS(SVG_NS, 'path');
-      path.setAttribute('d', 'M 0 1.2 L 9 5 L 0 8.8 z');
-      path.setAttribute('fill', styles[key].stroke);
-      marker.appendChild(path);
-      defs.appendChild(marker);
-    }
-    this.arrowSvg.appendChild(defs);
+    const fmt = (n) => n.toFixed(1);
 
     for (const arrow of this.arrows) {
       const fromSq = typeof arrow.from === 'number' ? arrow.from : algebraicToSq(arrow.from);
@@ -450,26 +511,101 @@ export class SoulsBoard {
       const len = Math.hypot(dx, dy);
       if (len < 1) continue;
 
-      // Shorten head slightly so arrowhead lands cleanly inside target square
-      const shortenStart = 12;
-      const shortenEnd = 24;
       const ux = dx / len;
       const uy = dy / len;
+      // Left-hand perpendicular unit normal
+      const nx = -uy;
+      const ny = ux;
 
       const style = styles[arrow.kind] || styles.punish;
-      const line = document.createElementNS(SVG_NS, 'line');
-      line.setAttribute('x1', (x1 + ux * shortenStart).toFixed(1));
-      line.setAttribute('y1', (y1 + uy * shortenStart).toFixed(1));
-      line.setAttribute('x2', (x2 - ux * shortenEnd).toFixed(1));
-      line.setAttribute('y2', (y2 - uy * shortenEnd).toFixed(1));
-      line.setAttribute('stroke', style.stroke);
-      line.setAttribute('stroke-width', style.width);
-      line.setAttribute('stroke-linecap', 'round');
+      const startOffset = 15;
+      const tipOffset = 16;
+      const headLen = Math.min(style.headLen, Math.max(18, (len - startOffset - tipOffset) * 0.48));
+      const halfW = style.shaftW / 2;
+      const headHalfW = style.headHalfW;
+
+      const sx = x1 + ux * startOffset;
+      const sy = y1 + uy * startOffset;
+      const tipX = x2 - ux * tipOffset;
+      const tipY = y2 - uy * tipOffset;
+      const baseX = tipX - ux * headLen;
+      const baseY = tipY - uy * headLen;
+
+      // Wrap in a single group opacity so fill + outline composite cleanly with zero overlap seams
+      const g = document.createElementNS(SVG_NS, 'g');
+      g.setAttribute('opacity', String(style.opacity));
+
       if (style.dashed) {
-        line.setAttribute('stroke-dasharray', '20 14');
+        // Dashed shaft terminates cleanly right at arrowhead base (zero overlap)
+        const line = document.createElementNS(SVG_NS, 'line');
+        line.setAttribute('x1', fmt(sx));
+        line.setAttribute('y1', fmt(sy));
+        line.setAttribute('x2', fmt(baseX));
+        line.setAttribute('y2', fmt(baseY));
+        line.setAttribute('stroke', style.color);
+        line.setAttribute('stroke-width', fmt(style.shaftW));
+        line.setAttribute('stroke-linecap', 'round');
+        line.setAttribute('stroke-dasharray', '18 13');
+        g.appendChild(line);
+
+        const head = document.createElementNS(SVG_NS, 'path');
+        const headD = [
+          `M ${fmt(tipX)} ${fmt(tipY)}`,
+          `L ${fmt(baseX + nx * headHalfW)} ${fmt(baseY + ny * headHalfW)}`,
+          `L ${fmt(baseX - nx * headHalfW)} ${fmt(baseY - ny * headHalfW)}`,
+          'Z'
+        ].join(' ');
+        head.setAttribute('d', headD);
+        head.setAttribute('fill', style.color);
+        head.setAttribute('stroke', '#0b0b0e');
+        head.setAttribute('stroke-opacity', '0.45');
+        head.setAttribute('stroke-width', '2.4');
+        head.setAttribute('stroke-linejoin', 'round');
+        head.setAttribute('paint-order', 'stroke fill');
+        g.appendChild(head);
+      } else {
+        // Single unified seamless polygon: semicircular tail cap -> shaft -> sculpted arrowhead -> shaft
+        const tL_x = sx + nx * halfW;
+        const tL_y = sy + ny * halfW;
+        const tR_x = sx - nx * halfW;
+        const tR_y = sy - ny * halfW;
+
+        const bL_x = baseX + nx * halfW;
+        const bL_y = baseY + ny * halfW;
+        const bR_x = baseX - nx * halfW;
+        const bR_y = baseY - ny * halfW;
+
+        // Slight 3px barb sweep adds a crisp dark-fantasy spearhead silhouette
+        const barbX = baseX - ux * 3;
+        const barbY = baseY - uy * 3;
+        const wL_x = barbX + nx * headHalfW;
+        const wL_y = barbY + ny * headHalfW;
+        const wR_x = barbX - nx * headHalfW;
+        const wR_y = barbY - ny * headHalfW;
+
+        const d = [
+          `M ${fmt(tR_x)} ${fmt(tR_y)}`,
+          `A ${fmt(halfW)} ${fmt(halfW)} 0 0 0 ${fmt(tL_x)} ${fmt(tL_y)}`,
+          `L ${fmt(bL_x)} ${fmt(bL_y)}`,
+          `L ${fmt(wL_x)} ${fmt(wL_y)}`,
+          `L ${fmt(tipX)} ${fmt(tipY)}`,
+          `L ${fmt(wR_x)} ${fmt(wR_y)}`,
+          `L ${fmt(bR_x)} ${fmt(bR_y)}`,
+          'Z'
+        ].join(' ');
+
+        const path = document.createElementNS(SVG_NS, 'path');
+        path.setAttribute('d', d);
+        path.setAttribute('fill', style.color);
+        path.setAttribute('stroke', '#0b0b0e');
+        path.setAttribute('stroke-opacity', '0.45');
+        path.setAttribute('stroke-width', '2.6');
+        path.setAttribute('stroke-linejoin', 'round');
+        path.setAttribute('paint-order', 'stroke fill');
+        g.appendChild(path);
       }
-      line.setAttribute('marker-end', `url(#${style.markerId})`);
-      this.arrowSvg.appendChild(line);
+
+      this.arrowSvg.appendChild(g);
     }
   }
 
@@ -577,6 +713,7 @@ export class SoulsBoard {
         const dropSq = this._pointToSq(e.clientX, e.clientY);
         const destMoves = this.legalFromSelected.filter((m) => m.to === dropSq);
         if (destMoves.length > 0) {
+          this._justDraggedMove = { from: state.fromSq, to: dropSq };
           this._commitOrPromote(destMoves);
         } else if (dropSq !== state.fromSq) {
           this.clearSelection();
@@ -604,7 +741,7 @@ export class SoulsBoard {
   _commitOrPromote(destMoves) {
     if (destMoves.length === 1 && !destMoves[0].promotion) {
       const m = destMoves[0];
-      this.clearSelection();
+      this.clearSelection({ keepDragFlag: true });
       this.onMove({ from: m.fromAlg, to: m.toAlg });
       return;
     }
@@ -643,8 +780,8 @@ export class SoulsBoard {
         ev.stopPropagation();
         if (!this.pendingPromo) return;
         const chosen = this.pendingPromo.find((m) => m.promotion === pType);
-        this._hidePromotion();
-        this.clearSelection();
+        this._hidePromotion({ keepDragFlag: true });
+        this.clearSelection({ keepDragFlag: true });
         if (chosen) {
           this.onMove({ from: chosen.fromAlg, to: chosen.toAlg, promotion: chosen.promotion });
         }
@@ -659,8 +796,11 @@ export class SoulsBoard {
     };
   }
 
-  _hidePromotion() {
+  _hidePromotion({ keepDragFlag = false } = {}) {
     this.pendingPromo = null;
+    if (!keepDragFlag) {
+      this._justDraggedMove = null;
+    }
     this.promoEl.classList.add('hidden');
     this.promoEl.innerHTML = '';
     this.promoEl.onclick = null;

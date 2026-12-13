@@ -17,7 +17,7 @@ import {
   pieceForm,
   yourPiecePl,
   withPieceInsPl
-} from './i18n.js?v=10';
+} from './i18n.js?v=13';
 
 const PIECE_VALUES = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
 
@@ -1719,13 +1719,13 @@ export function formatBlunderAnalysisForClipboard({
 
   const lines = pl
     ? [
-      isMissedWin ? 'Chesscrypt — Analiza przeoczonej wygranej' : 'Chesscrypt — Analiza podstawki',
+      isMissedWin ? 'Chess Crypt — Analiza przeoczonej wygranej' : 'Chess Crypt — Analiza podstawki',
       `Kolor: ${side} vs ${bossName} (${bossElo} Elo)`,
       `${isMissedWin ? 'Zagrany ruch' : 'Podstawka'}: ${moveLabel}${isMissedWin ? '?' : '??'} (${prevStr} -> ${currStr})`,
       `Przyczyna: ${headline}`
     ]
     : [
-      isMissedWin ? 'Chesscrypt — Missed Win Analysis' : 'Chesscrypt — Blunder Analysis',
+      isMissedWin ? 'Chess Crypt — Missed Win Analysis' : 'Chess Crypt — Blunder Analysis',
       `Playing as: ${side} vs ${bossName} (${bossElo} Elo)`,
       `${isMissedWin ? 'Move played' : 'Blunder'}: ${moveLabel}${isMissedWin ? '?' : '??'} (${prevStr} -> ${currStr})`,
       `Cause: ${headline}`
@@ -2011,13 +2011,13 @@ export function analyzeBleedOut({
     : (playerColor === 'w' ? 'White' : 'Black');
   const copyLines = pl
     ? [
-      `Chesscrypt — ${isBleedOut ? 'Punkty zwrotne (Wykrwawienie)' : 'Punkty zwrotne partii'}`,
+      `Chess Crypt — ${isBleedOut ? 'Punkty zwrotne (Wykrwawienie)' : 'Punkty zwrotne partii'}`,
       `Kolor: ${side} vs ${bossName} (${bossElo} Elo)`,
       `Podsumowanie: ${standardHeadline}`,
       `Bieżąca ocena: ${evalBadge}`
     ]
     : [
-      `Chesscrypt — ${isBleedOut ? 'Slow-Bleed Turning Points' : 'Game Turning Points'}`,
+      `Chess Crypt — ${isBleedOut ? 'Slow-Bleed Turning Points' : 'Game Turning Points'}`,
       `Playing as: ${side} vs ${bossName} (${bossElo} Elo)`,
       `Summary: ${standardHeadline}`,
       `Current eval: ${evalBadge}`
@@ -2423,13 +2423,13 @@ export function formatGameSummaryForClipboard({ pgn, fen, summary, bossName, bos
     : (playerColor === 'w' ? 'White' : 'Black');
   const lines = pl
     ? [
-      'Chesscrypt — Zapis partii',
+      'Chess Crypt — Zapis partii',
       `Kolor: ${side} vs ${bossName} (${bossElo} Elo)`,
       `Wynik: ${summary}`,
       `Końcowy FEN: ${fen}`
     ]
     : [
-      'Chesscrypt — Game Notation',
+      'Chess Crypt — Game Notation',
       `Playing as: ${side} vs ${bossName} (${bossElo} Elo)`,
       `Result: ${summary}`,
       `Final FEN: ${fen}`

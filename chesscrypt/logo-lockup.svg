@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 214" fill="none" shape-rendering="geometricPrecision">
+  <defs>
+    <linearGradient id="cc-lockup-sand" x1="60" y1="91" x2="60" y2="126" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#dfc07a"/>
+      <stop offset="50%" stop-color="#c69c4e"/>
+      <stop offset="100%" stop-color="#9e7634"/>
+    </linearGradient>
+  </defs>
+
+  <g transform="translate(90 4)">
+    <!-- Gothic Pointed Arch Frame & Obsidian Interior -->
+    <path d="M 60 8 C 30.5 22, 13 44, 13 73 L 13 152 L 60 152 L 107 152 L 107 73 C 107 44, 89.5 22, 60 8 Z" fill="#0d0d11" stroke="#ede9df" stroke-width="3.8" stroke-linejoin="miter" stroke-miterlimit="8"/>
+
+    <!-- Heraldic King Cross Finial -->
+    <path d="M 60 20.2 L 57.5 23.8 C 58.2 25.2, 58.5 26.8, 58.5 28.4 L 54.4 28.4 L 51.8 27.2 L 50.8 30.3 L 51.8 33.4 L 54.4 32.2 L 58.5 32.2 C 58.4 34.4, 57.9 35.8, 56.5 37.3 L 55 38.8 L 57.1 40.3 C 58.2 39.1, 59.1 38.2, 60 37.7 C 60.9 38.2, 61.8 39.1, 62.9 40.3 L 65 38.8 L 63.5 37.3 C 62.1 35.8, 61.6 34.4, 61.5 32.2 L 65.6 32.2 L 68.2 33.4 L 69.2 30.3 L 68.2 27.2 L 65.6 28.4 L 61.5 28.4 C 61.5 26.8, 61.8 25.2, 62.5 23.8 L 60 20.2 Z" fill="#ede9df"/>
+
+    <!-- Three-Pointed Chess King Crown -->
+    <path d="M 60 39.5 L 54.4 46.4 C 54.8 50.6, 52.4 53.4, 49.3 53.4 C 46.1 53.4, 43.8 50.6, 38.4 45 L 45.6 62.6 L 60 62.6 L 74.4 62.6 L 81.6 45 C 76.2 50.6, 73.9 53.4, 70.7 53.4 C 67.6 53.4, 65.2 50.6, 65.6 46.4 L 60 39.5 Z" fill="#ede9df"/>
+
+    <!-- Neck Collar Rings & Upper Hourglass Flange -->
+    <rect x="43.7" y="65.4" width="32.6" height="3.0" rx="1.5" fill="#ede9df"/>
+    <rect x="42.3" y="70.6" width="35.4" height="3.0" rx="1.5" fill="#ede9df"/>
+    <rect x="38.6" y="76.0" width="42.8" height="5.2" rx="2.6" fill="#ede9df"/>
+
+    <!-- Hourglass Concave Pillars -->
+    <path d="M 44.8 83.4 C 46.8 90.2, 47.7 96.8, 47.3 104 C 46.8 111.5, 44.6 118.4, 40.6 125.4 L 49.8 125.4 C 49.2 121.4, 50.6 117.6, 53.6 113.8 C 56 110.8, 57.5 107.6, 57.6 104.2 C 57.5 100.8, 56 97.6, 53.6 94.6 C 50.8 91.1, 49.4 87.3, 49.9 83.4 Z" fill="#ede9df"/>
+    <path d="M 75.2 83.4 C 73.2 90.2, 72.3 96.8, 72.7 104 C 73.2 111.5, 75.4 118.4, 79.4 125.4 L 70.2 125.4 C 70.8 121.4, 69.4 117.6, 66.4 113.8 C 64 110.8, 62.5 107.6, 62.4 104.2 C 62.5 100.8, 64 97.6, 66.4 94.6 C 69.2 91.1, 70.6 87.3, 70.1 83.4 Z" fill="#ede9df"/>
+
+    <!-- Tarnished Gold Hourglass Sand -->
+    <path d="M 60 93.4 C 56.6 93.4, 54.2 91.9, 52.8 92.2 C 53.2 93.6, 54.4 94.9, 56.2 97 C 58 99.4, 59.2 101.6, 59.35 104.2 L 59.35 114.2 C 58.7 115.6, 57.4 117, 55.2 118.6 C 52.8 120.4, 51.3 122.4, 51.6 125.2 L 60 125.2 L 68.4 125.2 C 68.7 122.4, 67.2 120.4, 64.8 118.6 C 62.6 117, 61.3 115.6, 60.65 114.2 L 60.65 104.2 C 60.8 101.6, 62 99.4, 63.8 97 C 65.6 94.9, 66.8 93.6, 67.2 92.2 C 65.8 91.9, 63.4 93.4, 60 93.4 Z" fill="url(#cc-lockup-sand)"/>
+
+    <!-- Lower Flange & Stepped Stone Pedestal -->
+    <rect x="36.3" y="127.6" width="47.4" height="5.0" rx="2.5" fill="#ede9df"/>
+    <path d="M 60 134.9 L 39.4 134.9 C 38.5 137.4, 36.3 139.2, 33.7 140.4 C 32.1 141.2, 31.4 142.8, 32 144.3 C 32.5 145.4, 33.6 146, 34.9 146 L 60 146 L 85.1 146 C 86.4 146, 87.5 145.4, 88 144.3 C 88.6 142.8, 87.9 141.2, 86.3 140.4 C 83.7 139.2, 81.5 137.4, 80.6 134.9 L 60 134.9 Z" fill="#ede9df"/>
+    <path d="M 60 148 L 32.2 148 C 30.8 148, 29.8 149, 29.8 150.4 L 29.8 151 L 60 151 L 90.2 151 L 90.2 150.4 C 90.2 149, 89.2 148, 87.8 148 L 60 148 Z" fill="#ede9df"/>
+  </g>
+
+  <text
+    x="150"
+    y="196"
+    text-anchor="middle"
+    fill="#ede9df"
+    font-family="'Iowan Old Style', 'Palatino Linotype', 'Book Antiqua', Palatino, Georgia, serif"
+    font-size="22.5"
+    font-weight="500"
+    letter-spacing="4.2"
+  >CHESS CRYPT</text>
+</svg>

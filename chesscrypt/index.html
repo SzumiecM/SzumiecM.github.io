@@ -4,7 +4,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <title>Chesscrypt — Human-Like Bosses, Zero Mercy</title>
+  <title>Chess Crypt — Human-Like Bosses, Zero Mercy</title>
   <meta name="description" content="Soulslike chess against local Maia-3 neural bosses with a Stockfish WASM blunder judge, Hourglass rewinds, procedural Web Audio, and no-hit runs.">
   <meta name="referrer" content="no-referrer">
   <meta http-equiv="Content-Security-Policy" content="
@@ -19,39 +19,31 @@
     object-src 'none';
     base-uri 'none';
   ">
-  <meta name="theme-color" content="#07090e">
+  <meta name="theme-color" content="#0b0b0e">
   <link rel="canonical" href="https://chesscrypt.com/">
   <meta property="og:type" content="website">
-  <meta property="og:site_name" content="Chesscrypt">
+  <meta property="og:site_name" content="Chess Crypt">
   <meta property="og:url" content="https://chesscrypt.com/">
-  <meta property="og:title" content="Chesscrypt — Human-Like Bosses, Zero Mercy">
+  <meta property="og:title" content="Chess Crypt — Human-Like Bosses, Zero Mercy">
   <meta property="og:description" content="Soulslike chess against local Maia-3 neural bosses with a Stockfish WASM blunder judge, Hourglass rewinds, procedural Web Audio, and no-hit runs.">
   <meta name="twitter:card" content="summary">
-  <meta name="twitter:title" content="Chesscrypt — Human-Like Bosses, Zero Mercy">
+  <meta name="twitter:title" content="Chess Crypt — Human-Like Bosses, Zero Mercy">
   <meta name="twitter:description" content="Soulslike chess against local Maia-3 neural bosses with a Stockfish WASM blunder judge, Hourglass rewinds, procedural Web Audio, and no-hit runs.">
-  <link rel="icon" href="logo.svg">
-  <link rel="stylesheet" href="style.css?v=9">
+  <link rel="icon" href="logo.svg?v=3">
+  <link rel="stylesheet" href="style.css?v=15">
 </head>
 
 <body>
-  <div class="bg-canvas" aria-hidden="true">
-    <div class="bg-grid"></div>
-  </div>
+  <div class="bg-canvas" aria-hidden="true"></div>
 
   <div id="appShell" class="app-shell">
     <!-- Top HUD Header (Compact Title + Inline Engine Status + Utility Icons) -->
     <header class="hud-header">
       <div class="hud-top-row">
         <div class="brand-cluster">
-          <div class="brand-icon" aria-hidden="true">
-            <svg viewBox="0 0 32 32" fill="none">
-              <path d="M10 24.5h12" stroke="#f59e0b" stroke-width="2" stroke-linecap="round"/>
-              <path d="M11.5 21.5h9l-1-3.2c1.8-1.4 3-3.6 3-6.1 0-3.2-2.2-5.4-5.4-5.7L15 5l-1.3 2.1c-2.5 1-4.2 3.1-4.2 5.4 0 1.4.8 2.3 2 2.3 1.1 0 1.9-.6 2.6-1.3l.6 1.8c-1.7 1.1-2.8 3-3.2 6.2Z" stroke="#ef4444" stroke-width="1.8" stroke-linejoin="round" fill="#dc2626" fill-opacity="0.16"/>
-              <circle cx="13.6" cy="10.8" r="1" fill="#fbbf24"/>
-            </svg>
-          </div>
+          <img class="brand-mark" src="logo.svg?v=3" alt="" aria-hidden="true" width="38" height="50">
           <div class="brand-text">
-            <h1>Chesscrypt</h1>
+            <h1>Chess Crypt</h1>
             <button type="button" id="engineStatusPill" class="engine-inline-btn" title="Inspect local engine status" data-i18n-title="header.engineInspectTitle">
               <span class="status-dot loading" id="engineDot"></span>
               <span id="enginePillText" data-i18n="header.booting">Booting…</span>
@@ -98,6 +90,9 @@
         </div>
       </div>
     </header>
+
+    <!-- Desktop Right Encounter Panel Card Surface -->
+    <div class="rail-surface" aria-hidden="true"></div>
 
     <!-- Compact Match Bar + Fight Badges -->
     <section class="fight-stage" aria-label="Chessboard" data-i18n-aria="stage.boardAria">
@@ -164,27 +159,36 @@
         </button>
       </div>
 
-      <!-- Non-blocking Background Engine Progress Bar (placed below board to prevent layout shift) -->
-      <div id="loadProgressWrap" class="load-progress hidden" role="status" aria-live="polite">
-        <div class="load-progress-head">
-          <span id="loadProgressLabel" data-i18n="load.maia">Loading Maia-3…</span>
-          <span id="loadProgressPct">0%</span>
+      <!-- Dynamic Center Slot (display: contents on mobile; right-rail center on desktop) -->
+      <div class="rail-center-slot">
+        <!-- Desktop Idle Crypt Crest (hidden on mobile and whenever Post-Mortem opens) -->
+        <div class="rail-idle-crest" aria-hidden="true">
+          <span class="rail-crest-rule"></span>
+          <img class="rail-lockup" src="logo-lockup.svg?v=4" alt="" width="174" height="124">
+          <span class="rail-crest-rule"></span>
         </div>
-        <div class="load-track">
-          <div id="loadProgressFill" class="load-fill"></div>
+
+        <!-- Non-blocking Background Engine Progress Bar (placed below board to prevent layout shift) -->
+        <div id="loadProgressWrap" class="load-progress hidden" role="status" aria-live="polite">
+          <div class="load-progress-head">
+            <span id="loadProgressLabel" data-i18n="load.maia">Loading Maia-3…</span>
+            <span id="loadProgressPct">0%</span>
+          </div>
+          <div class="load-track">
+            <div id="loadProgressFill" class="load-fill"></div>
+          </div>
         </div>
-      </div>
 
-      <!-- Non-blocking Missed Win Pill (Hint mode — never interrupts play) -->
-      <div id="missedWinBanner" class="missed-win-pill hidden" role="status" aria-live="polite">
-        <span class="mw-dot" aria-hidden="true"></span>
-        <span class="mw-text" id="missedWinText" data-i18n="missedPill.missedWin">Missed win</span>
-        <button type="button" id="btnInspectMissed" class="mw-inspect-btn" data-i18n="missedPill.inspect">Inspect</button>
-        <button type="button" id="btnDismissMissed" class="mw-close-btn" aria-label="Dismiss hint" data-i18n-aria="missedPill.dismissAria">✕</button>
-      </div>
+        <!-- Non-blocking Missed Win Pill (Hint mode — never interrupts play) -->
+        <div id="missedWinBanner" class="missed-win-pill hidden" role="status" aria-live="polite">
+          <span class="mw-dot" aria-hidden="true"></span>
+          <span class="mw-text" id="missedWinText" data-i18n="missedPill.missedWin">Missed win</span>
+          <button type="button" id="btnInspectMissed" class="mw-inspect-btn" data-i18n="missedPill.inspect">Inspect</button>
+          <button type="button" id="btnDismissMissed" class="mw-close-btn" aria-label="Dismiss hint" data-i18n-aria="missedPill.dismissAria">✕</button>
+        </div>
 
-      <!-- Unobstructed Post-Mortem Panel (Phase 2 after dismissing splash) -->
-      <div id="postMortemPanel" class="postmortem-panel hidden" role="region" aria-label="Post-mortem board analysis" data-i18n-aria="pm.regionAria">
+        <!-- Unobstructed Post-Mortem Panel (Phase 2 after dismissing splash) -->
+        <div id="postMortemPanel" class="postmortem-panel hidden" role="region" aria-label="Post-mortem board analysis" data-i18n-aria="pm.regionAria">
         <div class="pm-head">
           <div class="pm-title-row">
             <span class="pm-badge" id="pmBadge">BLUNDER</span>
@@ -250,8 +254,9 @@
         </div>
       </div>
 
-      <!-- Status Toast (mode changes, PGN copy, status alerts) -->
-      <div id="toastBanner" class="toast-banner hidden" role="status" aria-live="polite"></div>
+        <!-- Status Toast (mode changes, PGN copy, status alerts) -->
+        <div id="toastBanner" class="toast-banner hidden" role="status" aria-live="polite"></div>
+      </div>
     </section>
 
     <!-- Minimal Bottom Status Strip -->
@@ -261,9 +266,18 @@
       </div>
 
       <div class="footer-actions">
-        <button type="button" id="btnUndo" class="ghost-btn" title="Spend an Hourglass to undo your last move (costs NO-HIT)" data-i18n="footer.undo">Undo</button>
-        <button type="button" id="btnResign" class="ghost-btn ghost-danger" title="Resign Fight (triggers YOU FELL)" data-i18n="footer.resign" data-i18n-title="footer.resignTitle">Resign</button>
+        <button type="button" id="btnUndo" class="ghost-btn btn-undo" title="Spend an Hourglass to undo your last move (costs NO-HIT)">
+          <svg class="undo-hourglass-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M5 3h14"/>
+            <path d="M5 21h14"/>
+            <path d="M7 3v4.2a4.6 4.6 0 0 0 1.8 3.6L12 12l3.2-1.2A4.6 4.6 0 0 0 17 7.2V3"/>
+            <path d="M17 21v-4.2a4.6 4.6 0 0 0-1.8-3.6L12 12l-3.2 1.2A4.6 4.6 0 0 0 7 16.8V21"/>
+            <path d="M9.5 19l2.5-2.2 2.5 2.2Z" fill="currentColor" stroke="none" opacity="0.72"/>
+          </svg>
+          <span data-i18n="footer.undo">Undo</span>
+        </button>
         <button type="button" id="btnCopyPgn" class="ghost-btn" title="Copy PGN to Clipboard" data-i18n="footer.copyPgn" data-i18n-title="footer.copyPgnTitle">Copy PGN</button>
+        <button type="button" id="btnResign" class="ghost-btn ghost-danger" title="Resign Fight (triggers YOU FELL)" data-i18n="footer.resign" data-i18n-title="footer.resignTitle">Resign</button>
       </div>
     </footer>
 
@@ -560,6 +574,10 @@
       </div>
 
       <div class="modal-body">
+        <div class="help-lockup-wrap" aria-hidden="true">
+          <img class="help-lockup" src="logo-lockup.svg?v=4" alt="" width="168" height="120">
+        </div>
+
         <p class="help-intro" data-i18n-html="help.introHtml">
           Face human-like Maia-3 chess bosses under Soulslike stakes in <strong>Souls</strong> mode, or switch to <strong>Checkmate</strong> mode for uninterrupted games where only checkmate or resignation kills.
         </p>
@@ -610,7 +628,7 @@
     </div>
   </dialog>
 
-  <script type="module" src="app.js?v=13"></script>
+  <script type="module" src="app.js?v=18"></script>
 </body>
 
 </html>

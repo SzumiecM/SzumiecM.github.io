@@ -7,7 +7,7 @@
  */
 
 import { Chess, START_FEN } from './chess.js';
-import { SoulsBoard } from './board.js?v=10';
+import { SoulsBoard } from './board.js?v=15';
 import { SoulsAudio } from './audio.js?v=5';
 import { Maia3Engine, computeBossMoveTags } from './maia.js?v=8';
 import { StockfishJudge, evalForColor, evalWinProb, detectBlunder } from './judge.js?v=6';
@@ -18,7 +18,7 @@ import {
   buildGameHistorySteps,
   hasImmediateTacticalRefutation,
   formatGameSummaryForClipboard
-} from './explainer.js?v=10';
+} from './explainer.js?v=13';
 import {
   BOSS_ROSTER,
   BOSS_STYLE_IDS,
@@ -34,7 +34,7 @@ import {
   pluralPl,
   pluralEn,
   applyDomTranslations
-} from './i18n.js?v=10';
+} from './i18n.js?v=13';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -3994,7 +3994,7 @@ class ChesscryptApp {
     const hasAlt = Boolean(!pm.viewingGame && pm.altSteps && pm.altSteps.length > 1);
     if (hasAlt) {
       if (pm.viewingAlt) {
-        this.dom.pmBestHint.textContent = `← ${pm.primaryLabel || t('pm.back')}`;
+        this.dom.pmBestHint.textContent = `◂ ${pm.primaryLabel || t('pm.back')}`;
         this.dom.pmBestHint.title = t('pm.switchPrimaryTitle');
       } else if (pm.isMissedWin) {
         this.dom.pmBestHint.textContent = pm.altLabel || (isSimple ? t('pm.yourMove') : t('pm.compareMove'));
@@ -4035,7 +4035,7 @@ class ChesscryptApp {
           this.dom.pmGameToggle.title = t('pm.filterMistakesTitle');
         } else {
           const backLabel = pm.primaryLabel || t('pm.analysis');
-          this.dom.pmGameToggle.textContent = `← ${backLabel}`;
+          this.dom.pmGameToggle.textContent = `◂ ${backLabel}`;
           this.dom.pmGameToggle.title = t('pm.returnToTitle', { label: backLabel });
         }
       } else {
