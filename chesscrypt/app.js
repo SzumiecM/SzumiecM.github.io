@@ -7,7 +7,7 @@
  */
 
 import { Chess, START_FEN } from './chess.js';
-import { SoulsBoard } from './board.js?v=15';
+import { SoulsBoard } from './board.js?v=17';
 import { SoulsAudio } from './audio.js?v=5';
 import { Maia3Engine, computeBossMoveTags } from './maia.js?v=8';
 import { StockfishJudge, evalForColor, evalWinProb, detectBlunder } from './judge.js?v=6';
@@ -18,7 +18,7 @@ import {
   buildGameHistorySteps,
   hasImmediateTacticalRefutation,
   formatGameSummaryForClipboard
-} from './explainer.js?v=13';
+} from './explainer.js?v=14';
 import {
   BOSS_ROSTER,
   BOSS_STYLE_IDS,
@@ -34,7 +34,7 @@ import {
   pluralPl,
   pluralEn,
   applyDomTranslations
-} from './i18n.js?v=13';
+} from './i18n.js?v=14';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -93,6 +93,60 @@ function createStyleIconSvg(styleId) {
     pupil.setAttribute('fill', 'currentColor');
     pupil.setAttribute('stroke', 'none');
     svg.append(eye, pupil);
+  }
+
+  return svg;
+}
+
+function createBossIconSvg(elo) {
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('fill', 'none');
+  svg.setAttribute('stroke', 'currentColor');
+  svg.setAttribute('stroke-width', '1.65');
+  svg.setAttribute('stroke-linecap', 'round');
+  svg.setAttribute('stroke-linejoin', 'round');
+  svg.setAttribute('aria-hidden', 'true');
+
+  const add = (tag, attrs) => {
+    const el = document.createElementNS(SVG_NS, tag);
+    for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
+    svg.appendChild(el);
+  };
+
+  if (elo <= 600) {
+    // Hollow Pawn
+    add('circle', { cx: '12', cy: '7.5', r: '3', fill: 'currentColor', 'fill-opacity': '0.16' });
+    add('path', { d: 'M9 12.5h6M8 19.5h8l-1.4-7H9.4L8 19.5Z', fill: 'currentColor', 'fill-opacity': '0.14' });
+    add('path', { d: 'M6.5 20.5h11' });
+  } else if (elo <= 800) {
+    // Crypt Knight
+    add('path', { d: 'M7.5 20.5h9M8.5 18.5h7l-.7-3c1.6-1.2 2.5-3 2.5-5.2 0-2.8-1.9-4.7-4.7-5L11.2 4l-1.1 1.9C8 6.8 6.6 8.5 6.6 10.5c0 1.2.7 2 1.8 2 .9 0 1.6-.5 2.2-1.1l.4 1.5c-1.4 1-2.2 2.6-2.5 5.6Z', fill: 'currentColor', 'fill-opacity': '0.15' });
+  } else if (elo <= 1000) {
+    // Cathedral Bishop
+    add('circle', { cx: '12', cy: '4.5', r: '1.3', fill: 'currentColor' });
+    add('path', { d: 'M12 6.2c-2.8 1.8-4.2 4.3-4.2 7.1 0 1.4.6 2.5 1.5 3.2h5.4c.9-.7 1.5-1.8 1.5-3.2 0-2.8-1.4-5.3-4.2-7.1Z', fill: 'currentColor', 'fill-opacity': '0.15' });
+    add('path', { d: 'M10.4 10.8h3.2M12 9.2v3.2M7.5 19.5h9' });
+  } else if (elo <= 1200) {
+    // Iron Rook
+    add('path', { d: 'M7 5.5v3h2.2v-3h1.8v3h2v-3h1.8v3H17v-3', fill: 'none' });
+    add('path', { d: 'M7 8.5h10l-1 2.2v6.3l1.3 2.5H6.7L8 17v-6.3L7 8.5Z', fill: 'currentColor', 'fill-opacity': '0.15' });
+    add('path', { d: 'M6 20.5h12' });
+  } else if (elo <= 1500) {
+    // Abyssal Queen
+    add('path', { d: 'M5 8.5 8 15h8l3-6.5-4 3-3-5-3 5-4-3Z', fill: 'currentColor', 'fill-opacity': '0.16' });
+    add('path', { d: 'M7.5 17.5h9M6.5 20h11' });
+    add('circle', { cx: '12', cy: '4.6', r: '1', fill: 'currentColor', stroke: 'none' });
+  } else if (elo <= 1800) {
+    // Ashen King
+    add('path', { d: 'M12 3.5v4.2M10 5.4h4' });
+    add('path', { d: 'M6.5 10.5c0-1.6 1.3-2.6 2.9-2.6 1.1 0 2 .5 2.6 1.4.6-.9 1.5-1.4 2.6-1.4 1.6 0 2.9 1 2.9 2.6 0 2-1.2 4.2-2.2 6H8.7c-1-1.8-2.2-4-2.2-6Z', fill: 'currentColor', 'fill-opacity': '0.16' });
+    add('path', { d: 'M7 19.5h10' });
+  } else {
+    // Obsidian Sovereign (Gothic Arch + Crown)
+    add('path', { d: 'M12 3.5 9.2 7.2 5 6l2.2 8.5h9.6L19 6l-4.2 1.2L12 3.5Z', fill: 'currentColor', 'fill-opacity': '0.2' });
+    add('path', { d: 'M7.5 17.3h9M6 20h12' });
+    add('path', { d: 'M12 9.5v2.8' });
   }
 
   return svg;
@@ -206,6 +260,13 @@ class ChesscryptApp {
       engineSubtitle: id('engineSubtitle'),
       bossSelect: id('bossSelect'),
       sideSelect: id('sideSelect'),
+      bossDropdown: id('bossDropdown'),
+      bossDropdownBtn: id('bossDropdownBtn'),
+      bossDropdownIcon: id('bossDropdownIcon'),
+      bossDropdownName: id('bossDropdownName'),
+      bossDropdownElo: id('bossDropdownElo'),
+      bossDropdownMenu: id('bossDropdownMenu'),
+      sideModeControl: id('sideModeControl'),
       btnRestart: id('btnRestart'),
       btnMute: id('btnMute'),
       iconSoundOn: id('iconSoundOn'),
@@ -317,7 +378,15 @@ class ChesscryptApp {
       helpModal: id('helpModal'),
       btnCloseHelpX: id('btnCloseHelpX'),
       btnCloseHelp: id('btnCloseHelp'),
-      btnHelpOpenSettings: id('btnHelpOpenSettings')
+      btnHelpOpenSettings: id('btnHelpOpenSettings'),
+      bossModal: id('bossModal'),
+      btnCloseBossX: id('btnCloseBossX'),
+      bossRosterGrid: id('bossRosterGrid'),
+      bossModalSideControl: id('bossModalSideControl'),
+      bossModalModeControl: id('bossModalModeControl'),
+      bossModalModeHint: id('bossModalModeHint'),
+      btnBossOpenSettings: id('btnBossOpenSettings'),
+      btnBossConfirm: id('btnBossConfirm')
     };
   }
 
@@ -501,6 +570,190 @@ class ChesscryptApp {
       const elo = Number(opt.value);
       const boss = getBossMeta(elo);
       opt.textContent = `${boss.elo} · ${boss.name}`;
+    }
+    this._syncCustomMatchControls();
+  }
+
+  _syncCustomMatchControls() {
+    const activeElo = Number(this.prefs.bossElo);
+    const activeBoss = getBossMeta(activeElo);
+
+    if (this.dom.bossDropdownName) {
+      this.dom.bossDropdownName.textContent = activeBoss.name;
+    }
+    if (this.dom.bossDropdownElo) {
+      this.dom.bossDropdownElo.textContent = String(activeBoss.elo);
+    }
+    if (this.dom.bossDropdownIcon) {
+      this.dom.bossDropdownIcon.replaceChildren(createBossIconSvg(activeBoss.elo));
+    }
+    if (this.dom.bossDropdownMenu) {
+      const frag = document.createDocumentFragment();
+      for (const b of BOSS_ROSTER) {
+        const meta = getBossMeta(b.elo);
+        const li = document.createElement('li');
+        li.className = 'boss-dd-item';
+        li.setAttribute('role', 'none');
+
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = meta.elo === activeElo ? 'boss-dd-option is-selected' : 'boss-dd-option';
+        btn.dataset.elo = String(meta.elo);
+        btn.setAttribute('role', 'option');
+        btn.setAttribute('aria-selected', String(meta.elo === activeElo));
+
+        const iconWrap = document.createElement('span');
+        iconWrap.className = 'boss-dd-opt-icon';
+        iconWrap.setAttribute('aria-hidden', 'true');
+        iconWrap.appendChild(createBossIconSvg(meta.elo));
+
+        const nameEl = document.createElement('span');
+        nameEl.className = 'boss-dd-opt-name';
+        nameEl.textContent = meta.name;
+
+        const eloEl = document.createElement('span');
+        eloEl.className = 'boss-dd-opt-elo';
+        eloEl.textContent = String(meta.elo);
+
+        btn.append(iconWrap, nameEl, eloEl);
+        li.appendChild(btn);
+        frag.appendChild(li);
+      }
+      this.dom.bossDropdownMenu.replaceChildren(frag);
+    }
+
+    if (this.dom.sideModeControl) {
+      for (const btn of this.dom.sideModeControl.querySelectorAll('.seg-btn')) {
+        const active = btn.dataset.side === this.prefs.sideMode;
+        btn.classList.toggle('active', active);
+        btn.setAttribute('aria-checked', String(active));
+      }
+    }
+
+    if (this.dom.bossModal?.open) {
+      this._renderBossModalState();
+    }
+  }
+
+  _closeBossDropdown() {
+    if (!this.dom.bossDropdownMenu || !this.dom.bossDropdownBtn) return;
+    this.dom.bossDropdownMenu.classList.add('hidden');
+    this.dom.bossDropdownBtn.setAttribute('aria-expanded', 'false');
+    this.dom.bossDropdown?.classList.remove('is-open');
+  }
+
+  _toggleBossDropdown() {
+    if (!this.dom.bossDropdownMenu || !this.dom.bossDropdownBtn) return;
+    const willOpen = this.dom.bossDropdownMenu.classList.contains('hidden');
+    if (willOpen) {
+      this._syncCustomMatchControls();
+      this.dom.bossDropdownMenu.classList.remove('hidden');
+      this.dom.bossDropdownBtn.setAttribute('aria-expanded', 'true');
+      this.dom.bossDropdown?.classList.add('is-open');
+      const selected = this.dom.bossDropdownMenu.querySelector('.boss-dd-option.is-selected');
+      selected?.focus?.({ preventScroll: true });
+    } else {
+      this._closeBossDropdown();
+    }
+  }
+
+  _renderBossModalState() {
+    const pendingElo = Number(this._bossModalPending?.bossElo ?? this.prefs.bossElo);
+    const pendingSide = this._bossModalPending?.sideMode ?? this.prefs.sideMode;
+    const currentElo = Number(this.prefs.bossElo);
+
+    if (this.dom.bossRosterGrid) {
+      const frag = document.createDocumentFragment();
+      for (const b of BOSS_ROSTER) {
+        const meta = getBossMeta(b.elo);
+        const eloKey = String(meta.elo);
+        const k = Number(this.stats.bossKills[eloKey]) || 0;
+        const d = Number(this.stats.bossDeaths[eloKey]) || 0;
+        const s = Number(this.stats.bossBestStreak[eloKey]) || 0;
+
+        const card = document.createElement('button');
+        card.type = 'button';
+        card.dataset.elo = String(meta.elo);
+        card.setAttribute('role', 'radio');
+        const isSelected = meta.elo === pendingElo;
+        card.setAttribute('aria-checked', String(isSelected));
+        card.className = [
+          'boss-card',
+          isSelected ? 'is-selected' : '',
+          meta.elo === currentElo ? 'is-current' : '',
+          meta.elo >= 2000 ? 'boss-card-apex' : ''
+        ].filter(Boolean).join(' ');
+
+        const iconWrap = document.createElement('span');
+        iconWrap.className = 'boss-card-icon';
+        iconWrap.setAttribute('aria-hidden', 'true');
+        iconWrap.appendChild(createBossIconSvg(meta.elo));
+
+        const info = document.createElement('span');
+        info.className = 'boss-card-info';
+
+        const nameRow = document.createElement('span');
+        nameRow.className = 'boss-card-name-row';
+        const nameEl = document.createElement('span');
+        nameEl.className = 'boss-card-name';
+        nameEl.textContent = meta.name;
+        nameRow.appendChild(nameEl);
+
+        if (meta.elo === currentElo) {
+          const curTag = document.createElement('span');
+          curTag.className = 'boss-card-active-tag';
+          curTag.textContent = t('bossModal.currentTag');
+          nameRow.appendChild(curTag);
+        }
+
+        const metaEl = document.createElement('span');
+        metaEl.className = 'boss-card-meta';
+        if (k === 0 && d === 0 && s === 0) {
+          metaEl.textContent = t('bossModal.unchallenged');
+        } else if (s > 0) {
+          metaEl.textContent = t('bossModal.recordStreak', { kills: k, deaths: d, streak: s });
+        } else {
+          metaEl.textContent = t('bossModal.record', { kills: k, deaths: d });
+        }
+
+        info.append(nameRow, metaEl);
+
+        const eloBadge = document.createElement('span');
+        eloBadge.className = 'boss-card-elo';
+        eloBadge.textContent = String(meta.elo);
+
+        card.append(iconWrap, info, eloBadge);
+        frag.appendChild(card);
+      }
+      this.dom.bossRosterGrid.replaceChildren(frag);
+    }
+
+    if (this.dom.bossModalSideControl) {
+      for (const btn of this.dom.bossModalSideControl.querySelectorAll('.seg-btn')) {
+        const active = btn.dataset.side === pendingSide;
+        btn.classList.toggle('active', active);
+        btn.setAttribute('aria-checked', String(active));
+      }
+    }
+
+    if (this.dom.bossModalModeControl) {
+      for (const btn of this.dom.bossModalModeControl.querySelectorAll('.seg-btn')) {
+        const active = btn.dataset.mode === this.prefs.deathMode;
+        btn.classList.toggle('active', active);
+        btn.setAttribute('aria-checked', String(active));
+      }
+    }
+
+    if (this.dom.bossModalModeHint) {
+      this.dom.bossModalModeHint.textContent = this.prefs.deathMode === 'checkmate'
+        ? t('settings.deathModeHintCheckmate')
+        : t('settings.deathModeHintSouls');
+    }
+
+    if (this.dom.btnBossConfirm) {
+      const changed = pendingElo !== Number(this.prefs.bossElo) || pendingSide !== this.prefs.sideMode;
+      this.dom.btnBossConfirm.textContent = changed ? t('bossModal.challenge') : t('bossModal.done');
+      this.dom.btnBossConfirm.classList.toggle('is-challenge', changed);
     }
   }
 
@@ -819,10 +1072,8 @@ class ChesscryptApp {
 
     this.dom.btnMute.addEventListener('click', () => this._toggleMute());
 
-    this.dom.deathModeControl.addEventListener('click', (e) => {
-      const btn = e.target.closest('.seg-btn');
-      if (!btn || !btn.dataset.mode) return;
-      const nextMode = btn.dataset.mode === 'checkmate' ? 'checkmate' : 'blunder';
+    const setDeathMode = (modeVal) => {
+      const nextMode = modeVal === 'checkmate' ? 'checkmate' : 'blunder';
       const prevMode = this.prefs.deathMode;
       this.prefs.deathMode = nextMode;
       // Switching into Souls mode mid-game after unjudged moves breaks NO-HIT eligibility
@@ -850,14 +1101,85 @@ class ChesscryptApp {
       ) {
         this._primeBaselineEval();
       }
-      if (!this.dom.settingsModal?.open) {
+      if (!this.dom.settingsModal?.open && !this.dom.bossModal?.open) {
         this._showToast(
           this.prefs.deathMode === 'blunder'
             ? (this.prefs.flaskCap === 0 ? t('toast.soulsIronman') : t('toast.soulsMode'))
             : t('toast.checkmateMode')
         );
       }
+    };
+
+    this.dom.deathModeControl.addEventListener('click', (e) => {
+      const btn = e.target.closest('.seg-btn');
+      if (!btn || !btn.dataset.mode) return;
+      setDeathMode(btn.dataset.mode);
     });
+
+    if (this.dom.bossDropdownBtn && this.dom.bossDropdownMenu) {
+      this.dom.bossDropdownBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this._toggleBossDropdown();
+      });
+
+      this.dom.bossDropdownMenu.addEventListener('click', (e) => {
+        const opt = e.target.closest('.boss-dd-option');
+        if (!opt || !opt.dataset.elo) return;
+        this.prefs.bossElo = Number(opt.dataset.elo);
+        this.dom.bossSelect.value = String(this.prefs.bossElo);
+        this._savePrefs();
+        this._applyPrefsToUi();
+        this._renderBossLedger();
+        this._closeBossDropdown();
+        this.dom.bossDropdownBtn.focus();
+      });
+
+      this.dom.bossDropdown.addEventListener('keydown', (e) => {
+        const isOpen = !this.dom.bossDropdownMenu.classList.contains('hidden');
+        if (e.code === 'Escape' && isOpen) {
+          e.preventDefault();
+          e.stopPropagation();
+          this._closeBossDropdown();
+          this.dom.bossDropdownBtn.focus();
+          return;
+        }
+        if (!isOpen && (e.code === 'ArrowDown' || e.code === 'ArrowUp')) {
+          e.preventDefault();
+          this._toggleBossDropdown();
+          return;
+        }
+        if (isOpen && (e.code === 'ArrowDown' || e.code === 'ArrowUp' || e.code === 'Home' || e.code === 'End')) {
+          e.preventDefault();
+          const opts = [...this.dom.bossDropdownMenu.querySelectorAll('.boss-dd-option')];
+          if (!opts.length) return;
+          const curIdx = opts.indexOf(document.activeElement);
+          let nextIdx = curIdx >= 0 ? curIdx : opts.findIndex((o) => o.classList.contains('is-selected'));
+          if (e.code === 'ArrowDown') nextIdx = (nextIdx + 1) % opts.length;
+          else if (e.code === 'ArrowUp') nextIdx = (nextIdx - 1 + opts.length) % opts.length;
+          else if (e.code === 'Home') nextIdx = 0;
+          else if (e.code === 'End') nextIdx = opts.length - 1;
+          opts[nextIdx]?.focus();
+        }
+      });
+
+      this.dom.settingsModal?.addEventListener('pointerdown', (e) => {
+        if (this.dom.bossDropdown && !this.dom.bossDropdown.contains(e.target)) {
+          this._closeBossDropdown();
+        }
+      });
+    }
+
+    if (this.dom.sideModeControl) {
+      this.dom.sideModeControl.addEventListener('click', (e) => {
+        const btn = e.target.closest('.seg-btn');
+        if (!btn || !btn.dataset.side) return;
+        const val = btn.dataset.side;
+        this.prefs.sideMode = val === 'w' || val === 'b' ? val : 'random';
+        this.dom.sideSelect.value = this.prefs.sideMode;
+        this._savePrefs();
+        this._applyPrefsToUi();
+      });
+    }
 
     if (this.dom.strictnessControl) {
       this.dom.strictnessControl.addEventListener('click', (e) => {
@@ -1046,8 +1368,93 @@ class ChesscryptApp {
     this.dom.btnSettings.addEventListener('click', () => openSettings());
     this.dom.engineStatusPill.addEventListener('click', () => openSettings({ scrollTarget: 'settingsSecLedger' }));
     this.dom.flaskBadge.addEventListener('click', () => openSettings({ scrollTarget: 'settingHourglasses' }));
+    const openBossModal = () => {
+      this._closeStylePopover();
+      this._closeBossDropdown();
+      this._bossModalPending = {
+        bossElo: Number(this.prefs.bossElo),
+        sideMode: this.prefs.sideMode
+      };
+      this._renderBossModalState();
+      if (this.dom.bossModal && !this.dom.bossModal.open) {
+        this.dom.bossModal.showModal();
+      }
+    };
+    const closeBossModal = () => {
+      if (this.dom.bossModal?.open) {
+        this.dom.bossModal.close();
+      }
+    };
+
     if (this.dom.matchBarBtn) {
-      this.dom.matchBarBtn.addEventListener('click', () => openSettings({ scrollTarget: 'top' }));
+      this.dom.matchBarBtn.addEventListener('click', () => openBossModal());
+    }
+    if (this.dom.btnCloseBossX) {
+      this.dom.btnCloseBossX.addEventListener('click', closeBossModal);
+    }
+    if (this.dom.bossModal) {
+      this.dom.bossModal.addEventListener('click', (e) => {
+        if (e.target === this.dom.bossModal) closeBossModal();
+      });
+      this.dom.bossModal.addEventListener('close', () => {
+        this._bossModalPending = null;
+      });
+    }
+    if (this.dom.bossRosterGrid) {
+      this.dom.bossRosterGrid.addEventListener('click', (e) => {
+        const card = e.target.closest('.boss-card');
+        if (!card || !card.dataset.elo) return;
+        if (!this._bossModalPending) {
+          this._bossModalPending = { bossElo: Number(this.prefs.bossElo), sideMode: this.prefs.sideMode };
+        }
+        this._bossModalPending.bossElo = Number(card.dataset.elo);
+        this._renderBossModalState();
+      });
+    }
+    if (this.dom.bossModalSideControl) {
+      this.dom.bossModalSideControl.addEventListener('click', (e) => {
+        const btn = e.target.closest('.seg-btn');
+        if (!btn || !btn.dataset.side) return;
+        if (!this._bossModalPending) {
+          this._bossModalPending = { bossElo: Number(this.prefs.bossElo), sideMode: this.prefs.sideMode };
+        }
+        const val = btn.dataset.side;
+        this._bossModalPending.sideMode = val === 'w' || val === 'b' ? val : 'random';
+        this._renderBossModalState();
+      });
+    }
+    if (this.dom.bossModalModeControl) {
+      this.dom.bossModalModeControl.addEventListener('click', (e) => {
+        const btn = e.target.closest('.seg-btn');
+        if (!btn || !btn.dataset.mode) return;
+        setDeathMode(btn.dataset.mode);
+      });
+    }
+    if (this.dom.btnBossOpenSettings) {
+      this.dom.btnBossOpenSettings.addEventListener('click', () => {
+        closeBossModal();
+        openSettings();
+      });
+    }
+    if (this.dom.btnBossConfirm) {
+      this.dom.btnBossConfirm.addEventListener('click', () => {
+        const pending = this._bossModalPending;
+        const changed = pending && (pending.bossElo !== Number(this.prefs.bossElo) || pending.sideMode !== this.prefs.sideMode);
+        if (changed) {
+          this.prefs.bossElo = pending.bossElo;
+          this.prefs.sideMode = pending.sideMode;
+          this.dom.bossSelect.value = String(this.prefs.bossElo);
+          this.dom.sideSelect.value = this.prefs.sideMode;
+          this._savePrefs();
+          this._applyPrefsToUi();
+          this._renderBossLedger();
+          closeBossModal();
+          this._playAudio('playRestart');
+          this.startFreshGame();
+        } else {
+          closeBossModal();
+        }
+      });
     }
     if (this.dom.bossStyleBadge) {
       this.dom.bossStyleBadge.addEventListener('click', (e) => {
@@ -1083,7 +1490,15 @@ class ChesscryptApp {
     this.dom.settingsModal.addEventListener('click', (e) => {
       if (e.target === this.dom.settingsModal) closeSettings();
     });
+    this.dom.settingsModal.addEventListener('cancel', (e) => {
+      if (this.dom.bossDropdownMenu && !this.dom.bossDropdownMenu.classList.contains('hidden')) {
+        e.preventDefault();
+        this._closeBossDropdown();
+        this.dom.bossDropdownBtn?.focus();
+      }
+    });
     this.dom.settingsModal.addEventListener('close', () => {
+      this._closeBossDropdown();
       const snap = this._settingsOpenSnapshot;
       this._settingsOpenSnapshot = null;
       if (snap && (snap.bossElo !== this.prefs.bossElo || snap.sideMode !== this.prefs.sideMode)) {
@@ -1210,7 +1625,7 @@ class ChesscryptApp {
 
     // Keyboard shortcuts
     window.addEventListener('keydown', (e) => {
-      if (e.repeat || this.dom.settingsModal.open || this.dom.helpModal?.open) return;
+      if (e.repeat || this.dom.settingsModal.open || this.dom.helpModal?.open || this.dom.bossModal?.open) return;
       const tag = e.target?.tagName;
       if (tag === 'SELECT' || tag === 'INPUT' || tag === 'TEXTAREA') return;
 

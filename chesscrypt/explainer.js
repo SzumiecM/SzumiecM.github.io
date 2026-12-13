@@ -17,7 +17,7 @@ import {
   pieceForm,
   yourPiecePl,
   withPieceInsPl
-} from './i18n.js?v=13';
+} from './i18n.js?v=14';
 
 const PIECE_VALUES = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
 

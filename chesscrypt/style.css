@@ -1304,7 +1304,7 @@ body {
   inset: 0;
   width: 100%;
   height: 100%;
-  z-index: 4;
+  z-index: 5;
   pointer-events: none;
 }
 
@@ -2579,6 +2579,464 @@ body {
   color: var(--text-main);
 }
 
+/* =========================================================
+   Custom Dark-Fantasy Boss Dropdown & Side Segmented Control
+   (Zero generic OS <select> popups)
+   ========================================================= */
+.match-setup-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+}
+
+.boss-dropdown {
+  position: relative;
+  width: 100%;
+}
+
+.boss-dropdown.is-open {
+  z-index: 20;
+}
+
+.boss-dd-trigger {
+  appearance: none;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  border: 1px solid #34333c;
+  background: linear-gradient(180deg, #1f1f26, #17171d);
+  box-shadow: inset 0 1px 0 var(--border-hairline), 0 2px 8px rgba(0, 0, 0, 0.35);
+  color: var(--text-main);
+  cursor: pointer;
+  text-align: left;
+  transition: border-color 0.16s ease, background 0.16s ease, box-shadow 0.16s ease;
+}
+
+.boss-dd-trigger:hover,
+.boss-dd-trigger:focus-visible,
+.boss-dropdown.is-open .boss-dd-trigger {
+  border-color: var(--gold-border-strong);
+  background: linear-gradient(180deg, #25242c, #1b1b22);
+  box-shadow: inset 0 1px 0 var(--border-hairline), 0 0 0 1px rgba(198, 156, 78, 0.18);
+  outline: none;
+}
+
+.boss-dd-icon {
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+  background: var(--bg-inset);
+  border: 1px solid var(--border-subtle);
+  color: var(--gold-bright);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.boss-dd-icon svg {
+  width: 16px;
+  height: 16px;
+}
+
+.boss-dd-text {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.boss-dd-name {
+  font-family: var(--font-serif);
+  font-size: 0.96rem;
+  font-weight: 500;
+  color: var(--text-main);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.boss-dd-elo {
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--gold-bright);
+  padding: 2px 7px;
+  border-radius: 5px;
+  background: var(--gold-soft);
+  border: 1px solid var(--gold-border);
+  flex-shrink: 0;
+}
+
+.boss-dd-chevron {
+  width: 14px;
+  height: 14px;
+  color: var(--text-sub);
+  flex-shrink: 0;
+  transition: transform 0.2s ease, color 0.16s ease;
+}
+
+.boss-dropdown.is-open .boss-dd-chevron {
+  transform: rotate(180deg);
+  color: var(--gold-bright);
+}
+
+.boss-dd-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  right: 0;
+  z-index: 25;
+  list-style: none;
+  padding: 5px;
+  border-radius: 12px;
+  background: #121216;
+  border: 1px solid var(--border-strong);
+  box-shadow:
+    inset 0 1px 0 var(--border-hairline),
+    0 20px 48px rgba(0, 0, 0, 0.85);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  max-height: 280px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
+  animation: pmReveal 0.14s ease forwards;
+}
+
+.boss-dd-option {
+  appearance: none;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 7px 9px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-sub);
+  cursor: pointer;
+  text-align: left;
+  transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+}
+
+.boss-dd-option:hover,
+.boss-dd-option:focus-visible {
+  background: rgba(237, 233, 223, 0.06);
+  color: var(--text-main);
+  outline: none;
+}
+
+.boss-dd-option.is-selected {
+  background: linear-gradient(180deg, #2d2924, #22201d);
+  border-color: rgba(212, 170, 92, 0.58);
+  color: #faf7f0;
+}
+
+.boss-dd-opt-icon {
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  background: rgba(237, 233, 223, 0.04);
+  border: 1px solid var(--border-hairline);
+  color: var(--text-sub);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.boss-dd-option.is-selected .boss-dd-opt-icon {
+  color: var(--gold-bright);
+  border-color: var(--gold-border);
+  background: var(--gold-soft);
+}
+
+.boss-dd-opt-icon svg {
+  width: 14px;
+  height: 14px;
+}
+
+.boss-dd-opt-name {
+  font-family: var(--font-serif);
+  font-size: 0.9rem;
+  flex: 1 1 auto;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.boss-dd-opt-elo {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-dim);
+  flex-shrink: 0;
+}
+
+.boss-dd-option.is-selected .boss-dd-opt-elo {
+  color: var(--gold-bright);
+}
+
+/* Visual Side Swatches inside 3-Way Play Side Control */
+.side-segmented .seg-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+.side-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  display: inline-block;
+}
+
+.side-dot-white {
+  background: #ede9df;
+  border: 1px solid rgba(11, 11, 14, 0.45);
+  box-shadow: 0 0 0 1px rgba(237, 233, 223, 0.25);
+}
+
+.side-dot-black {
+  background: #141418;
+  border: 1.5px solid #9c968c;
+}
+
+.side-dot-random {
+  background: linear-gradient(90deg, #ede9df 50%, #191920 50%);
+  border: 1px solid #9c968c;
+}
+
+/* =========================================================
+   Dedicated Boss Selection & Match Setup Modal (#bossModal)
+   ========================================================= */
+.modal-dialog-wide {
+  max-width: 580px;
+}
+
+.modal-header-title-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.modal-subtitle {
+  font-size: 0.75rem;
+  color: var(--text-sub);
+}
+
+.boss-modal-body {
+  gap: 14px;
+}
+
+.boss-roster-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.boss-card {
+  appearance: none;
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 11px;
+  border-radius: 11px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-elevated);
+  box-shadow: inset 0 1px 0 var(--border-hairline);
+  color: var(--text-main);
+  cursor: pointer;
+  text-align: left;
+  min-width: 0;
+  transition: border-color 0.16s ease, background 0.16s ease, transform 0.14s ease, box-shadow 0.16s ease;
+}
+
+.boss-card:hover,
+.boss-card:focus-visible {
+  border-color: var(--gold-border);
+  background: #22222a;
+  transform: translateY(-1px);
+  outline: none;
+}
+
+.boss-card:active {
+  transform: translateY(0);
+}
+
+.boss-card.is-selected {
+  background: linear-gradient(180deg, #302c25 0%, #22201d 100%);
+  border-color: rgba(212, 170, 92, 0.72);
+  box-shadow:
+    inset 0 1px 0 rgba(240, 221, 176, 0.22),
+    0 4px 16px rgba(0, 0, 0, 0.45);
+}
+
+/* Apex 2000 Sovereign boss spans full width as the crowning encounter */
+.boss-card-apex {
+  grid-column: 1 / -1;
+}
+
+.boss-card-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  background: var(--bg-inset);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-sub);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  transition: color 0.16s ease, border-color 0.16s ease, background 0.16s ease;
+}
+
+.boss-card-icon svg {
+  width: 19px;
+  height: 19px;
+}
+
+.boss-card:hover .boss-card-icon {
+  color: var(--text-main);
+}
+
+.boss-card.is-selected .boss-card-icon {
+  color: var(--gold-bright);
+  background: var(--gold-soft);
+  border-color: var(--gold-border);
+}
+
+.boss-card-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.boss-card-name-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.boss-card-name {
+  font-family: var(--font-serif);
+  font-size: 0.94rem;
+  font-weight: 500;
+  color: var(--text-main);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.boss-card-active-tag {
+  font-family: var(--font-mono);
+  font-size: 0.56rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: rgba(237, 233, 223, 0.09);
+  border: 1px solid var(--border-strong);
+  color: var(--text-sub);
+  flex-shrink: 0;
+}
+
+.boss-card.is-selected .boss-card-active-tag {
+  background: var(--gold-soft);
+  border-color: var(--gold-border);
+  color: var(--gold-pale);
+}
+
+.boss-card-meta {
+  font-family: var(--font-mono);
+  font-size: 0.67rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-dim);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.boss-card.is-selected .boss-card-meta {
+  color: var(--text-sub);
+}
+
+.boss-card-elo {
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-sub);
+  padding: 3px 7px;
+  border-radius: 6px;
+  background: var(--bg-inset);
+  border: 1px solid var(--border-subtle);
+  flex-shrink: 0;
+}
+
+.boss-card.is-selected .boss-card-elo {
+  color: var(--gold-pale);
+  background: var(--gold-soft);
+  border-color: var(--gold-border);
+}
+
+.boss-modifiers-grid {
+  display: grid;
+  grid-template-columns: 1.25fr 1fr;
+  gap: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border-hairline);
+}
+
+.boss-mod-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.boss-mod-label {
+  font-family: var(--font-mono);
+  font-size: 0.65rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--text-sub);
+}
+
+.boss-mode-hint {
+  margin-top: -6px;
+}
+
+.primary-btn.is-challenge {
+  background: linear-gradient(180deg, #b88c40, #8a6425);
+  border-color: var(--gold-bright);
+  color: #0d0c0a;
+  box-shadow: inset 0 1px 0 rgba(255, 245, 220, 0.34), 0 2px 14px rgba(198, 156, 78, 0.28);
+}
+
+.primary-btn.is-challenge:hover,
+.primary-btn.is-challenge:focus-visible {
+  background: linear-gradient(180deg, #caa052, #9b722c);
+  color: #0d0c0a;
+  box-shadow: inset 0 1px 0 rgba(255, 245, 220, 0.4), 0 0 18px rgba(198, 156, 78, 0.36);
+}
+
 .segmented {
   display: inline-flex;
   background: #09090c;
@@ -3804,6 +4262,21 @@ body {
     gap: 4px;
     padding-top: 0;
   }
+
+  .boss-roster-grid,
+  .boss-modifiers-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .boss-card {
+    padding: 8px 10px;
+    gap: 9px;
+  }
+
+  .boss-card-icon {
+    width: 30px;
+    height: 30px;
+  }
 }
 
 @media (max-width: 460px) {
@@ -3860,6 +4333,7 @@ body {
   .souls-prompt,
   .postmortem-panel,
   .boss-style-popover,
+  .boss-dd-menu,
   .turn-pill,
   .flask-badge.spent,
   .modal-dialog[open] .modal-card,
@@ -3873,6 +4347,8 @@ body {
   .pm-steps-chevron,
   .icon-btn svg,
   .undo-hourglass-icon,
+  .boss-dd-chevron,
+  .boss-card,
   .rail-lockup,
   .sb-piece {
     transition: none !important;

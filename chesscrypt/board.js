@@ -7,7 +7,7 @@
  */
 
 import { algebraicToSq, sqToAlgebraic } from './chess.js';
-import { t, pieceForm } from './i18n.js?v=13';
+import { t, pieceForm } from './i18n.js?v=14';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const FILES = 'abcdefgh';
@@ -236,7 +236,7 @@ export class SoulsBoard {
 
       const dx = ((fVis & 7) - (tVis & 7)) * sqSize;
       const dy = ((fVis >> 3) - (tVis >> 3)) * sqSize;
-      sqEl.style.zIndex = '6';
+      pieceEl.style.zIndex = '4';
       const anim = pieceEl.animate(
         [
           { transform: `translate(${dx}px, ${dy}px)` },
@@ -245,7 +245,7 @@ export class SoulsBoard {
         { duration, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
       );
       const clearZ = () => {
-        if (sqEl.style.zIndex === '6') sqEl.style.zIndex = '';
+        if (pieceEl.style.zIndex === '4') pieceEl.style.zIndex = '';
       };
       anim.onfinish = clearZ;
       anim.oncancel = clearZ;

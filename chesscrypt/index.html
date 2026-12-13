@@ -30,7 +30,7 @@
   <meta name="twitter:title" content="Chess Crypt — Human-Like Bosses, Zero Mercy">
   <meta name="twitter:description" content="Soulslike chess against local Maia-3 neural bosses with a Stockfish WASM blunder judge, Hourglass rewinds, procedural Web Audio, and no-hit runs.">
   <link rel="icon" href="logo.svg?v=3">
-  <link rel="stylesheet" href="style.css?v=15">
+  <link rel="stylesheet" href="style.css?v=17">
 </head>
 
 <body>
@@ -326,10 +326,21 @@
               <span class="setting-label" data-i18n="settings.bossSideMode">Boss, Side &amp; Mode</span>
               <span class="setting-sub" data-i18n="settings.bossSideModeSub">Choose your Maia-3 boss tier, color, and stakes</span>
             </div>
-            <div class="match-setup-row">
-              <label class="select-wrap select-boss" title="Select Boss Elo" data-i18n-title="settings.bossEloTitle">
-                <span class="sr-only" data-i18n="settings.bossEloAria">Boss Elo</span>
-                <select id="bossSelect" aria-label="Boss Elo" data-i18n-aria="settings.bossEloAria">
+            <div class="match-setup-stack">
+              <!-- Custom Dark-Fantasy Boss Dropdown (synced with hidden #bossSelect) -->
+              <div class="boss-dropdown" id="bossDropdown">
+                <button type="button" id="bossDropdownBtn" class="boss-dd-trigger" aria-haspopup="listbox" aria-expanded="false" aria-controls="bossDropdownMenu" title="Select Boss Elo" data-i18n-title="settings.bossEloTitle" data-i18n-aria="settings.bossEloAria">
+                  <span class="boss-dd-icon" id="bossDropdownIcon" aria-hidden="true"></span>
+                  <span class="boss-dd-text">
+                    <span class="boss-dd-name" id="bossDropdownName">Cathedral Bishop</span>
+                    <span class="boss-dd-elo" id="bossDropdownElo">1000</span>
+                  </span>
+                  <svg class="boss-dd-chevron" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <polyline points="4 6 8 10 12 6"/>
+                  </svg>
+                </button>
+                <ul class="boss-dd-menu hidden" id="bossDropdownMenu" role="listbox" aria-label="Boss Elo" data-i18n-aria="settings.bossEloAria"></ul>
+                <select id="bossSelect" class="sr-only" tabindex="-1" aria-hidden="true" aria-label="Boss Elo" data-i18n-aria="settings.bossEloAria">
                   <option value="600">600 · Hollow Pawn</option>
                   <option value="800">800 · Crypt Knight</option>
                   <option value="1000" selected>1000 · Cathedral Bishop</option>
@@ -338,22 +349,28 @@
                   <option value="1800">1800 · Ashen King</option>
                   <option value="2000">2000 · Obsidian Sovereign</option>
                 </select>
-                <svg class="select-chevron" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <polyline points="4 6 8 10 12 6"/>
-                </svg>
-              </label>
+              </div>
 
-              <label class="select-wrap select-compact" title="Play as Random, White, or Black" data-i18n-title="settings.sideTitle">
-                <span class="sr-only" data-i18n="settings.sideAria">Play side</span>
-                <select id="sideSelect" aria-label="Play side" data-i18n-aria="settings.sideAria">
-                  <option value="random" selected data-i18n="settings.sideRandom">Random</option>
-                  <option value="w" data-i18n="settings.sideWhite">White</option>
-                  <option value="b" data-i18n="settings.sideBlack">Black</option>
-                </select>
-                <svg class="select-chevron" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <polyline points="4 6 8 10 12 6"/>
-                </svg>
-              </label>
+              <!-- Custom 3-Way Play Side Control (synced with hidden #sideSelect) -->
+              <div class="segmented segmented-sm side-segmented" id="sideModeControl" role="radiogroup" aria-label="Play side" title="Play as Random, White, or Black" data-i18n-aria="settings.sideAria" data-i18n-title="settings.sideTitle">
+                <button type="button" class="seg-btn active" data-side="random" role="radio" aria-checked="true">
+                  <span class="side-dot side-dot-random" aria-hidden="true"></span>
+                  <span data-i18n="settings.sideRandom">Random</span>
+                </button>
+                <button type="button" class="seg-btn" data-side="w" role="radio" aria-checked="false">
+                  <span class="side-dot side-dot-white" aria-hidden="true"></span>
+                  <span data-i18n="settings.sideWhite">White</span>
+                </button>
+                <button type="button" class="seg-btn" data-side="b" role="radio" aria-checked="false">
+                  <span class="side-dot side-dot-black" aria-hidden="true"></span>
+                  <span data-i18n="settings.sideBlack">Black</span>
+                </button>
+              </div>
+              <select id="sideSelect" class="sr-only" tabindex="-1" aria-hidden="true" aria-label="Play side" data-i18n-aria="settings.sideAria">
+                <option value="random" selected data-i18n="settings.sideRandom">Random</option>
+                <option value="w" data-i18n="settings.sideWhite">White</option>
+                <option value="b" data-i18n="settings.sideBlack">Black</option>
+              </select>
             </div>
             <div class="segmented segmented-sm" id="deathModeControl" role="radiogroup" aria-label="Death Rule Mode" data-i18n-aria="settings.deathModeAria">
               <button type="button" class="seg-btn active" data-mode="blunder" role="radio" aria-checked="true" title="Blunders &amp; Slow Bleed trigger YOU FELL — spend an Hourglass to rewind, or Restart Fight" data-i18n="stage.modeSouls" data-i18n-title="settings.modeSoulsTitle">
@@ -628,7 +645,58 @@
     </div>
   </dialog>
 
-  <script type="module" src="app.js?v=18"></script>
+  <!-- Dedicated Boss Selection & Match Setup Modal -->
+  <dialog id="bossModal" class="modal-dialog modal-dialog-wide" aria-labelledby="bossModalHeading">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div class="modal-header-title-wrap">
+          <h2 id="bossModalHeading" data-i18n="bossModal.heading">Choose Boss</h2>
+          <span class="modal-subtitle" data-i18n="bossModal.subtitle">Select your Maia-3 opponent, side, and ruleset</span>
+        </div>
+        <button type="button" id="btnCloseBossX" class="modal-close" aria-label="Close" data-i18n-aria="settings.closeAria">✕</button>
+      </div>
+
+      <div class="modal-body boss-modal-body">
+        <div class="boss-roster-grid" id="bossRosterGrid" role="radiogroup" aria-label="Boss Roster" data-i18n-aria="bossModal.rosterAria"></div>
+
+        <div class="boss-modifiers-grid">
+          <div class="boss-mod-group">
+            <span class="boss-mod-label" data-i18n="bossModal.sideLabel">Play Side</span>
+            <div class="segmented segmented-sm side-segmented" id="bossModalSideControl" role="radiogroup" aria-label="Play side" data-i18n-aria="settings.sideAria">
+              <button type="button" class="seg-btn active" data-side="random" role="radio" aria-checked="true">
+                <span class="side-dot side-dot-random" aria-hidden="true"></span>
+                <span data-i18n="settings.sideRandom">Random</span>
+              </button>
+              <button type="button" class="seg-btn" data-side="w" role="radio" aria-checked="false">
+                <span class="side-dot side-dot-white" aria-hidden="true"></span>
+                <span data-i18n="settings.sideWhite">White</span>
+              </button>
+              <button type="button" class="seg-btn" data-side="b" role="radio" aria-checked="false">
+                <span class="side-dot side-dot-black" aria-hidden="true"></span>
+                <span data-i18n="settings.sideBlack">Black</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="boss-mod-group">
+            <span class="boss-mod-label" data-i18n="bossModal.modeLabel">Rules</span>
+            <div class="segmented segmented-sm" id="bossModalModeControl" role="radiogroup" aria-label="Death Rule Mode" data-i18n-aria="settings.deathModeAria">
+              <button type="button" class="seg-btn active" data-mode="blunder" role="radio" aria-checked="true" data-i18n="stage.modeSouls">Souls</button>
+              <button type="button" class="seg-btn" data-mode="checkmate" role="radio" aria-checked="false" data-i18n="stage.modeCheckmate">Checkmate</button>
+            </div>
+          </div>
+        </div>
+        <span class="setting-sub boss-mode-hint" id="bossModalModeHint"></span>
+      </div>
+
+      <div class="modal-footer">
+        <button type="button" id="btnBossOpenSettings" class="ghost-btn" data-i18n="bossModal.openSettings">Settings</button>
+        <button type="button" id="btnBossConfirm" class="primary-btn" data-i18n="bossModal.done">Done</button>
+      </div>
+    </div>
+  </dialog>
+
+  <script type="module" src="app.js?v=20"></script>
 </body>
 
 </html>
