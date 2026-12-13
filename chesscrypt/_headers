@@ -1,5 +1,14 @@
+/*
+  X-Frame-Options: DENY
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: no-referrer
+
 https://:worker.:subdomain.workers.dev/*
   X-Robots-Tag: noindex
 
 /vendor/*
   Cache-Control: public, max-age=604800
+
+/vendor/maia3-meta.json
+  ! Cache-Control
+  Cache-Control: public, max-age=0, must-revalidate

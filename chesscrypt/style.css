@@ -118,19 +118,6 @@ body {
   min-width: 0;
 }
 
-.brand {
-  display: inline-flex;
-  align-items: center;
-  text-decoration: none;
-  color: inherit;
-  flex-shrink: 0;
-}
-
-.brand-title-link {
-  text-decoration: none;
-  color: inherit;
-}
-
 .brand-icon {
   width: 34px;
   height: 34px;
@@ -139,12 +126,7 @@ body {
   border: 1px solid rgba(220, 38, 38, 0.3);
   display: grid;
   place-items: center;
-  transition: transform 0.2s ease, border-color 0.2s ease;
-}
-
-.brand:hover .brand-icon {
-  transform: scale(1.05);
-  border-color: rgba(239, 68, 68, 0.65);
+  flex-shrink: 0;
 }
 
 .brand-icon svg {
