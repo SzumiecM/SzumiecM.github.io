@@ -7,7 +7,7 @@
  */
 
 import { Chess, START_FEN } from './chess.js';
-import { SoulsBoard } from './board.js?v=18';
+import { SoulsBoard } from './board.js?v=19';
 import { SoulsAudio } from './audio.js?v=5';
 import { Maia3Engine, computeBossMoveTags } from './maia.js?v=8';
 import { StockfishJudge, evalForColor, evalWinProb, detectBlunder } from './judge.js?v=6';
@@ -18,7 +18,7 @@ import {
   buildGameHistorySteps,
   hasImmediateTacticalRefutation,
   formatGameSummaryForClipboard
-} from './explainer.js?v=15';
+} from './explainer.js?v=16';
 import {
   BOSS_ROSTER,
   BOSS_STYLE_IDS,
@@ -34,7 +34,7 @@ import {
   pluralPl,
   pluralEn,
   applyDomTranslations
-} from './i18n.js?v=15';
+} from './i18n.js?v=16';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -247,9 +247,16 @@ class ChesscryptApp {
       onMove: (moveSpec) => this._handlePlayerMove(moveSpec)
     });
 
-    this._applyPrefsToUi();
     this._bindUi();
     this._restoreOrStartRun();
+    if (this.dom.appShell) {
+      // Flush hydrated geometry/widths while transitions are disabled before revealing
+      void this.dom.appShell.offsetWidth;
+      this.dom.appShell.classList.remove('app-hydrating');
+    }
+    if (this.prefs.coffeeThanksPending && !document.hidden) {
+      this._flushPendingCoffeeThanks();
+    }
     this._bootEngines();
   }
 
@@ -315,6 +322,13 @@ class ChesscryptApp {
       btnUndo: id('btnUndo'),
       btnResign: id('btnResign'),
       btnCopyPgn: id('btnCopyPgn'),
+      coffeeBanner: id('coffeeBanner'),
+      coffeeBannerLink: id('coffeeBannerLink'),
+      coffeeBannerLabel: id('coffeeBannerLabel'),
+      btnDismissCoffee: id('btnDismissCoffee'),
+      legalCoffeeLink: id('legalCoffeeLink'),
+      helpSupportLink: id('helpSupportLink'),
+      helpSupportLabel: id('helpSupportLabel'),
       soulsOverlay: id('soulsOverlay'),
       overlayTag: id('overlayTag'),
       overlayTitle: id('overlayTitle'),
@@ -464,11 +478,22 @@ class ChesscryptApp {
       showVitalityEval: Boolean(raw?.showVitalityEval),
       flaskCap: validFlasks.has(rawFlask) ? rawFlask : 3,
       bossPace,
-      bossStyles: Boolean(raw?.bossStyles),
+      bossStyles: raw?.bossStyles !== undefined ? Boolean(raw.bossStyles) : true,
       displayMode,
       locale,
       showThreat: Boolean(raw?.showThreat),
-      muted: Boolean(raw?.muted)
+      muted: Boolean(raw?.muted),
+      coffeeThanked: Boolean(raw?.coffeeThanked),
+      coffeeThanksPending: Boolean(raw?.coffeeThanksPending),
+      coffeeDismissedUntil: Number.isFinite(Number(raw?.coffeeDismissedUntil))
+        ? Math.floor(Number(raw.coffeeDismissedUntil))
+        : 0,
+      firstSeenAt: Number.isFinite(Number(raw?.firstSeenAt)) && Number(raw.firstSeenAt) > 0
+        ? Math.floor(Number(raw.firstSeenAt))
+        : 0,
+      totalPlayerMoves: Number.isFinite(Number(raw?.totalPlayerMoves)) && Number(raw.totalPlayerMoves) > 0
+        ? Math.floor(Number(raw.totalPlayerMoves))
+        : 0
     };
   }
 
@@ -515,17 +540,118 @@ class ChesscryptApp {
     }
   }
 
+  _compactMoveObj(m) {
+    if (!m || typeof m !== 'object') return m;
+    return {
+      from: m.from,
+      to: m.to,
+      fromAlg: m.fromAlg,
+      toAlg: m.toAlg,
+      piece: m.piece,
+      color: m.color,
+      captured: m.captured ?? null,
+      promotion: m.promotion ?? null,
+      san: m.san,
+      uci: m.uci,
+      ...(m.flags ? { flags: m.flags } : {})
+    };
+  }
+
+  _compactMoveEvalLog(log) {
+    if (!Array.isArray(log) || log.length === 0) return [];
+    return log.map((e) => ({
+      plyIndex: e.plyIndex,
+      moveNumber: e.moveNumber,
+      played: this._compactMoveObj(e.played),
+      fenBefore: e.fenBefore,
+      fenAfter: e.fenAfter,
+      prevCp: e.prevCp ?? null,
+      currCp: e.currCp ?? null,
+      prevMate: e.prevMate ?? null,
+      currMate: e.currMate ?? null,
+      winDrop: e.winDrop ?? 0,
+      dropCp: e.dropCp ?? 0,
+      missedBestUci: e.missedBestUci ?? null,
+      missedBestPv: Array.isArray(e.missedBestPv) ? e.missedBestPv.slice(0, 8) : [],
+      punishUci: e.punishUci ?? null,
+      punishPv: Array.isArray(e.punishPv) ? e.punishPv.slice(0, 8) : [],
+      ...(e.isBlunder ? { isBlunder: true } : {}),
+      ...(e.isMissedWin ? { isMissedWin: true } : {}),
+      reason: e.reason ?? null
+    }));
+  }
+
+  _serializePostMortemSnapshot() {
+    const pm = this.postMortem;
+    if (!pm) return null;
+    const base = {
+      stepIndex: Number.isFinite(pm.stepIndex) ? pm.stepIndex : 0,
+      viewingGame: Boolean(pm.viewingGame),
+      viewingAlt: Boolean(pm.viewingAlt),
+      stepsExpanded: Boolean(pm.stepsExpanded)
+    };
+    if (pm.isBlunder && pm.blunderCtx) {
+      const c = pm.blunderCtx;
+      return {
+        ...base,
+        type: 'blunder',
+        ctx: {
+          played: this._compactMoveObj(c.played),
+          moveNumber: c.moveNumber,
+          fenBefore: c.fenBefore,
+          fenAfter: c.fenAfter,
+          verdict: c.verdict,
+          bossElo: c.bossElo,
+          bossStyle: c.bossStyle ?? null
+        }
+      };
+    }
+    if (pm.isBleedOut && pm.bleedCtx) {
+      const c = pm.bleedCtx;
+      return {
+        ...base,
+        type: 'bleedout',
+        ctx: {
+          currentFen: c.currentFen,
+          currentCp: c.currentCp ?? null,
+          currentMate: c.currentMate ?? null,
+          bossElo: c.bossElo,
+          bossStyle: c.bossStyle ?? null,
+          finalEval: c.finalEval ?? null
+        }
+      };
+    }
+    if (pm.gameEndCtx) {
+      const c = pm.gameEndCtx;
+      return {
+        ...base,
+        type: 'gameEnd',
+        ctx: {
+          kind: c.kind,
+          reason: c.reason ?? null,
+          earnedNoHit: Boolean(c.earnedNoHit),
+          moveCount: c.moveCount ?? 1,
+          bossElo: c.bossElo,
+          bossStyle: c.bossStyle ?? null,
+          currentFen: c.currentFen,
+          lastLoggedCp: c.lastLoggedCp ?? null,
+          lastLoggedMate: c.lastLoggedMate ?? null,
+          finalEval: c.finalEval ?? null
+        }
+      };
+    }
+    return null;
+  }
+
   _saveActiveRun() {
-    if (
-      this.chess.isGameOver() ||
-      (this.postMortem && (!this.postMortem.allowResume || this.postMortem.kind === 'died'))
-    ) {
+    const pmSnapshot = this._serializePostMortemSnapshot();
+    if (!pmSnapshot && this.chess.isGameOver()) {
       return;
     }
     // Don't persist an unplayed opening position (even after Boss's automatic 1st move as White)
     // so reloading before the player acts re-evaluates Random side cleanly.
     const minPlayerPlies = this.prefs.playerColor === 'b' ? 2 : 1;
-    if (this.chess.history.length < minPlayerPlies && this.flasksSpent === 0) {
+    if (!pmSnapshot && this.chess.history.length < minPlayerPlies && this.flasksSpent === 0) {
       this._clearActiveRun();
       return;
     }
@@ -540,7 +666,13 @@ class ChesscryptApp {
         noHitEligible: this.noHitEligible,
         flasksLeft: this.flasksLeft,
         flasksSpent: this.flasksSpent,
-        runFlaskCap: this.runFlaskCap
+        runFlaskCap: this.runFlaskCap,
+        moveEvalLog: this._compactMoveEvalLog(this.moveEvalLog),
+        deepLostStreak: this.deepLostStreak,
+        lastVitalityEval: this.lastVitalityEval
+          ? { cp: this.lastVitalityEval.cp ?? null, mate: this.lastVitalityEval.mate ?? null }
+          : null,
+        ...(pmSnapshot ? { postMortemSnapshot: pmSnapshot } : {})
       };
       localStorage.setItem(STORAGE_RUN_KEY, JSON.stringify(payload));
     } catch {
@@ -926,6 +1058,110 @@ class ChesscryptApp {
       this.dom.matchModeTag.classList.toggle('is-checkmate', isCheckmate);
     }
     this._renderStats();
+    this._syncSupportLinks();
+  }
+
+  _resolveSupportTarget() {
+    let isPoland = this.prefs?.locale === 'pl';
+    if (!isPoland) {
+      try {
+        if (Intl.DateTimeFormat().resolvedOptions().timeZone === 'Europe/Warsaw') {
+          isPoland = true;
+        }
+      } catch {
+        // Ignore Intl errors in constrained environments
+      }
+    }
+    if (!isPoland && typeof navigator !== 'undefined') {
+      const langs = Array.isArray(navigator.languages) && navigator.languages.length > 0
+        ? navigator.languages
+        : [navigator.language];
+      if (langs.some((l) => /^pl\b/i.test(l || ''))) {
+        isPoland = true;
+      }
+    }
+    return isPoland
+      ? { url: 'https://suppi.pl/szumiecm', provider: 'Suppi' }
+      : { url: 'https://ko-fi.com/szumiecm', provider: 'Ko-fi' };
+  }
+
+  _syncSupportLinks() {
+    const { url, provider } = this._resolveSupportTarget();
+    const title = t('coffee.btnTitle', { provider });
+    if (this.dom.coffeeBannerLink) {
+      this.dom.coffeeBannerLink.href = url;
+      this.dom.coffeeBannerLink.title = title;
+    }
+    if (this.dom.coffeeBannerLabel) {
+      this.dom.coffeeBannerLabel.textContent = t('coffee.btnLabel', { provider });
+    }
+    if (this.dom.legalCoffeeLink) {
+      this.dom.legalCoffeeLink.href = url;
+      this.dom.legalCoffeeLink.title = title;
+    }
+    if (this.dom.helpSupportLink) {
+      this.dom.helpSupportLink.href = url;
+      this.dom.helpSupportLink.title = title;
+    }
+    if (this.dom.helpSupportLabel) {
+      this.dom.helpSupportLabel.textContent = t('help.supportBtn', { provider });
+    }
+    this._syncCoffeeBannerVisibility();
+  }
+
+  _shouldShowCoffeeBanner() {
+    if (this.prefs.coffeeThanked) return false;
+    if (this.prefs.coffeeDismissedUntil && Date.now() < this.prefs.coffeeDismissedUntil) {
+      return false;
+    }
+    const isActiveDefeatPm = Boolean(this.postMortem && (this.postMortem.isBlunder || this.postMortem.isBleedOut));
+    if (isActiveDefeatPm && this.dom.coffeeBanner?.classList.contains('hidden')) {
+      return false;
+    }
+    const kills = Object.values(this.stats?.bossKills || {}).reduce((a, b) => a + (Number(b) || 0), 0);
+    const totalMoves = Number(this.prefs.totalPlayerMoves) || 0;
+    const firstSeenAt = Number(this.prefs.firstSeenAt) || 0;
+    const isReturnVisit = firstSeenAt > 0 && totalMoves >= 6 && (Date.now() - firstSeenAt >= 2 * 60 * 60 * 1000);
+    return kills >= 1 || totalMoves >= 30 || isReturnVisit;
+  }
+
+  _syncCoffeeBannerVisibility() {
+    if (!this.dom.coffeeBanner) return;
+    this.dom.coffeeBanner.classList.toggle('hidden', !this._shouldShowCoffeeBanner());
+  }
+
+  _flushPendingCoffeeThanks() {
+    clearTimeout(this._coffeeThanksTimer);
+    this._coffeeThanksTimer = null;
+    if (!this.prefs.coffeeThanksPending) return;
+    this.prefs.coffeeThanksPending = false;
+    this._savePrefs();
+    this._showToast(t('coffee.thankYouToast'), 6000);
+  }
+
+  _handleCoffeeClick() {
+    this.prefs.coffeeThanked = true;
+    this.prefs.coffeeThanksPending = true;
+    this._savePrefs();
+    this._syncCoffeeBannerVisibility();
+    if (this.dom.helpModal?.open) {
+      this.dom.helpModal.close();
+    }
+    // If the link opened in a background tab (desktop Cmd/middle-click), show toast shortly;
+    // if the browser switched tabs (mobile / foreground tab), wait until the user returns.
+    clearTimeout(this._coffeeThanksTimer);
+    this._coffeeThanksTimer = setTimeout(() => {
+      this._coffeeThanksTimer = null;
+      if (!document.hidden && this.prefs.coffeeThanksPending) {
+        this._flushPendingCoffeeThanks();
+      }
+    }, 650);
+  }
+
+  _handleDismissCoffee() {
+    this.prefs.coffeeDismissedUntil = Date.now() + 30 * 24 * 60 * 60 * 1000;
+    this._savePrefs();
+    this._syncCoffeeBannerVisibility();
   }
 
   _rollBossStyle() {
@@ -1350,6 +1586,17 @@ class ChesscryptApp {
           this._rebuildOpenPostMortem({ resetExpandedForMode: false });
         }
       });
+    }
+
+    for (const link of [this.dom.coffeeBannerLink, this.dom.legalCoffeeLink, this.dom.helpSupportLink]) {
+      if (!link) continue;
+      link.addEventListener('click', () => this._handleCoffeeClick());
+      link.addEventListener('auxclick', (e) => {
+        if (e.button === 1) this._handleCoffeeClick();
+      });
+    }
+    if (this.dom.btnDismissCoffee) {
+      this.dom.btnDismissCoffee.addEventListener('click', () => this._handleDismissCoffee());
     }
 
     for (const ctrl of [this.dom.languageControl, this.dom.helpLangControl]) {
@@ -1807,6 +2054,9 @@ class ChesscryptApp {
 
   _handleVisibilityChange() {
     if (document.hidden) {
+      // Cancel background-tab coffee fallback so the thank-you greets them upon return
+      clearTimeout(this._coffeeThanksTimer);
+      this._coffeeThanksTimer = null;
       // Immediately pause Post-Mortem autoplay while backgrounded
       this._stopPostMortemAutoplay();
 
@@ -1830,6 +2080,9 @@ class ChesscryptApp {
 
     // Tab became visible again: never call audioCtx.resume() here (iOS Safari forbids it);
     // leave Post-Mortem autoplay paused until the user taps Play, and resume any deferred boss turn.
+    if (this.prefs.coffeeThanksPending) {
+      this._flushPendingCoffeeThanks();
+    }
     const pending = this._deferredBossTurn;
     if (pending && !pending.active) {
       this._deferredBossTurn = null;
@@ -2028,15 +2281,352 @@ class ChesscryptApp {
     }
   }
 
+  _getDefaultBleedOutStepIndex(steps) {
+    if (!Array.isArray(steps) || steps.length === 0) return 0;
+    const originIdx = steps.findIndex((s) => s.isOrigin);
+    if (originIdx >= 0) return originIdx;
+    const primaryMistakeIdx = steps.findIndex((s) => s.kind === 'blunder');
+    if (primaryMistakeIdx >= 0) return primaryMistakeIdx;
+    const anyMistakeIdx = steps.findIndex((s) => s.isMistake);
+    if (anyMistakeIdx >= 0) return anyMistakeIdx;
+    return Math.max(0, steps.length - 1);
+  }
+
+  _restorePostMortemFromSnapshot(snap) {
+    if (!snap || typeof snap !== 'object' || !snap.ctx) return false;
+    const displayMode = this.prefs.displayMode;
+    const locale = this.prefs.locale;
+    const c = snap.ctx;
+
+    if (snap.type === 'blunder') {
+      if (!c.played || !c.fenBefore || !c.fenAfter || !c.verdict) return false;
+      this.noHitEligible = false;
+      const boss = getBossMeta(c.bossElo ?? this.prefs.bossElo);
+      const bossStyle = this._getEffectiveBossStyle(c.bossStyle);
+      const bossTitle = formatBossTitle(boss.elo, bossStyle);
+      const pgn = this._buildCurrentPgn(bossStyle);
+
+      const analysis = analyzeBlunder({
+        fenBefore: c.fenBefore,
+        fenAfter: c.fenAfter,
+        playedMove: c.played,
+        moveNumber: c.moveNumber,
+        verdict: c.verdict,
+        punishPv: c.verdict.punishPv,
+        missedBestPv: c.verdict.missedBestPv,
+        pgn,
+        bossName: bossTitle,
+        bossElo: boss.elo,
+        displayMode,
+        locale
+      });
+
+      const blunderLogEntry = {
+        plyIndex: this.chess.history.length,
+        moveNumber: c.moveNumber,
+        played: c.played,
+        fenBefore: c.fenBefore,
+        fenAfter: c.fenAfter,
+        prevCp: c.verdict.prevCp,
+        currCp: c.verdict.currCp,
+        prevMate: c.verdict.prevMate,
+        currMate: c.verdict.currMate,
+        winDrop: c.verdict.winDrop,
+        dropCp: c.verdict.dropCp,
+        missedBestUci: c.verdict.missedBestUci,
+        missedBestPv: c.verdict.missedBestPv,
+        punishUci: c.verdict.punishUci,
+        punishPv: c.verdict.punishPv,
+        isBlunder: true,
+        reason: c.verdict.reason || null
+      };
+
+      const gameSteps = buildGameHistorySteps({
+        chess: this.chess,
+        moveEvalLog: [...this.moveEvalLog, blunderLogEntry],
+        playerColor: this.prefs.playerColor,
+        finalEval: { cp: c.verdict.currCp ?? null, mate: c.verdict.currMate ?? null },
+        displayMode,
+        locale
+      });
+
+      const viewingGame = Boolean(snap.viewingGame && gameSteps.length > 0);
+      const viewingAlt = Boolean(!viewingGame && snap.viewingAlt && analysis.altSteps.length > 1);
+      const activeSteps = viewingGame ? gameSteps : (viewingAlt ? analysis.altSteps : analysis.steps);
+      const fallbackIdx = viewingGame ? Math.max(0, gameSteps.length - 1) : (viewingAlt ? 0 : analysis.startStepIndex);
+      const stepIndex = Number.isFinite(snap.stepIndex)
+        ? Math.max(0, Math.min(snap.stepIndex, Math.max(0, activeSteps.length - 1)))
+        : Math.max(0, Math.min(fallbackIdx, Math.max(0, activeSteps.length - 1)));
+
+      this.postMortem = {
+        kind: 'died',
+        badge: analysis.badge,
+        allowUndo: true,
+        allowResume: false,
+        isBlunder: true,
+        isMissedWin: false,
+        isMistakeReview: false,
+        isBleedOut: false,
+        mistakesCount: 0,
+        headline: analysis.headline,
+        bestLabel: analysis.bestLabel,
+        evalBadge: analysis.evalBadge,
+        copyText: analysis.copyText,
+        primarySteps: analysis.steps,
+        altSteps: analysis.altSteps,
+        gameSteps,
+        primaryLabel: analysis.primaryLabel,
+        altLabel: analysis.altLabel,
+        viewingAlt,
+        viewingGame,
+        stepsExpanded: snap.stepsExpanded !== undefined ? Boolean(snap.stepsExpanded) : !this._isSimpleMode(),
+        steps: activeSteps,
+        startStepIndex: fallbackIdx,
+        stepIndex,
+        playing: false,
+        userStepped: true,
+        autoplayTimer: null,
+        bossElo: boss.elo,
+        bossStyle,
+        blunderCtx: {
+          played: c.played,
+          moveNumber: c.moveNumber,
+          fenBefore: c.fenBefore,
+          fenAfter: c.fenAfter,
+          verdict: c.verdict,
+          pgn,
+          bossElo: boss.elo,
+          bossStyle
+        },
+        bleedCtx: null,
+        gameEndCtx: null
+      };
+      return true;
+    }
+
+    if (snap.type === 'bleedout') {
+      this.noHitEligible = false;
+      const boss = getBossMeta(c.bossElo ?? this.prefs.bossElo);
+      const bossStyle = this._getEffectiveBossStyle(c.bossStyle);
+      const bossTitle = formatBossTitle(boss.elo, bossStyle);
+      const currentFen = c.currentFen || this.chess.fen();
+      const currentCp = c.currentCp ?? -450;
+      const currentMate = c.currentMate ?? null;
+      const pgn = this._buildCurrentPgn(bossStyle);
+      const finalEval = c.finalEval ?? { cp: currentCp, mate: currentMate };
+
+      const analysis = analyzeBleedOut({
+        moveEvalLog: this.moveEvalLog,
+        currentFen,
+        currentCp,
+        currentMate,
+        pgn,
+        bossName: bossTitle,
+        bossElo: boss.elo,
+        playerColor: this.prefs.playerColor,
+        badge: t('pm.badgeBledOut'),
+        isBleedOut: true,
+        displayMode,
+        locale
+      });
+
+      const gameSteps = buildGameHistorySteps({
+        chess: this.chess,
+        moveEvalLog: this.moveEvalLog,
+        mistakePlies: analysis.mistakePlies,
+        playerColor: this.prefs.playerColor,
+        finalEval,
+        displayMode,
+        locale
+      });
+
+      const hasGame = gameSteps.length > 0;
+      const viewingGame = Boolean(hasGame && (snap.viewingGame !== false || analysis.steps.length === 0));
+      const activeSteps = viewingGame ? gameSteps : analysis.steps;
+      const defaultIdx = this._getDefaultBleedOutStepIndex(activeSteps);
+      const stepIndex = Number.isFinite(snap.stepIndex)
+        ? Math.max(0, Math.min(snap.stepIndex, Math.max(0, activeSteps.length - 1)))
+        : defaultIdx;
+
+      this.postMortem = {
+        kind: 'died',
+        badge: analysis.badge,
+        allowUndo: activeSteps.some((s) => s.rewindToPly !== null && s.rewindToPly !== undefined),
+        allowResume: false,
+        allowRestart: true,
+        isBlunder: false,
+        isMissedWin: false,
+        isMistakeReview: true,
+        isBleedOut: true,
+        mistakesCount: analysis.mistakesCount,
+        headline: analysis.headline,
+        bestLabel: null,
+        evalBadge: analysis.evalBadge,
+        copyText: analysis.copyText,
+        primarySteps: analysis.steps,
+        altSteps: [],
+        gameSteps,
+        primaryLabel: analysis.mistakesCount > 0 ? t('pm.mistakesCount', { n: analysis.mistakesCount }) : null,
+        altLabel: null,
+        viewingAlt: false,
+        viewingGame,
+        stepsExpanded: snap.stepsExpanded !== undefined ? Boolean(snap.stepsExpanded) : !this._isSimpleMode(),
+        steps: activeSteps,
+        startStepIndex: defaultIdx,
+        stepIndex,
+        playing: false,
+        userStepped: true,
+        autoplayTimer: null,
+        bossElo: boss.elo,
+        bossStyle,
+        blunderCtx: null,
+        bleedCtx: { currentFen, currentCp, currentMate, pgn, bossElo: boss.elo, bossStyle, finalEval },
+        gameEndCtx: null
+      };
+      return true;
+    }
+
+    if (snap.type === 'gameEnd') {
+      const kind = c.kind;
+      if (kind !== 'victory' && kind !== 'died' && kind !== 'draw') return false;
+      if (kind === 'died') {
+        this.noHitEligible = false;
+      }
+      const { boss, bossTitle, bossStyle, badge, summary } = this._buildGameEndCopy({
+        kind,
+        reason: c.reason ?? null,
+        earnedNoHit: Boolean(c.earnedNoHit),
+        moveCount: c.moveCount ?? Math.max(1, Math.ceil(this.chess.history.length / 2)),
+        bossElo: c.bossElo ?? this.prefs.bossElo,
+        bossStyle: c.bossStyle
+      });
+      const pgn = this._buildCurrentPgn(bossStyle);
+      const currentFen = c.currentFen || this.chess.fen();
+
+      let mistakeAnalysis = null;
+      if (kind === 'died' && this.moveEvalLog.length > 0) {
+        const candidate = analyzeBleedOut({
+          moveEvalLog: this.moveEvalLog,
+          currentFen,
+          currentCp: c.lastLoggedCp ?? null,
+          currentMate: c.lastLoggedMate ?? null,
+          pgn,
+          bossName: bossTitle,
+          bossElo: boss.elo,
+          playerColor: this.prefs.playerColor,
+          badge,
+          isBleedOut: false,
+          customHeadline: summary,
+          displayMode,
+          locale
+        });
+        if (candidate.mistakesCount > 0) {
+          mistakeAnalysis = candidate;
+        }
+      }
+
+      const copyText = mistakeAnalysis
+        ? mistakeAnalysis.copyText
+        : formatGameSummaryForClipboard({
+          pgn,
+          fen: currentFen,
+          summary,
+          bossName: bossTitle,
+          bossElo: boss.elo,
+          playerColor: this.prefs.playerColor,
+          locale
+        });
+
+      const hasMistakes = Boolean(mistakeAnalysis && mistakeAnalysis.steps.length > 0);
+      const finalEval = c.finalEval ?? (
+        kind === 'victory'
+          ? { cp: 1000, mate: 0, checkmate: 'win' }
+          : kind === 'died' && c.reason === 'checkmate'
+            ? { cp: -1000, mate: 0, checkmate: 'loss' }
+            : kind === 'draw'
+              ? { cp: 0, mate: null }
+              : this.lastVitalityEval
+      );
+      const gameSteps = buildGameHistorySteps({
+        chess: this.chess,
+        moveEvalLog: this.moveEvalLog,
+        mistakePlies: mistakeAnalysis?.mistakePlies || [],
+        playerColor: this.prefs.playerColor,
+        finalEval,
+        displayMode,
+        locale
+      });
+
+      const hasGame = gameSteps.length > 0;
+      const viewingGame = Boolean(hasGame && (snap.viewingGame !== false || !hasMistakes));
+      const activeSteps = viewingGame ? gameSteps : (hasMistakes ? mistakeAnalysis.steps : []);
+      const fallbackIdx = activeSteps.length > 0 ? activeSteps.length - 1 : 0;
+      const stepIndex = Number.isFinite(snap.stepIndex)
+        ? Math.max(0, Math.min(snap.stepIndex, Math.max(0, activeSteps.length - 1)))
+        : fallbackIdx;
+
+      this.postMortem = {
+        kind,
+        badge,
+        allowUndo: false,
+        allowResume: false,
+        isBlunder: false,
+        isMissedWin: false,
+        isMistakeReview: hasMistakes,
+        isBleedOut: false,
+        mistakesCount: mistakeAnalysis?.mistakesCount || 0,
+        headline: summary,
+        bestLabel: null,
+        evalBadge: '',
+        copyText,
+        primarySteps: hasMistakes ? mistakeAnalysis.steps : [],
+        altSteps: [],
+        gameSteps,
+        primaryLabel: hasMistakes ? t('pm.mistakesCount', { n: mistakeAnalysis.mistakesCount }) : null,
+        altLabel: null,
+        viewingAlt: false,
+        viewingGame: Boolean(viewingGame && hasGame),
+        stepsExpanded: snap.stepsExpanded !== undefined ? Boolean(snap.stepsExpanded) : !this._isSimpleMode(),
+        steps: activeSteps,
+        startStepIndex: fallbackIdx,
+        stepIndex,
+        playing: false,
+        userStepped: true,
+        autoplayTimer: null,
+        bossElo: boss.elo,
+        bossStyle,
+        blunderCtx: null,
+        bleedCtx: null,
+        gameEndCtx: {
+          kind,
+          reason: c.reason ?? null,
+          earnedNoHit: Boolean(c.earnedNoHit),
+          moveCount: c.moveCount ?? Math.max(1, Math.ceil(this.chess.history.length / 2)),
+          bossElo: boss.elo,
+          bossStyle,
+          pgn,
+          currentFen,
+          lastLoggedCp: c.lastLoggedCp ?? null,
+          lastLoggedMate: c.lastLoggedMate ?? null,
+          finalEval
+        }
+      };
+      return true;
+    }
+
+    return false;
+  }
+
   _restoreOrStartRun() {
     const saved = this._loadJson(STORAGE_RUN_KEY, null);
-    if (saved && Array.isArray(saved.moves) && saved.moves.length > 0) {
+    if (saved && Array.isArray(saved.moves) && (saved.moves.length > 0 || saved.postMortemSnapshot)) {
       try {
         this.chess.load(saved.startFen || START_FEN);
         for (const uci of saved.moves) {
           if (!this.chess.moveUci(uci)) throw new Error('Bad saved move');
         }
-        if (!this.chess.isGameOver()) {
+        const hasPmSnap = Boolean(saved.postMortemSnapshot && typeof saved.postMortemSnapshot === 'object');
+        if (!this.chess.isGameOver() || hasPmSnap) {
           const restoredElo = Number(saved.bossElo);
           if (BOSS_ROSTER.some((b) => b.elo === restoredElo)) {
             this.prefs.bossElo = restoredElo;
@@ -2077,7 +2667,47 @@ class ChesscryptApp {
             this.runFlaskCap = effectiveCap;
             this.flasksLeft = Math.max(0, effectiveCap - this.flasksSpent);
           }
+          this.moveEvalLog = Array.isArray(saved.moveEvalLog)
+            ? saved.moveEvalLog.filter((e) => e && Number.isFinite(e.plyIndex) && e.plyIndex <= this.chess.history.length)
+            : [];
+          const restoredStreak = Number(saved.deepLostStreak);
+          this.deepLostStreak = Number.isFinite(restoredStreak) && restoredStreak > 0 ? Math.floor(restoredStreak) : 0;
+          const fallbackLogEval = this.moveEvalLog.length > 0
+            ? this.moveEvalLog[this.moveEvalLog.length - 1]
+            : null;
+          this.lastVitalityEval = saved.lastVitalityEval && typeof saved.lastVitalityEval === 'object'
+            ? { cp: saved.lastVitalityEval.cp ?? null, mate: saved.lastVitalityEval.mate ?? null }
+            : (fallbackLogEval ? { cp: fallbackLogEval.currCp ?? null, mate: fallbackLogEval.currMate ?? null } : null);
           this.board.setOrientation(this.prefs.playerColor);
+
+          if (hasPmSnap) {
+            const restoredPm = this._restorePostMortemFromSnapshot(saved.postMortemSnapshot);
+            if (restoredPm) {
+              this.board.setInteractive(false);
+              this._applyPrefsToUi();
+              this.dom.statusFooter.classList.add('hidden');
+              this.dom.postMortemPanel.classList.remove('hidden');
+              this._syncReplayVisualState();
+              this._renderPostMortemPanel();
+              if (this.postMortem.steps.length > 0) {
+                this._renderPostMortemBoardStep(this.postMortem.stepIndex, { animate: false, sound: false });
+              } else {
+                this._syncBoard();
+              }
+              this._updateTurnUi(false);
+              if (needsResave) {
+                this._saveActiveRun();
+              }
+              return;
+            }
+            if (this.chess.isGameOver()) {
+              this._clearActiveRun();
+              this.startFreshGame(false);
+              this._applyPrefsToUi();
+              return;
+            }
+          }
+
           this.board.setInteractive(this.chess.turn === this.prefs.playerColor);
           this._applyPrefsToUi();
           this._syncBoard();
@@ -2092,6 +2722,7 @@ class ChesscryptApp {
       }
     }
     this.startFreshGame(false);
+    this._applyPrefsToUi();
   }
 
   startFreshGame(saveClear = true) {
@@ -2129,6 +2760,7 @@ class ChesscryptApp {
     this._renderBossHeader();
     this._syncBoard();
     this._renderStats();
+    this._syncCoffeeBannerVisibility();
     this._updateTurnUi();
 
     const bootStarted = Boolean(this.maiaBootPromise || this.judgeBootPromise);
@@ -2395,7 +3027,10 @@ class ChesscryptApp {
     this.baselinePromise.then((raw) => {
       if (myToken !== this.turnToken || this.postMortem || !raw || this.chess.fen() !== fen) return;
       const evPlayer = evalForColor(raw, fenTurn, playerColor);
-      if (evPlayer) this._updateVitalityBar(evPlayer);
+      if (evPlayer) {
+        this._updateVitalityBar(evPlayer);
+        this._saveActiveRun();
+      }
     }).catch(() => {});
   }
 
@@ -2451,6 +3086,12 @@ class ChesscryptApp {
 
     const played = this.chess.move(moveSpec);
     if (!played) return;
+
+    if (!this.prefs.firstSeenAt) {
+      this.prefs.firstSeenAt = Date.now();
+    }
+    this.prefs.totalPlayerMoves = (Number(this.prefs.totalPlayerMoves) || 0) + 1;
+    this._savePrefs();
 
     this._hideMissedWinPill();
     this.board.clearArrows();
@@ -2620,6 +3261,7 @@ class ChesscryptApp {
     this._saveStats();
     this._saveActiveRun();
     this._renderStats();
+    this._syncCoffeeBannerVisibility();
   }
 
   _recordBossDeath() {
@@ -2667,8 +3309,6 @@ class ChesscryptApp {
   }
 
   _triggerBlunderDeath({ played, moveNumber, fenBefore, verdict }) {
-    // Clear active run so refreshing on YOU FELL cannot bypass defeat
-    this._clearActiveRun();
     this.noHitEligible = false;
     this._recordBossDeath();
 
@@ -2757,6 +3397,7 @@ class ChesscryptApp {
       bleedCtx: null,
       gameEndCtx: null
     };
+    this._saveActiveRun();
 
     // Position the board at Step 1 (blunder + red punishment arrow) behind the splash
     this._syncReplayVisualState();
@@ -2924,7 +3565,6 @@ class ChesscryptApp {
   }
 
   _triggerBleedOutDeath({ currPlayer }) {
-    this._clearActiveRun();
     this._hideMissedWinPill();
     this.noHitEligible = false;
     this._recordBossDeath();
@@ -2964,22 +3604,13 @@ class ChesscryptApp {
     });
     const hasGame = gameSteps.length > 0;
     const initialSteps = hasGame ? gameSteps : analysis.steps;
-    let initialIdx = 0;
-    if (hasGame) {
-      const originIdx = gameSteps.findIndex((s) => s.isOrigin);
-      const firstMistakeIdx = gameSteps.findIndex((s) => s.isMistake);
-      initialIdx = originIdx >= 0
-        ? originIdx
-        : firstMistakeIdx >= 0
-          ? firstMistakeIdx
-          : Math.max(0, gameSteps.length - 1);
-    }
+    const initialIdx = this._getDefaultBleedOutStepIndex(initialSteps);
 
     this.postMortem = {
       kind: 'died',
       badge: analysis.badge,
       allowUndo: initialSteps.some((s) => s.rewindToPly !== null && s.rewindToPly !== undefined),
-      allowResume: true,
+      allowResume: false,
       allowRestart: true,
       isBlunder: false,
       isMissedWin: false,
@@ -3010,6 +3641,7 @@ class ChesscryptApp {
       bleedCtx: { currentFen, currentCp, currentMate, pgn, bossElo: boss.elo, bossStyle, finalEval },
       gameEndCtx: null
     };
+    this._saveActiveRun();
 
     this._syncReplayVisualState();
     if (initialSteps.length > 0) {
@@ -3341,6 +3973,9 @@ class ChesscryptApp {
         this._renderPostMortemBoardStep(cur.stepIndex, { animate: false, sound: false });
       }
     }
+    if (cur.isBlunder) {
+      this._saveActiveRun();
+    }
   }
 
   _computeBossDelayMs(chosenUci) {
@@ -3627,7 +4262,6 @@ class ChesscryptApp {
   _handleGameEnd() {
     this._hideMissedWinPill();
     this.board.setInteractive(false);
-    this._clearActiveRun();
     const res = this.chess.gameResult();
     const moveCount = Math.max(1, Math.ceil(this.chess.history.length / 2));
 
@@ -3636,6 +4270,7 @@ class ChesscryptApp {
       this.stats.bossKills[eloKey] = (this.stats.bossKills[eloKey] || 0) + 1;
       this._saveStats();
       this._renderStats();
+      this._syncCoffeeBannerVisibility();
 
       this._playAudio('playTriumph');
       const earnedNoHit = this.prefs.deathMode === 'blunder' && this.judge.isReady() && this.noHitEligible;
@@ -3681,7 +4316,6 @@ class ChesscryptApp {
     this.maia.cancelPendingPredictions();
     this._hideMissedWinPill();
     this.board.setInteractive(false);
-    this._clearActiveRun();
 
     this._recordBossDeath();
     this._playAudio('playDefeat');
@@ -3815,6 +4449,7 @@ class ChesscryptApp {
         finalEval
       }
     };
+    this._saveActiveRun();
 
     this._syncReplayVisualState();
     this._updateTurnUi(false);
@@ -3865,7 +4500,8 @@ class ChesscryptApp {
     this.moveEvalLog = this.moveEvalLog.filter((e) => e.plyIndex <= this.chess.history.length);
     this.deepLostStreak = 0;
     this.bleedOutContinued = false;
-    this._updateVitalityBar(null);
+    const prevLogEval = this.moveEvalLog.length > 0 ? this.moveEvalLog[this.moveEvalLog.length - 1] : null;
+    this._updateVitalityBar(prevLogEval ? { cp: prevLogEval.currCp ?? null, mate: prevLogEval.currMate ?? null } : null);
 
     this.noHitEligible = false;
     this.cleanMoves = 0;
@@ -3918,7 +4554,8 @@ class ChesscryptApp {
     this.moveEvalLog = this.moveEvalLog.filter((e) => e.plyIndex <= this.chess.history.length);
     this.deepLostStreak = 0;
     this.bleedOutContinued = false;
-    this._updateVitalityBar(null);
+    const prevLogEval = this.moveEvalLog.length > 0 ? this.moveEvalLog[this.moveEvalLog.length - 1] : null;
+    this._updateVitalityBar(prevLogEval ? { cp: prevLogEval.currCp ?? null, mate: prevLogEval.currMate ?? null } : null);
 
     this.noHitEligible = false;
     this.cleanMoves = 0;
@@ -3983,13 +4620,16 @@ class ChesscryptApp {
 
     if (!this.postMortem) return;
 
+    const pm = this.postMortem;
+    if (pm.steps.length > 0) {
+      pm.stepIndex = Math.max(0, Math.min(pm.startStepIndex ?? 0, pm.steps.length - 1));
+    }
     this.dom.statusFooter.classList.add('hidden');
     this.dom.postMortemPanel.classList.remove('hidden');
     this._renderPostMortemPanel();
 
-    const pm = this.postMortem;
     if (pm.steps.length > 0) {
-      this._renderPostMortemBoardStep(pm.startStepIndex, { animate: false, sound: false });
+      this._renderPostMortemBoardStep(pm.stepIndex, { animate: false, sound: false });
       if (pm.stepsExpanded && !pm.viewingGame && !pm.isMistakeReview && pm.steps.length > pm.startStepIndex + 1) {
         this._startPostMortemAutoplay(500);
       }
@@ -4083,6 +4723,7 @@ class ChesscryptApp {
       this._stopPostMortemAutoplay();
     }
     this._renderPostMortemPanel();
+    this._saveActiveRun();
   }
 
   _togglePostMortemSteps() {
@@ -4354,7 +4995,9 @@ class ChesscryptApp {
       pm.viewingGame = false;
       pm.viewingAlt = false;
       pm.steps = pm.primarySteps;
-      let defaultIdx = pm.isMistakeReview ? 0 : (pm.isMissedWin ? 0 : 1);
+      let defaultIdx = pm.isMistakeReview
+        ? this._getDefaultBleedOutStepIndex(pm.primarySteps)
+        : (pm.isMissedWin ? 0 : 1);
       if (pm.isMistakeReview && currentGameStep && Number.isFinite(currentGameStep.ply)) {
         const matchIdx = pm.primarySteps.findIndex(
           (s) => !s.isCurrentPos && s.rewindToPly === currentGameStep.ply - 1
@@ -4367,12 +5010,15 @@ class ChesscryptApp {
       this._renderPostMortemPanel();
       this._renderPostMortemBoardStep(pm.stepIndex, { animate: false, sound: false });
       this._updateTurnUi(false);
+      this._saveActiveRun();
       return;
     }
 
     // Switch into Full Game playback; if currently on a Mistake chip, land right on that ply!
     const currentStep = pm.steps[pm.stepIndex] || null;
-    let targetPly = pm.gameSteps.length - 1;
+    let targetPly = pm.isBleedOut
+      ? this._getDefaultBleedOutStepIndex(pm.gameSteps)
+      : pm.gameSteps.length - 1;
     if (pm.isMistakeReview && currentStep && !currentStep.isCurrentPos && Number.isFinite(currentStep.rewindToPly)) {
       targetPly = Math.max(0, Math.min(pm.gameSteps.length - 1, currentStep.rewindToPly + 1));
     }
@@ -4386,6 +5032,7 @@ class ChesscryptApp {
     this._renderPostMortemPanel();
     this._renderPostMortemBoardStep(targetPly, { animate: false, sound: false });
     this._updateTurnUi(false);
+    this._saveActiveRun();
   }
 
   _handlePostMortemLineToggle() {
@@ -4408,6 +5055,7 @@ class ChesscryptApp {
       this._renderPostMortemPanel();
       this._renderPostMortemBoardStep(pm.startStepIndex, { animate: false, sound: false });
       this._updateTurnUi(false);
+      this._saveActiveRun();
       if (isShowingBest && pm.stepsExpanded && pm.steps.length > 1) {
         this._startPostMortemAutoplay(420);
       }
@@ -4730,6 +5378,9 @@ class ChesscryptApp {
     }
 
     this._renderPostMortemBoardStep(targetIndex, { prevIndex, animate, sound });
+    if (!fromAutoplay) {
+      this._saveActiveRun();
+    }
   }
 
   _startPostMortemAutoplay(initialDelayMs = 600) {
@@ -4813,13 +5464,13 @@ class ChesscryptApp {
     }
   }
 
-  _showToast(message) {
+  _showToast(message, durationMs = 3200) {
     this.dom.toastBanner.textContent = message;
     this.dom.toastBanner.classList.remove('hidden');
     clearTimeout(this.toastTimer);
     this.toastTimer = setTimeout(() => {
       this.dom.toastBanner.classList.add('hidden');
-    }, 3200);
+    }, durationMs);
   }
 
   _renderStats() {

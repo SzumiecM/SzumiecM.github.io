@@ -17,7 +17,7 @@ import {
   pieceForm,
   yourPiecePl,
   withPieceInsPl
-} from './i18n.js?v=15';
+} from './i18n.js?v=16';
 
 const PIECE_VALUES = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
 
@@ -318,7 +318,7 @@ function settleTacticalLine(startFen, rawPv, benefactorColor, { expectMate = fal
   const victimColor = oppositeColor(benefactorColor);
   const sim = new Chess(startFen);
   const startMat = materialBalance(sim, benefactorColor);
-  const maxLimit = expectMate ? 7 : 6;
+  const maxLimit = 8;
   const played = [];
 
   for (const uci of (rawPv || [])) {
@@ -361,12 +361,13 @@ function settleTacticalLine(startFen, rawPv, benefactorColor, { expectMate = fal
     }
   }
 
-  // Never stop mid-exchange while recaptures or checks are still firing
+  // Never stop mid-exchange while recaptures, counter-captures, or checks are still firing
   while (stop < played.length) {
     const last = played[stop - 1];
     const next = played[stop];
     const sameSquareRecapture = next.isCapture && next.move.to === last.move.to;
-    const activeTactic = next.isPromo || next.isMate || sameSquareRecapture;
+    const counterCapture = last.isCapture && (next.isCapture || next.isCheck);
+    const activeTactic = next.isPromo || next.isMate || sameSquareRecapture || counterCapture;
     const unsettledAfterVictimCapture = last.move.color === victimColor && next.isCapture;
     if (activeTactic || unsettledAfterVictimCapture) {
       stop++;
@@ -1441,16 +1442,18 @@ export function analyzeBlunder({
 
   // 5. Hung Piece / Losing Trade / Quiet Piece Trap
   if (!headline && pv0 && pv0.captured && totalMatSwing <= -1) {
-    const movedVal = PIECE_VALUES[playedMove.piece] || 0;
+    const landedType = playedMove.promotion || playedMove.piece;
+    const movedVal = PIECE_VALUES[landedType] || 0;
     if (pv0.to === playedMove.to) {
+      const victimType = pv0.captured || landedType;
       motif = 'hung_piece';
       if (movedVal >= 3 && Math.abs(totalMatSwing) >= movedVal - 1) {
         if (pl) {
-          headline = `${moveLabel}?? podstawia ${yourPiecePl(playedMove.piece, 'acc')} na ${playedMove.toAlg}`;
-          simpleHeadline = `${actor.text} ${verbPl(actor, 'oddał', 'oddała')} ${yourPiecePl(playedMove.piece, 'acc')} — czerwona strzałka pokazuje bicie`;
+          headline = `${moveLabel}?? podstawia ${yourPiecePl(victimType, 'acc')} na ${playedMove.toAlg}`;
+          simpleHeadline = `${actor.text} ${verbPl(actor, 'oddał', 'oddała')} ${yourPiecePl(victimType, 'acc')} — czerwona strzałka pokazuje bicie`;
         } else {
-          headline = `${moveLabel}?? hung your ${pieceName(playedMove.piece, 'en')} on ${playedMove.toAlg}`;
-          simpleHeadline = `${actor.text} gave away your ${pieceName(playedMove.piece, 'en')} — red arrow shows the capture`;
+          headline = `${moveLabel}?? hung your ${pieceName(victimType, 'en')} on ${playedMove.toAlg}`;
+          simpleHeadline = `${actor.text} gave away your ${pieceName(victimType, 'en')} — red arrow shows the capture`;
         }
       } else if (playedMove.captured && totalMatSwing < 0) {
         if (pl) {
@@ -1461,11 +1464,11 @@ export function analyzeBlunder({
           simpleHeadline = `${actor.text} was a losing trade — red arrow shows the punish`;
         }
       } else if (pl) {
-        headline = `${moveLabel}?? oddaje ${yourPiecePl(playedMove.piece, 'acc')} na ${playedMove.toAlg}`;
-        simpleHeadline = `${actor.text} ${verbPl(actor, 'oddał', 'oddała')} ${pieceForm(playedMove.piece, 'acc', 'pl')} — czerwona strzałka pokazuje bicie`;
+        headline = `${moveLabel}?? oddaje ${yourPiecePl(victimType, 'acc')} na ${playedMove.toAlg}`;
+        simpleHeadline = `${actor.text} ${verbPl(actor, 'oddał', 'oddała')} ${pieceForm(victimType, 'acc', 'pl')} — czerwona strzałka pokazuje bicie`;
       } else {
-        headline = `${moveLabel}?? gave up your ${pieceName(playedMove.piece, 'en')} on ${playedMove.toAlg}`;
-        simpleHeadline = `${actor.text} gave away a ${pieceName(playedMove.piece, 'en')} — red arrow shows the capture`;
+        headline = `${moveLabel}?? gave up your ${pieceName(victimType, 'en')} on ${playedMove.toAlg}`;
+        simpleHeadline = `${actor.text} gave away a ${pieceName(victimType, 'en')} — red arrow shows the capture`;
       }
     } else if (attackersOf(afterChess, pv0.to, playerColor).length === 0) {
       motif = 'hung_piece';
@@ -1552,8 +1555,19 @@ export function analyzeBlunder({
     } else {
       const dropStr = ((verdict?.dropCp || 0) / 100).toFixed(1);
       const dropStrPl = dropStr.replace('.', ',');
-      const hadAdvantage = (verdict?.prevCp ?? 0) >= 150;
-      if (pl) {
+      const prevCp = verdict?.prevCp ?? 0;
+      const currCp = verdict?.currCp ?? -999;
+      const threwWinToEqual = prevCp >= 250 && currCp >= -80 && bestLabel && bestSan !== playedMove.san;
+      const hadAdvantage = prevCp >= 150;
+      if (threwWinToEqual) {
+        if (pl) {
+          headline = `${moveLabel}?? wypuszcza wygraną pozycję — przeoczono ${bestLabel}`;
+          simpleHeadline = `${actor.text} ${verbPl(actor, 'oddał', 'oddała')} wygraną pozycję — kliknij „Lepszy ruch”, by zobaczyć jak`;
+        } else {
+          headline = `${moveLabel}?? threw away a winning position — missed ${bestLabel}`;
+          simpleHeadline = `${actor.text} threw away a winning position — tap "Better move" to see how`;
+        }
+      } else if (pl) {
         headline = pv0Label
           ? `${moveLabel}?? traci ${dropStrPl} piona — pozwala na ${pv0Label}`
           : `${moveLabel}?? traci ${dropStrPl} piona`;
@@ -1778,27 +1792,40 @@ export function analyzeBleedOut({
   const simple = displayMode === 'simple';
   const resolvedBadge = badge || t('pm.badgeBledOut', null, loc);
 
-  // 1. Walk backwards to find the last move where the player was still roughly okay (> -0.8)
-  let lastHealthyIdx = -1;
+  // 1. Walk backwards to find where the current losing spiral actually began,
+  // checking both currCp (left move healthy) and prevCp (entered move healthy after boss forgave earlier blunders).
+  const isHealthyEval = (cp, mate) => {
+    if (mate !== null && mate !== undefined && mate < 0) return false;
+    return (cp ?? 0) > -100;
+  };
+  let searchStartIdx = 0;
   for (let i = moveEvalLog.length - 1; i >= 0; i--) {
-    if ((moveEvalLog[i].currCp ?? 0) > -80) {
-      lastHealthyIdx = i;
+    const e = moveEvalLog[i];
+    if (isHealthyEval(e.currCp, e.currMate)) {
+      searchStartIdx = i + 1;
+      break;
+    }
+    if (isHealthyEval(e.prevCp, e.prevMate)) {
+      searchStartIdx = i;
       break;
     }
   }
 
-  // 2. Patient Zero: first meaningful leak at/after leaving healthy territory that pushed <= -1.2
+  // 2. Patient Zero: first meaningful leak at/after searchStartIdx that pushed <= -1.2 (or opponent forced mate)
   let patientZero = null;
-  for (let i = lastHealthyIdx + 1; i < moveEvalLog.length; i++) {
+  for (let i = searchStartIdx; i < moveEvalLog.length; i++) {
     const e = moveEvalLog[i];
-    if ((e.currCp ?? 0) <= -120 && ((e.dropCp || 0) >= 45 || (e.winDrop || 0) >= 4)) {
+    const isLostAfter =
+      (e.currMate !== null && e.currMate !== undefined && e.currMate < 0) ||
+      (e.currCp ?? 0) <= -120;
+    if (isLostAfter && ((e.dropCp || 0) >= 45 || (e.winDrop || 0) >= 4)) {
       patientZero = e;
       break;
     }
   }
-  // Fallback if position drifted via tiny steps: pick first meaningful leak after lastHealthyIdx
+  // Fallback if position drifted via tiny steps: pick first meaningful leak at/after searchStartIdx
   if (!patientZero) {
-    for (let i = lastHealthyIdx + 1; i < moveEvalLog.length; i++) {
+    for (let i = searchStartIdx; i < moveEvalLog.length; i++) {
       const e = moveEvalLog[i];
       if ((e.dropCp || 0) >= 50 || (e.winDrop || 0) >= 5) {
         patientZero = e;
@@ -1824,8 +1851,10 @@ export function analyzeBleedOut({
       leaks.push({ ...m, isOrigin: false });
     }
   } else {
-    // Ultimate fallback if never crossed -0.8 cleanly
-    const top = [...moveEvalLog]
+    // Ultimate fallback if never crossed cleanly
+    const spiralSlice = moveEvalLog.slice(searchStartIdx);
+    const sourceLog = spiralSlice.length > 0 ? spiralSlice : moveEvalLog;
+    const top = [...sourceLog]
       .filter((e) => (e.winDrop || 0) >= 5 && (e.dropCp || 0) >= 50)
       .sort((a, b) => (b.winDrop || 0) - (a.winDrop || 0))
       .slice(0, 3)
@@ -2011,13 +2040,13 @@ export function analyzeBleedOut({
     : (playerColor === 'w' ? 'White' : 'Black');
   const copyLines = pl
     ? [
-      `Chess Crypt — ${isBleedOut ? 'Punkty zwrotne (Wykrwawienie)' : 'Punkty zwrotne partii'}`,
+      `Chess Crypt — ${isBleedOut ? 'Wykrwawienie (Punkty zwrotne)' : 'Punkty zwrotne partii'}`,
       `Kolor: ${side} vs ${bossName} (${bossElo} Elo)`,
       `Podsumowanie: ${standardHeadline}`,
       `Bieżąca ocena: ${evalBadge}`
     ]
     : [
-      `Chess Crypt — ${isBleedOut ? 'Slow-Bleed Turning Points' : 'Game Turning Points'}`,
+      `Chess Crypt — ${isBleedOut ? 'Bled Out (Turning Points)' : 'Game Turning Points'}`,
       `Playing as: ${side} vs ${bossName} (${bossElo} Elo)`,
       `Summary: ${standardHeadline}`,
       `Current eval: ${evalBadge}`
@@ -2183,7 +2212,8 @@ export function buildGameHistorySteps({
 
     let kind = isPlayerMove ? 'game-player' : 'reply';
     if (isOrigin) kind = 'origin';
-    else if (isBlunderMove || isMarkedMistake || isInaccuracy) kind = 'blunder';
+    else if (isBlunderMove || isMarkedMistake) kind = 'blunder';
+    else if (isInaccuracy) kind = 'inaccuracy';
     else if (isMissedWinMove) kind = 'best';
 
     let chipLabel;

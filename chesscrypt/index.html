@@ -30,13 +30,21 @@
   <meta name="twitter:title" content="Chess Crypt — Human-Like Bosses, Zero Mercy">
   <meta name="twitter:description" content="Soulslike chess against local Maia-3 neural bosses with a Stockfish WASM blunder judge, Hourglass rewinds, procedural Web Audio, and no-hit runs.">
   <link rel="icon" href="logo.svg?v=3">
-  <link rel="stylesheet" href="style.css?v=18">
+  <link rel="stylesheet" href="style.css?v=19">
+  <link rel="modulepreload" href="app.js?v=22">
+  <link rel="modulepreload" href="chess.js">
+  <link rel="modulepreload" href="board.js?v=19">
+  <link rel="modulepreload" href="i18n.js?v=16">
+  <link rel="modulepreload" href="explainer.js?v=16">
+  <link rel="modulepreload" href="audio.js?v=5">
+  <link rel="modulepreload" href="maia.js?v=8">
+  <link rel="modulepreload" href="judge.js?v=6">
 </head>
 
 <body>
   <div class="bg-canvas" aria-hidden="true"></div>
 
-  <div id="appShell" class="app-shell">
+  <div id="appShell" class="app-shell app-hydrating">
     <!-- Top HUD Header (Compact Title + Inline Engine Status + Utility Icons) -->
     <header class="hud-header">
       <div class="hud-top-row">
@@ -119,7 +127,7 @@
               <path d="M17 21v-4.2a4.6 4.6 0 0 0-1.8-3.6L12 12l-3.2 1.2A4.6 4.6 0 0 0 7 16.8V21"/>
               <path d="M9.5 19l2.5-2.2 2.5 2.2Z" fill="currentColor" stroke="none" opacity="0.72"/>
             </svg>
-            <span id="flaskCount">3</span>
+            <span id="flaskCount"></span>
           </button>
           <span class="nohit-badge" id="noHitBadge" title="Flawless run — beat the boss with zero blunders and zero Hourglasses spent" data-i18n="stage.noHitBadge" data-i18n-title="stage.noHitTitle">NO-HIT</span>
           <span class="turn-pill" id="turnStatus" data-i18n="turn.yourTurn">Your Turn</span>
@@ -281,6 +289,28 @@
       </div>
     </footer>
 
+    <!-- Adaptive, Attentive Coffee Banner (Reveals after engagement; auto-hides after click or 30d snooze) -->
+    <aside id="coffeeBanner" class="coffee-banner hidden" aria-label="Buy the creator a coffee" data-i18n-aria="coffee.aria">
+      <div class="coffee-banner-copy">
+        <svg class="coffee-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M6 2v2"/>
+          <path d="M10 2v2"/>
+          <path d="M14 2v2"/>
+          <path d="M16 8a1 1 0 0 1 1 1v8a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V9a1 1 0 0 1 1-1h14a4 4 0 1 1 0 8h-1"/>
+        </svg>
+        <p class="coffee-banner-text">
+          <span class="coffee-banner-hook" data-i18n="coffee.bannerHook">Enjoying the Crypt?</span>
+          <span class="coffee-banner-detail" data-i18n="coffee.bannerDetail">Free, local &amp; ad-free — buy me a coffee to fuel future updates.</span>
+        </p>
+      </div>
+      <div class="coffee-banner-actions">
+        <a id="coffeeBannerLink" class="coffee-banner-btn" href="https://ko-fi.com/szumiecm" target="_blank" rel="noopener noreferrer">
+          <span id="coffeeBannerLabel">Buy me a coffee · Ko-fi</span>
+        </a>
+        <button type="button" id="btnDismissCoffee" class="coffee-dismiss-btn" title="Hide for 30 days" aria-label="Dismiss" data-i18n-title="coffee.dismissTitle" data-i18n-aria="coffee.dismissAria">✕</button>
+      </div>
+    </aside>
+
     <!-- Visible AGPL-3.0 / GPL-3.0 Source & License Disclosure -->
     <nav class="legal-strip" aria-label="Source code and licenses" data-i18n-aria="legal.aria">
       <span>AGPL-3.0</span>
@@ -294,6 +324,8 @@
       <a href="https://github.com/nmrugg/stockfish.js" target="_blank" rel="noopener noreferrer">Stockfish</a>
       <span class="sep">·</span>
       <a href="https://szumiecm.github.io/" target="_blank" rel="noopener noreferrer">SzumiecM</a>
+      <span class="sep">·</span>
+      <a id="legalCoffeeLink" class="legal-coffee-link" href="https://ko-fi.com/szumiecm" target="_blank" rel="noopener noreferrer" data-i18n="legal.fuelDev">Fuel future development</a>
     </nav>
   </div>
 
@@ -416,7 +448,7 @@
               <span class="setting-sub" data-i18n="settings.bossStylesSub">Roll a random playstyle persona &amp; title for your boss each fight (any Elo)</span>
             </div>
             <label class="switch">
-              <input type="checkbox" id="toggleBossStyles">
+              <input type="checkbox" id="toggleBossStyles" checked>
               <span class="slider"></span>
             </label>
           </div>
@@ -455,7 +487,7 @@
           <div class="setting-row">
             <div class="setting-head">
               <span class="setting-label" data-i18n="settings.slowBleedLabel">Slow Bleed (BLED OUT)</span>
-              <span class="setting-sub" data-i18n="settings.slowBleedSub">Vitality: Critical (2 turns) triggers BLED OUT — a rescue pause to Rewind, Continue, or Restart</span>
+              <span class="setting-sub" data-i18n="settings.slowBleedSub">Vitality: Critical (2 turns) triggers BLED OUT — Rewind to a turning point or Restart Fight</span>
             </div>
             <label class="switch">
               <input type="checkbox" id="toggleSlowBleed" checked>
@@ -629,13 +661,26 @@
               <span class="help-tag" data-i18n="help.tagVitality">HP BAR</span>
               <span class="help-title" data-i18n="help.titleVitality">Vitality Bar → Position Health</span>
             </div>
-            <p class="help-desc" data-i18n-html="help.descVitalityHtml">Full when even or winning (glows ember-gold when ahead); drains as your position worsens. Staying at <strong>Vitality: Critical (2 turns)</strong> triggers <strong>BLED OUT</strong> — a rescue pause where you can <strong>Rewind</strong> to a turning point, <strong>Continue</strong> fighting, or <strong>Restart Fight</strong>. In Standard mode, tap the bar to toggle the numeric engine score.</p>
+            <p class="help-desc" data-i18n-html="help.descVitalityHtml">Full when even or winning (glows ember-gold when ahead); drains as your position worsens. Staying at <strong>Vitality: Critical (2 turns)</strong> triggers <strong>BLED OUT</strong> — spend an Hourglass to <strong>Rewind</strong> to a turning point, or <strong>Restart Fight</strong>. In Standard mode, tap the bar to toggle the numeric engine score.</p>
           </li>
         </ul>
 
         <p class="help-shortcuts" data-i18n-html="help.shortcutsHtml">
           <strong>Shortcuts:</strong> <kbd>Space</kbd> dismiss / replay · <kbd>←</kbd> <kbd>→</kbd> step · <kbd>Esc</kbd> continue · <kbd>R</kbd> restart (post-mortem) · <kbd>M</kbd> mute · <kbd>?</kbd> help
         </p>
+
+        <div class="help-support-card">
+          <p class="help-support-text" data-i18n="help.supportText">Chess Crypt is free, local, and ad-free. If it helped sharpen your chess, consider buying me a coffee.</p>
+          <a id="helpSupportLink" class="help-support-btn" href="https://ko-fi.com/szumiecm" target="_blank" rel="noopener noreferrer">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M6 2v2"/>
+              <path d="M10 2v2"/>
+              <path d="M14 2v2"/>
+              <path d="M16 8a1 1 0 0 1 1 1v8a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V9a1 1 0 0 1 1-1h14a4 4 0 1 1 0 8h-1"/>
+            </svg>
+            <span id="helpSupportLabel">Buy me a coffee · Ko-fi</span>
+          </a>
+        </div>
       </div>
 
       <div class="modal-footer">
@@ -696,7 +741,7 @@
     </div>
   </dialog>
 
-  <script type="module" src="app.js?v=21"></script>
+  <script type="module" src="app.js?v=22"></script>
 </body>
 
 </html>

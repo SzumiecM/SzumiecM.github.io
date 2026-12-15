@@ -7,7 +7,7 @@
  */
 
 import { algebraicToSq, sqToAlgebraic } from './chess.js';
-import { t, pieceForm } from './i18n.js?v=15';
+import { t, pieceForm } from './i18n.js?v=16';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const FILES = 'abcdefgh';

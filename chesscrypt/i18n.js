@@ -442,6 +442,15 @@ export const DICTS = {
     'legal.aria': 'Source code and licenses',
     'legal.sourceCode': 'Source Code',
     'legal.thirdParty': 'Third-Party Licenses',
+    'legal.fuelDev': 'Fuel future development',
+    'coffee.aria': 'Buy the creator a coffee',
+    'coffee.bannerHook': 'Enjoying the Crypt?',
+    'coffee.bannerDetail': 'Free, local & ad-free — buy me a coffee to fuel future updates.',
+    'coffee.btnLabel': 'Buy me a coffee ({provider})',
+    'coffee.btnTitle': 'Buy the creator a coffee on {provider}',
+    'coffee.dismissTitle': 'Hide for 30 days',
+    'coffee.dismissAria': 'Dismiss banner',
+    'coffee.thankYouToast': 'Thank you for keeping the Crypt alive.',
 
     'splash.youFell': 'YOU FELL',
     'splash.triumph': 'TRIUMPH',
@@ -544,7 +553,7 @@ export const DICTS = {
     'settings.missedWinHintOff': 'Off: Disables missed-win alerts; only blunders & bleed-outs are flagged',
 
     'settings.slowBleedLabel': 'Slow Bleed (BLED OUT)',
-    'settings.slowBleedSub': 'Vitality: Critical (2 turns) triggers BLED OUT — a rescue pause to Rewind, Continue, or Restart',
+    'settings.slowBleedSub': 'Vitality: Critical (2 turns) triggers BLED OUT — Rewind to a turning point or Restart Fight',
     'settings.threatLabel': 'Show Threat Arrow',
     'settings.threatSub': "Highlights the boss's strongest threat (training assist)",
 
@@ -592,8 +601,10 @@ export const DICTS = {
     'help.descNoHitHtml': 'Beat the boss without blundering, bleeding out, or spending an Hourglass to earn a <strong>NO-HIT</strong> triumph.',
     'help.tagVitality': 'HP BAR',
     'help.titleVitality': 'Vitality Bar → Position Health',
-    'help.descVitalityHtml': 'Full when even or winning (glows ember-gold when ahead); drains as your position worsens. Staying at <strong>Vitality: Critical (2 turns)</strong> triggers <strong>BLED OUT</strong> — a rescue pause where you can <strong>Rewind</strong> to a turning point, <strong>Continue</strong> fighting, or <strong>Restart Fight</strong>. In Standard mode, tap the bar to toggle the numeric engine score.',
+    'help.descVitalityHtml': 'Full when even or winning (glows ember-gold when ahead); drains as your position worsens. Staying at <strong>Vitality: Critical (2 turns)</strong> triggers <strong>BLED OUT</strong> — spend an Hourglass to <strong>Rewind</strong> to a turning point, or <strong>Restart Fight</strong>. In Standard mode, tap the bar to toggle the numeric engine score.',
     'help.shortcutsHtml': '<strong>Shortcuts:</strong> <kbd>Space</kbd> dismiss / replay · <kbd>←</kbd> <kbd>→</kbd> step · <kbd>Esc</kbd> continue · <kbd>R</kbd> restart (post-mortem) · <kbd>M</kbd> mute · <kbd>?</kbd> help',
+    'help.supportText': 'Chess Crypt is free, local, and ad-free. If it helped sharpen your chess, consider buying me a coffee.',
+    'help.supportBtn': 'Buy me a coffee · {provider}',
     'help.openSettings': 'Settings',
     'help.gotIt': 'Got It',
 
@@ -788,6 +799,15 @@ export const DICTS = {
     'legal.aria': 'Kod źródłowy i licencje',
     'legal.sourceCode': 'Kod źródłowy',
     'legal.thirdParty': 'Licencje zewnętrzne',
+    'legal.fuelDev': 'Postaw kawę na rozwój',
+    'coffee.aria': 'Postaw twórcy kawę',
+    'coffee.bannerHook': 'Podoba Ci się Krypta?',
+    'coffee.bannerDetail': 'Darmowa, lokalna i bez reklam — postaw mi kawę na dalszy rozwój.',
+    'coffee.btnLabel': 'Postaw kawę ({provider})',
+    'coffee.btnTitle': 'Postaw twórcy kawę na {provider}',
+    'coffee.dismissTitle': 'Ukryj na 30 dni',
+    'coffee.dismissAria': 'Zamknij pasek',
+    'coffee.thankYouToast': 'Dzięki za utrzymanie Krypty przy życiu.',
 
     'splash.youFell': 'POLEGŁEŚ',
     'splash.triumph': 'TRIUMF',
@@ -890,7 +910,7 @@ export const DICTS = {
     'settings.missedWinHintOff': 'Wył.: Wyłącza alerty przeoczonych wygranych — tylko podstawki i wykrwawienie',
 
     'settings.slowBleedLabel': 'Powolne wykrwawienie (WYKRWAWIENIE)',
-    'settings.slowBleedSub': 'Witalność: Krytyczny (2 ruchy) wywołuje WYKRWAWIENIE — pauzę na Cofnięcie, Kontynuację lub Nową walkę',
+    'settings.slowBleedSub': 'Witalność: Krytyczny (2 ruchy) wywołuje WYKRWAWIENIE — Cofnij do punktu zwrotnego lub rozpocznij Nową walkę',
     'settings.threatLabel': 'Pokaż strzałkę groźby',
     'settings.threatSub': 'Wskazuje najsilniejszą groźbę bossa (pomoc treningowa)',
 
@@ -938,8 +958,10 @@ export const DICTS = {
     'help.descNoHitHtml': 'Pokonaj bossa bez podstawek, wykrwawienia i bez użycia Klepsydry, aby zdobyć <strong>TRIUMF BEZ OBRAŻEŃ</strong>.',
     'help.tagVitality': 'PASEK HP',
     'help.titleVitality': 'Pasek Witalności → Stan pozycji',
-    'help.descVitalityHtml': 'Pełny przy równej lub wygrywającej grze (lśni złotem przy przewadze); spada, gdy pozycja się pogarsza. Utrzymanie <strong>Witalność: Krytyczny (2 ruchy)</strong> wywołuje <strong>WYKRWAWIENIE</strong> — pauzę ratunkową, w której możesz <strong>Cofnąć</strong> do punktu zwrotnego, <strong>Kontynuować</strong> lub rozpocząć <strong>Nową walkę</strong>. W trybie Standardowym dotknij paska, aby pokazać ocenę silnika.',
+    'help.descVitalityHtml': 'Pełny przy równej lub wygrywającej grze (lśni złotem przy przewadze); spada, gdy pozycja się pogarsza. Utrzymanie <strong>Witalność: Krytyczny (2 ruchy)</strong> wywołuje <strong>WYKRWAWIENIE</strong> — zużyj Klepsydrę, aby <strong>Cofnąć</strong> do punktu zwrotnego, lub rozpocznij <strong>Nową walkę</strong>. W trybie Standardowym dotknij paska, aby pokazać ocenę silnika.',
     'help.shortcutsHtml': '<strong>Skróty:</strong> <kbd>Spacja</kbd> zamknij / odtwórz · <kbd>←</kbd> <kbd>→</kbd> krok · <kbd>Esc</kbd> kontynuuj · <kbd>R</kbd> nowa walka (analiza) · <kbd>M</kbd> wycisz · <kbd>?</kbd> pomoc',
+    'help.supportText': 'Chess Crypt jest darmowy, lokalny i bez reklam. Jeśli pomógł Ci podszlifować szachy, możesz postawić mi kawę.',
+    'help.supportBtn': 'Postaw kawę · {provider}',
     'help.openSettings': 'Ustawienia',
     'help.gotIt': 'Rozumiem',
 
