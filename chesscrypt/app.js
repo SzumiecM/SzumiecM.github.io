@@ -7,7 +7,7 @@
  */
 
 import { Chess, START_FEN } from './chess.js';
-import { SoulsBoard } from './board.js?v=19';
+import { SoulsBoard } from './board.js?v=20';
 import { SoulsAudio } from './audio.js?v=5';
 import { Maia3Engine, computeBossMoveTags } from './maia.js?v=8';
 import { StockfishJudge, evalForColor, evalWinProb, detectBlunder } from './judge.js?v=6';
@@ -18,7 +18,7 @@ import {
   buildGameHistorySteps,
   hasImmediateTacticalRefutation,
   formatGameSummaryForClipboard
-} from './explainer.js?v=16';
+} from './explainer.js?v=17';
 import {
   BOSS_ROSTER,
   BOSS_STYLE_IDS,
@@ -34,7 +34,7 @@ import {
   pluralPl,
   pluralEn,
   applyDomTranslations
-} from './i18n.js?v=16';
+} from './i18n.js?v=17';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -250,9 +250,12 @@ class ChesscryptApp {
     this._bindUi();
     this._restoreOrStartRun();
     if (this.dom.appShell) {
-      // Flush hydrated geometry/widths while transitions are disabled before revealing
+      // Flush hydrated geometry/styles while all transitions are disabled, then reveal on the next
+      // animation frame so WebKit/Safari commits dark chrome before enabling transitions.
       void this.dom.appShell.offsetWidth;
-      this.dom.appShell.classList.remove('app-hydrating');
+      requestAnimationFrame(() => {
+        this.dom.appShell?.classList.remove('app-hydrating');
+      });
     }
     if (this.prefs.coffeeThanksPending && !document.hidden) {
       this._flushPendingCoffeeThanks();
@@ -345,6 +348,12 @@ class ChesscryptApp {
       pmHeadline: id('pmHeadline'),
       btnPmToggleSteps: id('btnPmToggleSteps'),
       btnPmToggleStepsLabel: id('btnPmToggleStepsLabel'),
+      pmCompactBeat: id('pmCompactBeat'),
+      pmCompactCaption: id('pmCompactCaption'),
+      btnPmCompactPlay: id('btnPmCompactPlay'),
+      iconPmCompactPlay: id('iconPmCompactPlay'),
+      iconPmCompactPause: id('iconPmCompactPause'),
+      pmCompactCounter: id('pmCompactCounter'),
       pmReplayCollapse: id('pmReplayCollapse'),
       pmReplaySection: id('pmReplaySection'),
       pmStepCaption: id('pmStepCaption'),
@@ -1646,6 +1655,7 @@ class ChesscryptApp {
         bossElo: this.prefs.bossElo,
         sideMode: this.prefs.sideMode
       };
+      this._stopPostMortemAutoplay();
       this._renderBossLedger();
       this.dom.settingsModal.showModal();
       const body = this.dom.settingsModal.querySelector('.modal-body');
@@ -1663,6 +1673,7 @@ class ChesscryptApp {
     this.dom.engineStatusPill.addEventListener('click', () => openSettings({ scrollTarget: 'settingsSecLedger' }));
     this.dom.flaskBadge.addEventListener('click', () => openSettings({ scrollTarget: 'settingHourglasses' }));
     const openBossModal = () => {
+      this._stopPostMortemAutoplay();
       this._closeStylePopover();
       this._closeBossDropdown();
       this._bossModalPending = {
@@ -1824,6 +1835,7 @@ class ChesscryptApp {
     });
 
     const openHelp = () => {
+      this._stopPostMortemAutoplay();
       this._closeStylePopover();
       if (this.dom.helpModal && !this.dom.helpModal.open) {
         this.dom.helpModal.showModal();
@@ -1940,6 +1952,12 @@ class ChesscryptApp {
       this._togglePostMortemPlay();
     });
 
+    if (this.dom.btnPmCompactPlay) {
+      this.dom.btnPmCompactPlay.addEventListener('click', () => {
+        this._togglePostMortemPlay();
+      });
+    }
+
     // Keyboard shortcuts
     window.addEventListener('keydown', (e) => {
       if (e.repeat || this.dom.settingsModal.open || this.dom.helpModal?.open || this.dom.bossModal?.open) return;
@@ -1999,7 +2017,9 @@ class ChesscryptApp {
         if (e.code === 'Space' && tag !== 'BUTTON') {
           e.preventDefault();
           if (this._canAutoplayPostMortem(this.postMortem)) {
-            if (!this.postMortem.stepsExpanded) this._setPostMortemStepsExpanded(true);
+            if (!this.postMortem.stepsExpanded && !this._isCompactSimpleBeatActive(this.postMortem)) {
+              this._setPostMortemStepsExpanded(true);
+            }
             this._togglePostMortemPlay();
           } else if (
             !this.postMortem.allowResume &&
@@ -2367,6 +2387,8 @@ class ChesscryptApp {
         isMissedWin: false,
         isMistakeReview: false,
         isBleedOut: false,
+        isMultiMoveTactic: Boolean(analysis.isMultiMoveTactic),
+        payoffStepIndex: analysis.payoffStepIndex ?? Math.max(0, analysis.steps.length - 1),
         mistakesCount: 0,
         headline: analysis.headline,
         bestLabel: analysis.bestLabel,
@@ -2385,6 +2407,7 @@ class ChesscryptApp {
         stepIndex,
         playing: false,
         userStepped: true,
+        autoPlayedOnce: true,
         autoplayTimer: null,
         bossElo: boss.elo,
         bossStyle,
@@ -2686,6 +2709,7 @@ class ChesscryptApp {
               this.board.setInteractive(false);
               this._applyPrefsToUi();
               this.dom.statusFooter.classList.add('hidden');
+              this.dom.postMortemPanel.classList.add('is-restored');
               this.dom.postMortemPanel.classList.remove('hidden');
               this._syncReplayVisualState();
               this._renderPostMortemPanel();
@@ -3372,6 +3396,8 @@ class ChesscryptApp {
       isMissedWin: false,
       isMistakeReview: false,
       isBleedOut: false,
+      isMultiMoveTactic: Boolean(analysis.isMultiMoveTactic),
+      payoffStepIndex: analysis.payoffStepIndex ?? Math.max(0, analysis.steps.length - 1),
       mistakesCount: 0,
       headline: analysis.headline,
       bestLabel: analysis.bestLabel,
@@ -3390,6 +3416,7 @@ class ChesscryptApp {
       stepIndex: analysis.startStepIndex,
       playing: false,
       userStepped: false,
+      autoPlayedOnce: false,
       autoplayTimer: null,
       bossElo: boss.elo,
       bossStyle,
@@ -3808,7 +3835,7 @@ class ChesscryptApp {
     const seedPv = pm.isMissedWin ? verdict.missedBestPv : verdict.punishPv;
     const refined = await this.judge.refinePunishmentPv(targetFen, seedPv, {
       minPlies: pm.isMissedWin ? 5 : 4,
-      maxPlies: 6,
+      maxPlies: 8,
       depth: 13,
       movetime: 300
     });
@@ -3885,6 +3912,7 @@ class ChesscryptApp {
 
     const cur = this.postMortem;
     const prevStepsLen = cur.steps.length;
+    const prevPayoffIdx = cur.payoffStepIndex ?? Math.max(0, prevStepsLen - 1);
     cur.blunderCtx = { ...cur.blunderCtx, verdict: updatedVerdict };
     cur.badge = updated.badge;
     cur.headline = updated.headline;
@@ -3895,6 +3923,10 @@ class ChesscryptApp {
     cur.altLabel = updated.altLabel;
     cur.primarySteps = updated.steps;
     cur.altSteps = updated.altSteps;
+    if (cur.isBlunder) {
+      cur.isMultiMoveTactic = Boolean(updated.isMultiMoveTactic);
+      cur.payoffStepIndex = updated.payoffStepIndex ?? Math.max(0, updated.steps.length - 1);
+    }
     if (cur.isMissedWin) {
       const logEntry = this.moveEvalLog.find((e) => e.plyIndex === cur.historyLenAtMissed);
       if (logEntry) {
@@ -3961,16 +3993,32 @@ class ChesscryptApp {
         if (!cur.playing) {
           this._renderPostMortemBoardStep(cur.stepIndex, { animate: false, sound: false });
         }
-      } else if (
-        cur.stepsExpanded &&
-        !cur.userStepped &&
-        !cur.viewingAlt &&
-        cur.stepIndex === prevStepsLen - 1 &&
-        cur.steps.length > prevStepsLen
-      ) {
-        this._startPostMortemAutoplay(450);
       } else {
         this._renderPostMortemBoardStep(cur.stepIndex, { animate: false, sound: false });
+        const atPriorEnd = cur.stepIndex >= prevPayoffIdx || cur.stepIndex >= prevStepsLen - 1;
+        const hasDeeperPayoff = cur.payoffStepIndex > prevPayoffIdx || cur.steps.length > prevStepsLen;
+        if (
+          cur.isBlunder &&
+          !cur.userStepped &&
+          !cur.viewingAlt &&
+          cur.isMultiMoveTactic &&
+          !cur.playing &&
+          (!cur.autoPlayedOnce || (atPriorEnd && hasDeeperPayoff))
+        ) {
+          if (this._startPostMortemAutoplay(460, { stopAtPayoff: true, stepDelayMs: 950 })) {
+            cur.autoPlayedOnce = true;
+          }
+        } else if (
+          cur.isMissedWin &&
+          cur.stepsExpanded &&
+          !cur.userStepped &&
+          !cur.viewingAlt &&
+          !cur.playing &&
+          cur.stepIndex === prevStepsLen - 1 &&
+          cur.steps.length > prevStepsLen
+        ) {
+          this._startPostMortemAutoplay(450);
+        }
       }
     }
     if (cur.isBlunder) {
@@ -4630,7 +4678,13 @@ class ChesscryptApp {
 
     if (pm.steps.length > 0) {
       this._renderPostMortemBoardStep(pm.stepIndex, { animate: false, sound: false });
-      if (pm.stepsExpanded && !pm.viewingGame && !pm.isMistakeReview && pm.steps.length > pm.startStepIndex + 1) {
+      if (pm.isBlunder && !pm.viewingGame && !pm.viewingAlt) {
+        if (pm.isMultiMoveTactic && !pm.autoPlayedOnce && pm.steps.length > pm.startStepIndex + 1) {
+          if (this._startPostMortemAutoplay(520, { stopAtPayoff: true, stepDelayMs: 950 })) {
+            pm.autoPlayedOnce = true;
+          }
+        }
+      } else if (pm.stepsExpanded && !pm.viewingGame && !pm.isMistakeReview && pm.steps.length > pm.startStepIndex + 1) {
         this._startPostMortemAutoplay(500);
       }
     }
@@ -4699,6 +4753,7 @@ class ChesscryptApp {
     this.dom.soulsOverlay.classList.add('hidden');
     this.dom.soulsOverlay.classList.remove('dismissing');
     this.dom.postMortemPanel.classList.add('hidden');
+    this.dom.postMortemPanel.classList.remove('is-restored');
     this.dom.statusFooter.classList.remove('hidden');
     this.dom.btnPmCopy.classList.remove('copied');
     this.dom.btnPmCopyLabel.textContent = t('pm.copy');
@@ -4706,6 +4761,9 @@ class ChesscryptApp {
     if (this.dom.pmReplayCollapse) {
       this.dom.pmReplayCollapse.classList.remove('is-collapsed');
       this.dom.pmReplayCollapse.inert = false;
+    }
+    if (this.dom.pmCompactBeat) {
+      this.dom.pmCompactBeat.classList.add('hidden');
     }
     if (this.dom.btnPmToggleSteps) {
       this.dom.btnPmToggleSteps.classList.add('hidden');
@@ -4791,6 +4849,8 @@ class ChesscryptApp {
       pm.altSteps = updated.altSteps;
       pm.primaryLabel = updated.primaryLabel;
       pm.altLabel = updated.altLabel;
+      pm.isMultiMoveTactic = Boolean(updated.isMultiMoveTactic);
+      pm.payoffStepIndex = updated.payoffStepIndex ?? Math.max(0, updated.steps.length - 1);
       pm.gameSteps = buildGameHistorySteps({
         chess: this.chess,
         moveEvalLog: [...this.moveEvalLog, blunderLogEntry],
@@ -4975,6 +5035,19 @@ class ChesscryptApp {
       }
     }
     this._updateVitalityBar(this.replayVitalityEval ?? this.lastVitalityEval, { isReplayPreview: true });
+  }
+
+  _isCompactSimpleBeatActive(pm) {
+    return Boolean(
+      pm &&
+      this._isSimpleMode() &&
+      !pm.stepsExpanded &&
+      pm.isBlunder &&
+      pm.isMultiMoveTactic &&
+      !pm.viewingGame &&
+      !pm.viewingAlt &&
+      pm.steps?.length > (pm.startStepIndex ?? 0) + 1
+    );
   }
 
   _canAutoplayPostMortem(pm) {
@@ -5223,6 +5296,9 @@ class ChesscryptApp {
       this.dom.pmReplayCollapse.classList.toggle('is-collapsed', collapsed);
       this.dom.pmReplayCollapse.inert = collapsed;
     }
+    if (this.dom.pmCompactBeat) {
+      this.dom.pmCompactBeat.classList.toggle('hidden', !this._isCompactSimpleBeatActive(pm));
+    }
     this.dom.btnPmPlay.classList.toggle('hidden', !this._canAutoplayPostMortem(pm));
 
     if (hasReplay) {
@@ -5308,6 +5384,34 @@ class ChesscryptApp {
     this.dom.iconPmPause.classList.toggle('hidden', !pm.playing);
     this.dom.btnPmPlay.title = pm.playing ? t('pm.pauseTitle') : t('pm.playTitle');
 
+    if (this.dom.pmCompactBeat) {
+      const compactActive = this._isCompactSimpleBeatActive(pm);
+      this.dom.pmCompactBeat.classList.toggle('hidden', !compactActive);
+      if (compactActive) {
+        if (this.dom.pmCompactCaption) {
+          this.dom.pmCompactCaption.textContent = step?.caption || '';
+          this.dom.pmCompactCaption.title = step?.captionTitle || step?.caption || '';
+        }
+        if (this.dom.iconPmCompactPlay) {
+          this.dom.iconPmCompactPlay.classList.toggle('hidden', pm.playing);
+        }
+        if (this.dom.iconPmCompactPause) {
+          this.dom.iconPmCompactPause.classList.toggle('hidden', !pm.playing);
+        }
+        if (this.dom.btnPmCompactPlay) {
+          this.dom.btnPmCompactPlay.title = pm.playing ? t('pm.pauseTitle') : t('pm.playTitle');
+          this.dom.btnPmCompactPlay.disabled = !this._canAutoplayPostMortem(pm);
+        }
+        if (this.dom.pmCompactCounter) {
+          const payoffEnd = Math.min(pm.payoffStepIndex ?? (pm.steps.length - 1), pm.steps.length - 1);
+          const endIdx = Math.max(pm.stepIndex, payoffEnd);
+          const totalPv = Math.max(1, endIdx - 1);
+          const curPv = Math.max(0, Math.min(totalPv, pm.stepIndex - 1));
+          this.dom.pmCompactCounter.textContent = `${curPv}/${totalPv}`;
+        }
+      }
+    }
+
     const replayVisible = !this._isSimpleMode() || Boolean(pm.stepsExpanded);
     for (const chip of this.dom.pmChips.querySelectorAll('.pm-chip')) {
       const active = Number(chip.dataset.step) === pm.stepIndex;
@@ -5330,7 +5434,19 @@ class ChesscryptApp {
     const viewChess = new Chess(step.fen);
     this.board.sync(viewChess, step.lastMove);
     this.board.setArrows(step.arrows || []);
-    this.board.setHighlights(step.highlights || []);
+    const highlights = Array.isArray(step.highlights) ? [...step.highlights] : [];
+    if (
+      pm.isBlunder &&
+      !pm.viewingGame &&
+      !pm.viewingAlt &&
+      pm.payoffStepIndex === clamped &&
+      step.targetSquare !== null &&
+      step.targetSquare !== undefined &&
+      !highlights.some((h) => h.sq === step.targetSquare && h.kind === 'target')
+    ) {
+      highlights.push({ sq: step.targetSquare, kind: 'target' });
+    }
+    this.board.setHighlights(highlights);
     if (step && step.evalPlayer !== undefined) {
       this._updateVitalityBar(step.evalPlayer, { isReplayPreview: true });
     }
@@ -5383,32 +5499,50 @@ class ChesscryptApp {
     }
   }
 
-  _startPostMortemAutoplay(initialDelayMs = 600) {
+  _startPostMortemAutoplay(initialDelayMs = 600, { stopAtPayoff = false, stopAtIndex = null, stepDelayMs = null } = {}) {
     const pm = this.postMortem;
-    if (document.hidden || !this._canAutoplayPostMortem(pm)) return;
+    if (document.hidden || !this._canAutoplayPostMortem(pm)) return false;
+
+    const resolveEndIndex = (targetPm) => {
+      if (stopAtPayoff) {
+        return Math.max(
+          targetPm.startStepIndex ?? 0,
+          Math.min(targetPm.payoffStepIndex ?? (targetPm.steps.length - 1), targetPm.steps.length - 1)
+        );
+      }
+      if (stopAtIndex !== null && stopAtIndex !== undefined) {
+        return Math.max(targetPm.startStepIndex ?? 0, Math.min(stopAtIndex, targetPm.steps.length - 1));
+      }
+      return targetPm.steps.length - 1;
+    };
 
     this._stopPostMortemAutoplay();
+    const endIndex = resolveEndIndex(pm);
+    if (pm.stepIndex >= endIndex) return false;
+
     pm.playing = true;
     this._syncPostMortemStepUi();
 
     const tick = () => {
       if (!this.postMortem || !this.postMortem.playing) return;
+      const curEnd = resolveEndIndex(this.postMortem);
       const next = this.postMortem.stepIndex + 1;
-      if (next >= this.postMortem.steps.length) {
+      if (next > curEnd || next >= this.postMortem.steps.length) {
         this._stopPostMortemAutoplay();
         return;
       }
       this._goToPostMortemStep(next, { fromAutoplay: true, animate: true, sound: true });
       if (!this.postMortem) return;
-      if (this.postMortem.stepIndex >= this.postMortem.steps.length - 1) {
+      if (this.postMortem.stepIndex >= resolveEndIndex(this.postMortem)) {
         this._stopPostMortemAutoplay();
       } else {
-        const stepMs = this.postMortem.viewingGame ? 650 : 860;
+        const stepMs = stepDelayMs ?? (this.postMortem.viewingGame ? 650 : 950);
         this.postMortem.autoplayTimer = setTimeout(tick, stepMs);
       }
     };
 
     pm.autoplayTimer = setTimeout(tick, initialDelayMs);
+    return true;
   }
 
   _stopPostMortemAutoplay() {
@@ -5431,11 +5565,24 @@ class ChesscryptApp {
     }
     pm.userStepped = false;
     const playStart = pm.viewingGame ? 0 : (pm.startStepIndex ?? 0);
+    const usePayoffStop = Boolean(
+      pm.isBlunder &&
+      !pm.viewingGame &&
+      !pm.viewingAlt &&
+      pm.isMultiMoveTactic &&
+      this._isCompactSimpleBeatActive(pm)
+    );
+    const playEnd = usePayoffStop
+      ? Math.min(pm.payoffStepIndex ?? (pm.steps.length - 1), pm.steps.length - 1)
+      : pm.steps.length - 1;
     // If at the end (or before the replay's start index), jump cleanly to playStart before replaying
-    if (pm.stepIndex >= pm.steps.length - 1 || pm.stepIndex < playStart) {
+    if (pm.stepIndex >= playEnd || pm.stepIndex < playStart) {
       this._renderPostMortemBoardStep(playStart, { animate: false, sound: false });
     }
-    this._startPostMortemAutoplay(360);
+    this._startPostMortemAutoplay(360, {
+      stopAtPayoff: usePayoffStop,
+      stepDelayMs: pm.viewingGame ? 650 : 950
+    });
   }
 
   async _copyPostMortemAnalysis() {

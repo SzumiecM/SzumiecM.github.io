@@ -91,6 +91,7 @@
 html,
 body {
   min-height: 100%;
+  background-color: #0b0b0e;
   background: var(--bg-base);
   color: var(--text-main);
   font-family: var(--font-sans);
@@ -98,6 +99,14 @@ body {
   -moz-osx-font-smoothing: grayscale;
   -webkit-tap-highlight-color: transparent;
   overflow-x: hidden;
+}
+
+button {
+  appearance: none;
+  -webkit-appearance: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
 }
 
 .hidden {
@@ -145,23 +154,29 @@ body {
 
 @keyframes hydrateFallback {
   to {
-    opacity: 1;
     visibility: visible;
   }
 }
 
-.app-shell.app-hydrating .boss-bar,
-.app-shell.app-hydrating .vitality-hud,
-.app-shell.app-hydrating .status-footer,
-.app-shell.app-hydrating .coffee-banner {
-  opacity: 0;
-  visibility: hidden;
-  animation: hydrateFallback 0s 1.2s forwards;
+/* Keep chrome containers stably painted in dark theme during hydration; suppress ALL
+   transitions until reveal and hide only dynamic text/value nodes that hold HTML defaults. */
+.app-shell.app-hydrating,
+.app-shell.app-hydrating *,
+.app-shell.app-hydrating *::before,
+.app-shell.app-hydrating *::after {
+  transition: none !important;
 }
 
-.app-shell.app-hydrating .vitality-fill,
-.app-shell.app-hydrating .board-frame {
-  transition: none;
+.app-shell.app-hydrating .match-bar-btn > *,
+.app-shell.app-hydrating .flask-badge > *,
+.app-shell.app-hydrating #noHitBadge,
+.app-shell.app-hydrating #turnStatus,
+.app-shell.app-hydrating .vitality-meta,
+.app-shell.app-hydrating #vitalityFill,
+.app-shell.app-hydrating .status-footer,
+.app-shell.app-hydrating .coffee-banner {
+  visibility: hidden;
+  animation: hydrateFallback 0s 1.2s forwards;
 }
 
 /* Desktop Right-Rail Decorative Card Surface (hidden below 960px) */
@@ -250,6 +265,8 @@ body {
 }
 
 .icon-btn {
+  appearance: none;
+  -webkit-appearance: none;
   width: 36px;
   height: 36px;
   border-radius: 9px;
@@ -365,6 +382,7 @@ body {
 
 .match-bar-btn {
   appearance: none;
+  -webkit-appearance: none;
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -509,6 +527,7 @@ body {
 
 .boss-style-trigger {
   appearance: none;
+  -webkit-appearance: none;
   cursor: pointer;
   transition: background 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease, transform 0.1s ease;
 }
@@ -706,6 +725,8 @@ body {
 }
 
 .flask-badge {
+  appearance: none;
+  -webkit-appearance: none;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -968,6 +989,7 @@ body {
    ========================================================= */
 .vitality-hud {
   appearance: none;
+  -webkit-appearance: none;
   border: none;
   width: 100%;
   background: transparent;
@@ -1503,6 +1525,10 @@ body {
   animation: pmReveal 0.24s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
+.postmortem-panel.is-restored {
+  animation: none;
+}
+
 .postmortem-panel.state-victory,
 .postmortem-panel.state-missed {
   border-top-color: var(--gold);
@@ -1784,6 +1810,46 @@ body {
   background: var(--crimson-soft-strong);
   border-color: var(--crimson-border-strong);
   color: var(--text-main);
+}
+
+/* Compact Simple-Mode Live Beat Bar (declared after .pm-caption & .pm-ctrl-play to win cascade cleanly) */
+.pm-compact-beat {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-top: 7px;
+  border-top: 1px solid var(--border-hairline);
+}
+
+.pm-compact-beat .pm-compact-caption {
+  flex: 1 1 auto;
+  width: auto;
+  min-width: 0;
+  min-height: 2.56em;
+}
+
+.pm-compact-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.pm-compact-beat .pm-compact-play {
+  width: 32px;
+  height: 28px;
+  flex-shrink: 0;
+}
+
+.pm-compact-counter {
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-dim);
+  min-width: 24px;
+  text-align: right;
+  white-space: nowrap;
 }
 
 .postmortem-panel.state-missed .pm-ctrl-play,
@@ -4076,6 +4142,15 @@ body {
     height: 32px;
   }
 
+  .pm-compact-beat .pm-compact-caption {
+    width: auto;
+  }
+
+  .pm-compact-beat .pm-compact-play {
+    width: 32px;
+    height: 28px;
+  }
+
   /* Multi-row 2-column Chess Move Ledger utilizing full sidebar height (fixed row height prevents overlap) */
   .pm-chips {
     flex: 1 1 0;
@@ -4502,6 +4577,20 @@ body {
 
   .pm-ctrl-play {
     width: 32px;
+  }
+
+  .pm-compact-beat {
+    padding-top: 5px;
+    gap: 6px;
+  }
+
+  .pm-compact-beat .pm-compact-play {
+    width: 30px;
+    height: 25px;
+  }
+
+  .pm-compact-counter {
+    font-size: 0.64rem;
   }
 
   .pm-chip {

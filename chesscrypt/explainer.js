@@ -15,9 +15,10 @@ import {
   pluralPl,
   pluralEn,
   pieceForm,
+  pieceGenderPl,
   yourPiecePl,
   withPieceInsPl
-} from './i18n.js?v=16';
+} from './i18n.js?v=17';
 
 const PIECE_VALUES = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
 
@@ -308,10 +309,21 @@ function squaresAttackedByPiece(chess, fromSq) {
   return targets;
 }
 
+function hasDecisiveMotif(step, victimColor) {
+  if (!step || !step.fen || !step.move) return false;
+  const chess = new Chess(step.fen);
+  if (detectFork(chess, step.move, victimColor)) return true;
+  if (detectPinOrSkewer(chess, step.move, victimColor)) return true;
+  const disc = detectDiscoveredAttack(chess, step.move, victimColor);
+  if (disc && (disc.isCheck || (PIECE_VALUES[disc.target.type] || 0) >= 3)) return true;
+  return false;
+}
+
 /**
  * Symmetric PV settler: walks a Stockfish PV from `startFen` watching
  * `benefactorColor`'s tactical gain (mate, promotion, or net material gain >= 2),
- * never cutting off mid-recapture.
+ * never cutting off mid-recapture or while the benefactor's last-moved piece is
+ * hanging/attacked (e.g. poisoned recapture + quiet damage-control reply).
  * Used identically for opponent punishment PVs AND player missed-win PVs.
  */
 function settleTacticalLine(startFen, rawPv, benefactorColor, { expectMate = false } = {}) {
@@ -361,26 +373,72 @@ function settleTacticalLine(startFen, rawPv, benefactorColor, { expectMate = fal
     }
   }
 
-  // Never stop mid-exchange while recaptures, counter-captures, or checks are still firing
+  // Quiet setup follow-up: if ply 0 is a non-capture setup move (e.g. 12. c4 Qf6 13. Rb1),
+  // allow extending up to ply 4-5 when ply 3 or 4 lands a capture, check, promo, or decisive motif.
+  if (played.length >= 4 && !played[0].isCapture) {
+    const setupMax = Math.min(played.length, 5);
+    for (let i = Math.max(3, stop); i < setupMax; i++) {
+      const cand = played[i];
+      if (
+        cand.isCapture ||
+        cand.isCheck ||
+        cand.isPromo ||
+        cand.isMate ||
+        (cand.move.color === benefactorColor && hasDecisiveMotif(cand, victimColor))
+      ) {
+        stop = i + 1;
+      }
+    }
+  }
+
+  const isAttackedValuableBenefactor = (step) => {
+    if (!step || step.move.color !== benefactorColor) return false;
+    const landedType = step.move.promotion || step.move.piece;
+    const landedVal = PIECE_VALUES[landedType] || 0;
+    if (landedVal < 3 && !step.isCapture) return false;
+    return attackersOf(new Chess(step.fen), step.move.to, victimColor, { respectPins: false })
+      .some((a) => a.type !== 'k');
+  };
+
+  // Never stop mid-exchange while recaptures, counter-captures, checks, or attacked
+  // benefactor pieces with quiet damage-control replies are still resolving
   while (stop < played.length) {
     const last = played[stop - 1];
     const next = played[stop];
     const sameSquareRecapture = next.isCapture && next.move.to === last.move.to;
     const counterCapture = last.isCapture && (next.isCapture || next.isCheck);
-    const activeTactic = next.isPromo || next.isMate || sameSquareRecapture || counterCapture;
-    const unsettledAfterVictimCapture = last.move.color === victimColor && next.isCapture;
-    if (activeTactic || unsettledAfterVictimCapture) {
+    const benefactorPieceAttacked = isAttackedValuableBenefactor(last);
+    const activeTactic =
+      next.isPromo ||
+      next.isMate ||
+      sameSquareRecapture ||
+      counterCapture ||
+      benefactorPieceAttacked;
+    const unsettledAfterVictimReply =
+      last.move.color === victimColor && (next.isCapture || next.isCheck || next.isPromo);
+    if (activeTactic || unsettledAfterVictimReply) {
       stop++;
     } else {
       break;
     }
   }
 
-  // Trim trailing quiet plies past ply 3 once material has already settled
+  // Trim trailing quiet plies past ply 3 once material and motifs have settled,
+  // preserving quiet damage-control replies to an attacked benefactor piece and decisive motif blows.
   while (stop > 3) {
     const tail = played[stop - 1];
     const prev = played[stop - 2];
-    if (!tail.isCapture && !tail.isCheck && !tail.isPromo && tail.matGain === prev.matGain) {
+    const isDamageControlReply =
+      tail.move.color === victimColor && isAttackedValuableBenefactor(prev);
+    const isMotifBlow = tail.move.color === benefactorColor && hasDecisiveMotif(tail, victimColor);
+    if (
+      !tail.isCapture &&
+      !tail.isCheck &&
+      !tail.isPromo &&
+      !isDamageControlReply &&
+      !isMotifBlow &&
+      tail.matGain === prev.matGain
+    ) {
       stop--;
     } else {
       break;
@@ -589,6 +647,584 @@ function findBiggestCapturedPiece(settled, attackerColor) {
 }
 
 /**
+ * Local 0 ms 1-ply "Why Not Take It?" probe (zero Stockfish calls).
+ * Triggered when an opponent PV step leaves a piece worth >= 3 (or newly captured square)
+ * attacked by `playerColor`, yet `playerReply` refuses to capture on `oppMove.to`.
+ * Detects pinned/illegal recaptures, immediate mate after recapture, or deflection /
+ * broken-pin material refutations (e.g. 27. Rxf8! -> 27... Rxf8? 28. gxf3 winning the Queen).
+ */
+export function probeRefusedCapture(fenAfterOppMove, oppMove, playerReply, playerColor) {
+  if (!fenAfterOppMove || !oppMove) return null;
+  const oppColor = oppositeColor(playerColor);
+  if (oppMove.color !== oppColor) return null;
+
+  const landedType = oppMove.promotion || oppMove.piece;
+  const landedVal = PIECE_VALUES[landedType] || 0;
+  if (landedVal < 3 && !oppMove.captured) return null;
+  if (playerReply && playerReply.to === oppMove.to && playerReply.captured) return null;
+
+  const chess = new Chess(fenAfterOppMove);
+  const nonKingGeom = attackersOf(chess, oppMove.to, playerColor, { respectPins: false })
+    .filter((a) => a.type !== 'k');
+
+  const legalRecaptures = chess
+    .legalMoves()
+    .filter((m) => m.to === oppMove.to && m.captured);
+
+  // Case A: Non-king geometric attacker exists but cannot legally capture because it is genuinely pinned
+  // (excludes king-adjacent defended pieces AND discovered/double checks from another checker)
+  if (legalRecaptures.length === 0) {
+    if (nonKingGeom.length === 0) return null;
+
+    if (chess.inCheck(playerColor)) {
+      const savedTarget = chess.board[oppMove.to];
+      chess.board[oppMove.to] = null;
+      const stillInCheck = chess.inCheck(playerColor);
+      chess.board[oppMove.to] = savedTarget;
+      if (stillInCheck) return null;
+    }
+
+    const pinnedAtt = nonKingGeom.filter((att) => {
+      const savedFrom = chess.board[att.sq];
+      const savedTo = chess.board[oppMove.to];
+      chess.board[att.sq] = null;
+      chess.board[oppMove.to] = savedFrom;
+      const exposed = chess.inCheck(playerColor);
+      chess.board[att.sq] = savedFrom;
+      chess.board[oppMove.to] = savedTo;
+      return exposed;
+    });
+    if (pinnedAtt.length === 0) return null;
+
+    pinnedAtt.sort((a, b) => (PIECE_VALUES[a.type] || 0) - (PIECE_VALUES[b.type] || 0));
+    return {
+      kind: 'pinned_recapture',
+      pinnedPiece: pinnedAtt[0].type,
+      pinnedSq: pinnedAtt[0].sq,
+      targetPiece: landedType,
+      targetSq: oppMove.to,
+      targetAlg: oppMove.toAlg
+    };
+  }
+
+  // Case B: Simulate the lowest-value legal recapture (non-king first) and scan 1-ply replies
+  legalRecaptures.sort((a, b) => {
+    const va = a.piece === 'k' ? 100 : (PIECE_VALUES[a.piece] || 0);
+    const vb = b.piece === 'k' ? 100 : (PIECE_VALUES[b.piece] || 0);
+    return va - vb;
+  });
+
+  const naiveCand = legalRecaptures[0];
+  const sim = new Chess(fenAfterOppMove);
+  const naiveMoveNum = sim.fullMoves;
+  const naiveMove = sim.moveUci(naiveCand.uci);
+  if (!naiveMove) return null;
+  const naiveLabel = formatMoveLabel(naiveMoveNum, playerColor, naiveMove.san);
+
+  const oppReplies = sim.legalMoves();
+  const replyMoveNum = sim.fullMoves;
+  let bestCap = null;
+
+  for (const cand of oppReplies) {
+    const rMove = sim.moveUci(cand.uci);
+    if (!rMove) continue;
+
+    if (sim.isCheckmate()) {
+      const punishLabel = formatMoveLabel(replyMoveNum, oppColor, rMove.san);
+      sim.undo();
+      return {
+        kind: 'recapture_mate',
+        naiveSan: naiveMove.san,
+        naiveLabel,
+        punishSan: rMove.san,
+        punishLabel,
+        targetPiece: landedType,
+        targetSq: oppMove.to,
+        targetAlg: oppMove.toAlg
+      };
+    }
+
+    // Require rMove.to !== oppMove.to so routine defended pieces (e.g. Bd3 seen by Q) are never flagged
+    if (rMove.captured && rMove.to !== oppMove.to) {
+      const capVal = PIECE_VALUES[rMove.captured] || 0;
+      const attType = rMove.promotion || rMove.piece;
+      const attVal = attType === 'k' ? 100 : (PIECE_VALUES[attType] || 0);
+      const playerRecaps = attackersOf(sim, rMove.to, playerColor);
+      const oppNet = playerRecaps.length === 0 ? capVal : (capVal - attVal);
+      const netVsLanded = oppNet - landedVal;
+
+      const isRefutation = oppNet >= 3 && ((capVal >= 5 && oppNet >= landedVal) || netVsLanded >= 2);
+
+      if (isRefutation) {
+        const score = capVal * 2 + oppNet;
+        if (!bestCap || score > bestCap.score) {
+          bestCap = {
+            score,
+            san: rMove.san,
+            label: formatMoveLabel(replyMoveNum, oppColor, rMove.san),
+            lostType: rMove.captured,
+            lostSq: rMove.to,
+            lostAlg: rMove.toAlg
+          };
+        }
+      }
+    }
+
+    sim.undo();
+  }
+
+  if (bestCap) {
+    return {
+      kind: 'recapture_loses_piece',
+      naiveSan: naiveMove.san,
+      naiveLabel,
+      punishSan: bestCap.san,
+      punishLabel: bestCap.label,
+      lostType: bestCap.lostType,
+      lostSq: bestCap.lostSq,
+      lostAlg: bestCap.lostAlg,
+      targetPiece: landedType,
+      targetSq: oppMove.to,
+      targetAlg: oppMove.toAlg
+    };
+  }
+
+  return null;
+}
+
+/**
+ * Detect whether a Rook/Queen move seizes an open or half-open file aimed at
+ * (or adjacent to) the player's King or bearing down on the player's camp.
+ */
+function detectOpenFilePressure(afterChess, move, playerColor) {
+  const movedType = move.promotion || move.piece;
+  if (movedType !== 'r' && movedType !== 'q') return null;
+  const oppColor = oppositeColor(playerColor);
+  const col = move.to & 7;
+
+  // Must be at least half-open for oppColor (zero own pawns on this file)
+  for (let r = 0; r < 8; r++) {
+    const p = afterChess.board[r * 8 + col];
+    if (p && p.color === oppColor && p.type === 'p') return null;
+  }
+
+  const kSq = afterChess.findKing(playerColor);
+  const kCol = kSq >= 0 ? (kSq & 7) : -99;
+  const nearKing = kSq >= 0 && Math.abs(col - kCol) <= 1;
+
+  // Check ray toward player's back rank for unimpeded pressure
+  const dr = oppColor === 'w' ? -1 : 1;
+  let nr = (move.to >> 3) + dr;
+  let clearSight = true;
+  while (inBounds(nr, col)) {
+    const p = afterChess.board[nr * 8 + col];
+    if (p) {
+      if (p.color === oppColor) clearSight = false;
+      break;
+    }
+    nr += dr;
+  }
+
+  if (!nearKing && !clearSight) return null;
+  return {
+    fileChar: 'abcdefgh'[col],
+    nearKing,
+    kingSq: kSq >= 0 ? kSq : null
+  };
+}
+
+/**
+ * Detect whether an opponent move attacks a high-value player piece (Queen/Rook)
+ * with tempo (lower-value attacker or undefended target, or chased on the next ply).
+ */
+function detectTempoAttack(afterChess, move, nextStep, playerColor) {
+  const movedType = move.promotion || move.piece;
+  const attackerVal = PIECE_VALUES[movedType] || 0;
+  const attacked = squaresAttackedByPiece(afterChess, move.to);
+
+  let best = null;
+  for (const sq of attacked) {
+    const p = afterChess.board[sq];
+    if (!p || p.color !== playerColor) continue;
+    if (p.type !== 'q' && p.type !== 'r') continue;
+    const targetVal = PIECE_VALUES[p.type] || 0;
+    const defended = attackersOf(afterChess, sq, playerColor).length > 0;
+    if (targetVal > attackerVal || !defended) {
+      if (!best || targetVal > best.val) {
+        best = { sq, type: p.type, val: targetVal };
+      }
+    }
+  }
+  if (best) return best;
+
+  // Also catch setups like 12. c4 that force an enemy Queen/Rook to retreat on the very next ply
+  if (
+    nextStep &&
+    nextStep.move.color === playerColor &&
+    !nextStep.isCapture &&
+    (nextStep.move.piece === 'q' || nextStep.move.piece === 'r')
+  ) {
+    const oppColor = oppositeColor(playerColor);
+    const nextFrom = nextStep.move.from;
+    const nextFromRow = nextFrom >> 3;
+    const nextToRow = nextStep.move.to >> 3;
+    const retreatingHome = playerColor === 'b' ? nextToRow < nextFromRow : nextToRow > nextFromRow;
+    const wasThreatened = attackersOf(afterChess, nextFrom, oppColor).length > 0;
+    const isDeepQueen =
+      nextStep.move.piece === 'q' &&
+      (playerColor === 'b' ? nextFromRow >= 5 : nextFromRow <= 2) &&
+      retreatingHome;
+    if (wasThreatened || isDeepQueen) {
+      return { sq: nextFrom, type: nextStep.move.piece, val: PIECE_VALUES[nextStep.move.piece] || 5 };
+    }
+  }
+  return null;
+}
+
+/**
+ * Detect a player damage-control retreat (moving an attacked Queen/Rook/minor
+ * or pulling an exposed Queen back from deep enemy territory).
+ */
+function detectRetreatUnderAttack(prevChess, afterChess, move, playerColor) {
+  if (!move || move.captured || move.promotion) return false;
+  const oppColor = oppositeColor(playerColor);
+  const movedVal = PIECE_VALUES[move.piece] || 0;
+  if (movedVal < 3) return false;
+
+  const prevAtt = attackersOf(prevChess, move.from, oppColor);
+  const prevDef = attackersOf(prevChess, move.from, playerColor);
+  const underRealThreat =
+    prevAtt.length > 0 &&
+    (movedVal >= 9 || prevDef.length === 0 || prevAtt.some((a) => (PIECE_VALUES[a.type] || 0) < movedVal));
+
+  if (underRealThreat) {
+    const newAtt = attackersOf(afterChess, move.to, oppColor);
+    const stillLowerThreat = newAtt.some((a) => (PIECE_VALUES[a.type] || 0) < movedVal);
+    if (!stillLowerThreat || newAtt.length < prevAtt.length) return true;
+  }
+
+  // Prophylactic Queen retreat from deep opponent territory (e.g. 11... Qxb2?? 12. c4 Qf6)
+  if (move.piece === 'q') {
+    const fromRow = move.from >> 3;
+    const toRow = move.to >> 3;
+    const deepInOpp = playerColor === 'b' ? fromRow >= 5 : fromRow <= 2;
+    const retreatingHome = playerColor === 'b' ? toRow < fromRow : toRow > fromRow;
+    if (deepInOpp && retreatingHome) return true;
+  }
+
+  return false;
+}
+
+/**
+ * Inspect `bestUci` on `fenBefore` to classify opportunity-cost blunders
+ * (missed strong capture, check, promotion, or tactical motif).
+ */
+function inspectBestMoveOnBefore(fenBefore, bestUci, playerColor) {
+  if (!bestUci || bestUci.length < 4) return null;
+  const sim = new Chess(fenBefore);
+  const m = sim.moveUci(bestUci);
+  if (!m) return null;
+  const oppColor = oppositeColor(playerColor);
+  const isCapture = Boolean(m.captured);
+  const capVal = m.captured ? (PIECE_VALUES[m.captured] || 0) : 0;
+  const movedVal = PIECE_VALUES[m.promotion || m.piece] || 0;
+  const oppRecaps = isCapture ? attackersOf(sim, m.to, oppColor) : [];
+  const isStrongCapture = isCapture && (capVal >= 3 || oppRecaps.length === 0 || capVal > movedVal);
+  const isCheck = sim.inCheck();
+  const isPromo = Boolean(m.promotion);
+  const hasTactic = Boolean(
+    detectFork(sim, m, oppColor) ||
+    detectPinOrSkewer(sim, m, oppColor) ||
+    detectDiscoveredAttack(sim, m, oppColor)
+  );
+  return {
+    move: m,
+    isCapture: isStrongCapture,
+    capVal,
+    isCheck,
+    isPromo,
+    hasTactic,
+    isStrongOpportunity: isStrongCapture || isCheck || isPromo || hasTactic
+  };
+}
+
+/**
+ * Check if `move` pushes a dangerous passed pawn to the 6th/7th rank (or 3rd/2nd for Black).
+ */
+function isDangerousPassedPawnPush(afterChess, move, playerColor) {
+  if (!move || move.piece !== 'p') return false;
+  const oppColor = oppositeColor(playerColor);
+  const row = move.to >> 3;
+  const col = move.to & 7;
+  const advanced = oppColor === 'w' ? row <= 2 : row >= 5;
+  if (!advanced) return false;
+
+  const dr = oppColor === 'w' ? -1 : 1;
+  for (let r = row + dr; inBounds(r, 0); r += dr) {
+    for (let dc = -1; dc <= 1; dc++) {
+      const nc = col + dc;
+      if (!inBounds(r, nc)) continue;
+      const p = afterChess.board[r * 8 + nc];
+      if (p && p.color === playerColor && p.type === 'p') return false;
+    }
+  }
+  return true;
+}
+
+/**
+ * Scan every ply in `settled` (`pv[0..N]`) to attach per-step tactical motifs,
+ * local 1-ply refused-capture probes, retreat detection, and highlight targets.
+ */
+function annotatePunishSteps(fenAfter, settled, playerColor) {
+  const oppColor = oppositeColor(playerColor);
+
+  for (let i = 0; i < settled.length; i++) {
+    const s = settled[i];
+    const prevFen = i === 0 ? fenAfter : settled[i - 1].fen;
+    const prevStep = i > 0 ? settled[i - 1] : null;
+    const nextStep = settled[i + 1] || null;
+    const prevChess = new Chess(prevFen);
+    const afterChess = new Chess(s.fen);
+
+    s.motif = 'quiet';
+    s.targetSquare = null;
+    s.targetPiece = null;
+    s.refusedProbe = null;
+    s.forkTargets = null;
+    s.pinSkewer = null;
+    s.discovered = null;
+    s.tempoTarget = null;
+    s.openFilePressure = null;
+    s.damageControl = null;
+    s.retreatedPiece = null;
+    s.passedPawnPush = false;
+
+    if (s.move.color === oppColor) {
+      if (nextStep && nextStep.move.color === playerColor) {
+        s.refusedProbe = probeRefusedCapture(s.fen, s.move, nextStep.move, playerColor);
+      }
+
+      const disc = detectDiscoveredAttack(afterChess, s.move, playerColor);
+      if (disc && (disc.isCheck || (PIECE_VALUES[disc.target.type] || 0) >= 3)) {
+        s.discovered = disc;
+      }
+      s.forkTargets = detectFork(afterChess, s.move, playerColor);
+      s.pinSkewer = detectPinOrSkewer(afterChess, s.move, playerColor);
+      s.tempoTarget = detectTempoAttack(afterChess, s.move, nextStep, playerColor);
+      s.openFilePressure = detectOpenFilePressure(afterChess, s.move, playerColor);
+      s.passedPawnPush = isDangerousPassedPawnPush(afterChess, s.move, playerColor);
+
+      if (s.isMate) {
+        s.motif = 'mate';
+        const kSq = afterChess.findKing(playerColor);
+        s.targetSquare = kSq >= 0 ? kSq : s.move.to;
+        s.targetPiece = 'k';
+      } else if (s.refusedProbe) {
+        s.motif = 'poisoned';
+        s.targetSquare = s.refusedProbe.lostSq ?? s.refusedProbe.targetSq ?? s.move.to;
+        s.targetPiece = s.refusedProbe.lostType ?? s.refusedProbe.targetPiece;
+      } else if (s.discovered?.isCheck) {
+        s.motif = 'discovered';
+        s.targetSquare = s.discovered.target.sq;
+        s.targetPiece = s.discovered.target.type;
+      } else if (s.forkTargets) {
+        s.motif = 'fork';
+        const mainTarget = s.forkTargets.find((t) => t.type !== 'k') || s.forkTargets[0];
+        s.targetSquare = mainTarget.sq;
+        s.targetPiece = mainTarget.type;
+      } else if (s.pinSkewer) {
+        s.motif = s.pinSkewer.kind;
+        s.targetSquare = s.pinSkewer.front.sq;
+        s.targetPiece = s.pinSkewer.front.type;
+      } else if (s.discovered) {
+        s.motif = 'discovered';
+        s.targetSquare = s.discovered.target.sq;
+        s.targetPiece = s.discovered.target.type;
+      } else if (s.isCheck) {
+        s.motif = 'check';
+        const kSq = afterChess.findKing(playerColor);
+        s.targetSquare = kSq >= 0 ? kSq : s.move.to;
+        s.targetPiece = 'k';
+      } else if (s.isCapture) {
+        const isRecap = Boolean(prevStep?.isCapture && s.move.to === prevStep.move.to);
+        s.motif = isRecap ? 'recapture' : 'capture';
+        s.targetSquare = s.move.to;
+        s.targetPiece = s.move.captured;
+      } else if (s.tempoTarget) {
+        s.motif = 'tempo';
+        s.targetSquare = s.tempoTarget.sq;
+        s.targetPiece = s.tempoTarget.type;
+      } else if (s.openFilePressure) {
+        s.motif = 'open_file';
+        s.targetSquare = s.openFilePressure.nearKing && s.openFilePressure.kingSq !== null
+          ? s.openFilePressure.kingSq
+          : s.move.to;
+        s.targetPiece = s.openFilePressure.nearKing ? 'k' : s.move.piece;
+      }
+    } else {
+      // Player reply ply
+      if (prevStep?.refusedProbe) {
+        s.motif = 'damage_control';
+        s.damageControl = prevStep.refusedProbe;
+        s.targetSquare = prevStep.refusedProbe.lostSq ?? s.move.to;
+        s.targetPiece = prevStep.refusedProbe.lostType ?? s.move.piece;
+      } else if (s.isCapture && prevStep?.isCapture && s.move.to === prevStep.move.to) {
+        s.motif = 'recapture';
+        s.targetSquare = s.move.to;
+        s.targetPiece = s.move.captured;
+      } else if (s.isCapture) {
+        s.motif = 'capture';
+        s.targetSquare = s.move.to;
+        s.targetPiece = s.move.captured;
+      } else if (s.isCheck) {
+        s.motif = 'check';
+      } else if (detectRetreatUnderAttack(prevChess, afterChess, s.move, playerColor)) {
+        s.motif = 'retreat';
+        s.retreatedPiece = s.move.piece;
+        s.targetSquare = s.move.to;
+        s.targetPiece = s.move.piece;
+      }
+    }
+  }
+}
+
+/**
+ * Scan settled[0..3] for concrete positional / initiative themes:
+ * chased Queen/Rook with tempo, open file toward King, exposed King under check, or passed pawn.
+ */
+function detectPositionalInitiative(afterChess, settled, playerColor) {
+  const oppColor = oppositeColor(playerColor);
+  const window = settled.slice(0, 4);
+  let chasedPiece = null;
+  let openFile = null;
+  let kingExposed = false;
+  let passedPawn = false;
+
+  for (const s of window) {
+    if (s.move.color === playerColor && s.motif === 'retreat' && (s.retreatedPiece === 'q' || s.retreatedPiece === 'r')) {
+      if (!chasedPiece || (PIECE_VALUES[s.retreatedPiece] > PIECE_VALUES[chasedPiece])) {
+        chasedPiece = s.retreatedPiece;
+      }
+    }
+    if (s.move.color === oppColor) {
+      if (s.tempoTarget && (s.tempoTarget.type === 'q' || s.tempoTarget.type === 'r')) {
+        if (!chasedPiece || (PIECE_VALUES[s.tempoTarget.type] > PIECE_VALUES[chasedPiece])) {
+          chasedPiece = s.tempoTarget.type;
+        }
+      }
+      if (s.openFilePressure && (!openFile || (s.openFilePressure.nearKing && !openFile.nearKing))) {
+        openFile = s.openFilePressure;
+      }
+      if (s.isCheck) {
+        const kSq = afterChess.findKing(playerColor);
+        const kCol = kSq >= 0 ? (kSq & 7) : -1;
+        const kRow = kSq >= 0 ? (kSq >> 3) : -1;
+        const homeRow = playerColor === 'w' ? 7 : 0;
+        const uncastledCenter = kRow === homeRow && kCol >= 3 && kCol <= 5;
+        const shieldRow = playerColor === 'w' ? 6 : 1;
+        let shield = 0;
+        if (kSq >= 0) {
+          for (let dc = -1; dc <= 1; dc++) {
+            const nc = kCol + dc;
+            if (!inBounds(shieldRow, nc)) continue;
+            const p = afterChess.board[shieldRow * 8 + nc];
+            if (p && p.color === playerColor && p.type === 'p') shield++;
+          }
+        }
+        if (uncastledCenter || shield <= 1) kingExposed = true;
+      }
+      if (s.passedPawnPush) passedPawn = true;
+    }
+  }
+
+  return { chasedPiece, openFile, kingExposed, passedPawn };
+}
+
+/**
+ * Determine whether `settled` is a genuine multi-move tactic (not a trivial 1-move hang)
+ * and compute the step index (into `buildPunishSteps` steps array, offset +2) of its payoff beat.
+ */
+function classifyMultiMoveTactic(settled, playerColor) {
+  if (!settled || settled.length < 2) {
+    return { isMultiMoveTactic: false, payoffStepIndex: settled?.length ? 2 : 1 };
+  }
+  const oppColor = oppositeColor(playerColor);
+  const pv0 = settled[0];
+  const pv1 = settled[1] || null;
+
+  const hasPoisoned = settled.some((s) => Boolean(s.refusedProbe));
+  const equalRecaptureOnPv1 = Boolean(
+    pv0.isCapture &&
+    pv1 &&
+    pv1.isCapture &&
+    pv1.move.to === pv0.move.to &&
+    pv1.matGain <= 1
+  );
+
+  const baseGain = Math.max(0, pv1 ? pv1.matGain : pv0.matGain);
+  const laterOppSteps = settled.slice(2).filter((s) => s.move.color === oppColor);
+  const hasLaterRealMotif = laterOppSteps.some((s) =>
+    s.isMate ||
+    s.isPromo ||
+    Boolean(s.refusedProbe) ||
+    ['fork', 'pin', 'skewer', 'discovered'].includes(s.motif) ||
+    (s.isCapture && s.matGain - baseGain >= 3)
+  );
+  const hasLaterDecisiveMotif = hasLaterRealMotif || laterOppSteps.some((s) =>
+    ['open_file', 'tempo'].includes(s.motif) ||
+    (s.isCheck && (s.matGain > pv0.matGain || pv0.matGain <= 0)) ||
+    (s.isCapture && s.matGain > baseGain)
+  );
+
+  // Trivial 1-move uncompensated hang: pv[0] immediately wins >= 2 pts cleanly without
+  // being recaptured for equality, without a poisoned-recapture trap, and without a new major tactical payoff later.
+  const immediateUncompensatedHang = Boolean(
+    pv0.isCapture &&
+    !pv0.isMate &&
+    !pv0.refusedProbe &&
+    !equalRecaptureOnPv1 &&
+    pv0.matGain >= 2 &&
+    (!pv1 || pv1.matGain >= 2) &&
+    !hasLaterRealMotif
+  );
+
+  const isMultiMoveTactic = Boolean(
+    !immediateUncompensatedHang && (
+      hasPoisoned ||
+      hasLaterDecisiveMotif ||
+      (!pv0.isCapture && settled.length >= 3) ||
+      (equalRecaptureOnPv1 && settled.length >= 3) ||
+      (pv0.isCheck && settled.length >= 3)
+    )
+  );
+
+  // Pick the decisive payoff step index (in buildPunishSteps, settled[k] is at step index k + 2)
+  let bestK = settled.length - 1;
+  if (isMultiMoveTactic) {
+    for (let k = settled.length - 1; k >= 0; k--) {
+      const s = settled[k];
+      if (s.move.color !== oppColor) continue;
+      if (
+        s.isMate ||
+        s.isPromo ||
+        s.refusedProbe ||
+        ['fork', 'pin', 'skewer', 'discovered', 'capture', 'recapture', 'check', 'open_file', 'tempo'].includes(s.motif)
+      ) {
+        bestK = k;
+        break;
+      }
+    }
+  } else {
+    bestK = 0;
+  }
+
+  return {
+    isMultiMoveTactic,
+    payoffStepIndex: bestK + 2
+  };
+}
+
+/**
  * Build gold replay steps for a winning `missedBestPv` starting from `fenBefore`.
  * Step 0: Before move (gold arrow for best0)
  * Step 1..K: Each move in the settled winning sequence.
@@ -725,6 +1361,7 @@ function buildPunishSteps({
   totalMatSwing,
   verdict,
   isMissedWinView = false,
+  isMultiMoveTactic = false,
   simple = false,
   locale = 'en'
 }) {
@@ -733,6 +1370,9 @@ function buildPunishSteps({
   const pv0Step = settledPunish[0] || null;
   const pv0 = pv0Step?.move || null;
   const pv0Label = pv0Step ? formatMoveLabel(pv0Step.moveNumber, oppColor, pv0.san) : null;
+  const pv2Step = settledPunish[2] && settledPunish[2].move.color === oppColor ? settledPunish[2] : null;
+  const pv2Label = pv2Step ? formatMoveLabel(pv2Step.moveNumber, oppColor, pv2Step.move.san) : null;
+  const blunderAllowsLabel = (pv0Label && pv2Label && !pv0.captured) ? `${pv0Label}, ${pv2Label}` : pv0Label;
   const steps = [];
 
   const step0Arrows = [];
@@ -799,17 +1439,21 @@ function buildPunishSteps({
       ? (pl
         ? (isMissedWinView
           ? (pv0 ? 'Twój ruch · Boss się broni (strzałka)' : 'Twój ruch')
-          : (pv0 ? 'Twój błąd · Czerwona strzałka pokazuje karę' : 'Twój błąd'))
+          : isMultiMoveTactic
+            ? 'Twój błąd · Zobacz sekwencję taktyczną'
+            : (pv0 ? 'Twój błąd · Czerwona strzałka pokazuje karę' : 'Twój błąd'))
         : (isMissedWinView
           ? (pv0 ? 'Your move · Boss defends (arrow)' : 'Your move')
-          : (pv0 ? 'Your mistake · Red arrow shows the punish' : 'Your mistake')))
+          : isMultiMoveTactic
+            ? 'Your mistake · Watch the tactical sequence'
+            : (pv0 ? 'Your mistake · Red arrow shows the punish' : 'Your mistake')))
       : (pl
         ? (isMissedWinView
           ? (pv0Label ? `Twój ruch · Boss utrzymuje się przez ${pv0Label}` : 'Twój ruch')
-          : (pv0Label ? `Podstawka · Pozwala na ${pv0Label}` : 'Podstawka'))
+          : (blunderAllowsLabel ? `Podstawka · Pozwala na ${blunderAllowsLabel}` : 'Podstawka'))
         : (isMissedWinView
           ? (pv0Label ? `Your move · Boss holds with ${pv0Label}` : 'Your move')
-          : (pv0Label ? `Your blunder · Allows ${pv0Label}` : 'Your blunder'))),
+          : (blunderAllowsLabel ? `Your blunder · Allows ${blunderAllowsLabel}` : 'Your blunder'))),
     fen: fenAfter,
     move: playedMove,
     lastMove: { from: playedMove.from, to: playedMove.to },
@@ -818,10 +1462,14 @@ function buildPunishSteps({
     evalPlayer: currEval
   });
 
-  for (let i = 0; i < settledPunish.length; i++) {
+  const totalSteps = settledPunish.length;
+  for (let i = 0; i < totalSteps; i++) {
     const s = settledPunish[i];
+    const prev = i > 0 ? settledPunish[i - 1] : null;
     const next = settledPunish[i + 1] || null;
-    const isLast = i === settledPunish.length - 1;
+    const isLast = i === totalSteps - 1;
+    const isPlayer = s.move.color === playerColor;
+    const stepNum = i + 1;
     const moveText = formatMoveLabel(s.moveNumber, s.move.color, s.move.san);
     const arrows = [];
     if (next) {
@@ -833,65 +1481,291 @@ function buildPunishSteps({
     }
 
     const highlights = [];
+    const seenSq = new Set();
+    const pushHl = (sq, kind) => {
+      if (sq === null || sq === undefined || sq < 0 || seenSq.has(`${sq}:${kind}`)) return;
+      seenSq.add(`${sq}:${kind}`);
+      highlights.push({ sq, kind });
+    };
+
     if (s.isMate) {
-      const kSq = new Chess(s.fen).findKing(playerColor);
-      if (kSq >= 0) highlights.push({ sq: kSq, kind: 'target' });
-    } else if (s.isCapture && s.move.color === oppColor) {
-      highlights.push({ sq: s.move.to, kind: 'target' });
+      const kSq = new Chess(s.fen).findKing(isPlayer ? oppColor : playerColor);
+      pushHl(kSq, 'target');
+    } else if (s.motif === 'poisoned' && s.refusedProbe) {
+      pushHl(s.move.to, 'defender');
+      if (s.refusedProbe.lostSq !== undefined && s.refusedProbe.lostSq !== null) {
+        pushHl(s.refusedProbe.lostSq, 'target');
+      } else if (s.refusedProbe.pinnedSq !== undefined && s.refusedProbe.pinnedSq !== null) {
+        pushHl(s.refusedProbe.pinnedSq, 'target');
+      }
+    } else if ((s.motif === 'pin' || s.motif === 'skewer') && s.pinSkewer) {
+      pushHl(s.pinSkewer.front.sq, 'target');
+      pushHl(s.pinSkewer.back.sq, 'target');
+    } else if (s.motif === 'fork' && s.forkTargets) {
+      for (const ft of s.forkTargets) pushHl(ft.sq, 'target');
+    } else if (s.targetSquare !== null && s.targetSquare !== undefined) {
+      pushHl(s.targetSquare, 'target');
+    } else if (s.isCapture && !isPlayer) {
+      pushHl(s.move.to, 'target');
     }
 
-    let caption;
-    if (simple) {
-      const isPlayer = s.move.color === playerColor;
-      const clause = simpleMoveClause(s.move, { isPlayer, pastTense: false, locale });
-      if (pl) {
-        caption = `Krok ${i + 1}/${settledPunish.length} · ${clause}`;
-        if (s.isMate) {
-          caption = isPlayer ? 'Dajesz mata!' : 'Boss daje mata!';
-        } else if (isLast && totalMatSwing <= -2) {
-          caption = `Krok ${i + 1}/${settledPunish.length} · ${clause} (tracisz materiał)`;
+    const clause = simpleMoveClause(s.move, { isPlayer, pastTense: false, locale });
+    let caption = '';
+
+    if (s.isMate) {
+      if (simple) {
+        caption = pl
+          ? (isPlayer ? 'Dajesz mata!' : 'Boss daje mata!')
+          : (isPlayer ? 'You deliver checkmate!' : 'Boss delivers checkmate!');
+      } else {
+        caption = pl ? `${moveText} — Mat!` : `${moveText} — Checkmate!`;
+      }
+    } else if (!isPlayer && s.motif === 'poisoned' && s.refusedProbe) {
+      const p = s.refusedProbe;
+      if (p.kind === 'recapture_loses_piece') {
+        if (simple) {
+          caption = pl
+            ? `Krok ${stepNum}/${totalSteps} · ${clause} — odbicie traci ${yourPiecePl(p.lostType, 'acc')}`
+            : `Step ${stepNum}/${totalSteps} · ${clause} — taking back loses your ${pieceName(p.lostType, 'en')}`;
+        } else {
+          caption = pl
+            ? `${moveText}! — bicie (${p.naiveLabel}?) traci ${pieceForm(p.lostType, 'acc', 'pl')} po ${p.punishLabel}`
+            : `${moveText}! — taking (${p.naiveLabel}?) loses your ${pieceTitle(p.lostType, 'en')} to ${p.punishLabel}`;
+        }
+      } else if (p.kind === 'recapture_mate') {
+        if (simple) {
+          caption = pl
+            ? `Krok ${stepNum}/${totalSteps} · ${clause} — odbicie kończy się matem`
+            : `Step ${stepNum}/${totalSteps} · ${clause} — taking back allows checkmate`;
+        } else {
+          caption = pl
+            ? `${moveText}! — bicie (${p.naiveLabel}?) kończy się matem (${p.punishLabel})`
+            : `${moveText}! — taking (${p.naiveLabel}?) allows checkmate (${p.punishLabel})`;
+        }
+      } else if (p.kind === 'pinned_recapture') {
+        const pinnedAdjPl = pieceGenderPl(p.pinnedPiece) === 'f' ? 'związana' : 'związany';
+        if (simple) {
+          caption = pl
+            ? `Krok ${stepNum}/${totalSteps} · ${clause} — ${yourPiecePl(p.pinnedPiece, 'nom')} jest ${pinnedAdjPl}`
+            : `Step ${stepNum}/${totalSteps} · ${clause} — your ${pieceName(p.pinnedPiece, 'en')} is pinned`;
+        } else {
+          caption = pl
+            ? `${moveText}! — ${yourPiecePl(p.pinnedPiece, 'nom')} jest ${pinnedAdjPl} i nie może bić`
+            : `${moveText}! — your ${pieceName(p.pinnedPiece, 'en')} is pinned and cannot take`;
+        }
+      }
+    } else if (isPlayer && s.motif === 'damage_control' && s.damageControl) {
+      const dc = s.damageControl;
+      if (dc.kind === 'recapture_loses_piece') {
+        if (simple) {
+          caption = pl
+            ? `Krok ${stepNum}/${totalSteps} · Musisz ratować ${yourPiecePl(dc.lostType, 'acc')} zamiast odbijać`
+            : `Step ${stepNum}/${totalSteps} · Forced to save your ${pieceName(dc.lostType, 'en')} instead of taking`;
+        } else {
+          caption = pl
+            ? `${moveText} — musisz ratować ${pieceForm(dc.lostType, 'acc', 'pl')} zamiast bić ${pieceForm(dc.targetPiece, 'acc', 'pl')}`
+            : `${moveText} — forced to save your ${pieceTitle(dc.lostType, 'en')} instead of taking`;
+        }
+      } else if (dc.kind === 'recapture_mate') {
+        if (simple) {
+          caption = pl
+            ? `Krok ${stepNum}/${totalSteps} · Musisz bronić mata zamiast odbijać`
+            : `Step ${stepNum}/${totalSteps} · Forced to stop checkmate instead of taking`;
+        } else {
+          caption = pl
+            ? `${moveText} — musisz bronić mata zamiast bić ${pieceForm(dc.targetPiece, 'acc', 'pl')}`
+            : `${moveText} — forced to defend checkmate instead of taking`;
+        }
+      } else if (dc.kind === 'pinned_recapture') {
+        const pinnedAdjPl = pieceGenderPl(dc.pinnedPiece) === 'f' ? 'związana' : 'związany';
+        if (simple) {
+          caption = pl
+            ? `Krok ${stepNum}/${totalSteps} · Nie możesz odbić — ${yourPiecePl(dc.pinnedPiece, 'nom')} jest ${pinnedAdjPl}`
+            : `Step ${stepNum}/${totalSteps} · Can't take back because your ${pieceName(dc.pinnedPiece, 'en')} is pinned`;
+        } else {
+          caption = pl
+            ? `${moveText} — nie możesz odbić, bo ${yourPiecePl(dc.pinnedPiece, 'nom')} jest ${pinnedAdjPl}`
+            : `${moveText} — cannot recapture because your ${pieceName(dc.pinnedPiece, 'en')} is pinned`;
+        }
+      }
+    } else if (!isPlayer && s.motif === 'fork' && s.forkTargets) {
+      const [t1, t2] = s.forkTargets;
+      if (simple) {
+        caption = pl
+          ? `Krok ${stepNum}/${totalSteps} · Boss robi widełki na ${yourPiecePl(t1.type, 'acc')} i ${pieceForm(t2.type, 'acc', 'pl')}`
+          : `Step ${stepNum}/${totalSteps} · Boss forks your ${pieceName(t1.type, 'en')} and ${pieceName(t2.type, 'en')}`;
+      } else {
+        caption = pl
+          ? `${moveText}! — widełki na ${yourPiecePl(t1.type, 'acc')} i ${pieceForm(t2.type, 'acc', 'pl')}`
+          : `${moveText}! — forks your ${pieceName(t1.type, 'en')} and ${pieceName(t2.type, 'en')}`;
+      }
+    } else if (!isPlayer && s.motif === 'pin' && s.pinSkewer) {
+      const ps = s.pinSkewer;
+      if (simple) {
+        caption = pl
+          ? `Krok ${stepNum}/${totalSteps} · Boss wiąże ${yourPiecePl(ps.front.type, 'acc')} ${withPieceInsPl(ps.back.type)}`
+          : `Step ${stepNum}/${totalSteps} · Boss pins your ${pieceName(ps.front.type, 'en')} to your ${pieceName(ps.back.type, 'en')}`;
+      } else {
+        caption = pl
+          ? `${moveText}! — wiąże ${yourPiecePl(ps.front.type, 'acc')} (${sqToAlgebraic(ps.front.sq)}) ${withPieceInsPl(ps.back.type)}`
+          : `${moveText}! — pins your ${pieceName(ps.front.type, 'en')} (${sqToAlgebraic(ps.front.sq)}) to your ${pieceName(ps.back.type, 'en')}`;
+      }
+    } else if (!isPlayer && s.motif === 'skewer' && s.pinSkewer) {
+      const ps = s.pinSkewer;
+      if (simple) {
+        caption = pl
+          ? `Krok ${stepNum}/${totalSteps} · Boss wbija szpilę na ${yourPiecePl(ps.front.type, 'acc')} i ${pieceForm(ps.back.type, 'acc', 'pl')}`
+          : `Step ${stepNum}/${totalSteps} · Boss skewers your ${pieceName(ps.front.type, 'en')} and ${pieceName(ps.back.type, 'en')}`;
+      } else {
+        caption = pl
+          ? `${moveText}! — szpila na ${yourPiecePl(ps.front.type, 'acc')} i ${pieceForm(ps.back.type, 'acc', 'pl')}`
+          : `${moveText}! — skewers your ${pieceName(ps.front.type, 'en')} and ${pieceName(ps.back.type, 'en')}`;
+      }
+    } else if (!isPlayer && s.motif === 'discovered' && s.discovered) {
+      const d = s.discovered;
+      if (simple) {
+        caption = pl
+          ? (d.isCheck ? `Krok ${stepNum}/${totalSteps} · Boss odsłania szacha` : `Krok ${stepNum}/${totalSteps} · Boss odsłania atak na ${yourPiecePl(d.target.type, 'acc')}`)
+          : (d.isCheck ? `Step ${stepNum}/${totalSteps} · Boss unleashes a discovered check` : `Step ${stepNum}/${totalSteps} · Boss uncovers an attack on your ${pieceName(d.target.type, 'en')}`);
+      } else {
+        caption = pl
+          ? (d.isCheck ? `${moveText}! — szach z odsłony` : `${moveText}! — atak z odsłony na ${yourPiecePl(d.target.type, 'acc')}`)
+          : (d.isCheck ? `${moveText}! — discovered check` : `${moveText}! — discovered attack on your ${pieceName(d.target.type, 'en')}`);
+      }
+    } else if (!isPlayer && s.motif === 'tempo' && s.tempoTarget) {
+      const tt = s.tempoTarget;
+      if (simple) {
+        caption = pl
+          ? `Krok ${stepNum}/${totalSteps} · Boss atakuje ${yourPiecePl(tt.type, 'acc')} z tempem`
+          : `Step ${stepNum}/${totalSteps} · Boss chases your ${pieceName(tt.type, 'en')} with tempo`;
+      } else {
+        caption = pl
+          ? `${moveText} — atakuje ${yourPiecePl(tt.type, 'acc')} z tempem`
+          : `${moveText} — chases your ${pieceName(tt.type, 'en')} with tempo`;
+      }
+    } else if (!isPlayer && s.motif === 'open_file' && s.openFilePressure) {
+      const ofp = s.openFilePressure;
+      if (simple) {
+        caption = pl
+          ? (ofp.nearKing ? `Krok ${stepNum}/${totalSteps} · Boss zajmuje otwartą linię na Twojego króla` : `Krok ${stepNum}/${totalSteps} · Boss zajmuje otwartą linię ataku`)
+          : (ofp.nearKing ? `Step ${stepNum}/${totalSteps} · Boss seizes an open line aimed at your king` : `Step ${stepNum}/${totalSteps} · Boss seizes an open attack line`);
+      } else {
+        caption = pl
+          ? (ofp.nearKing ? `${moveText} — zajmuje otwartą linię ${ofp.fileChar} wprost na króla` : `${moveText} — zajmuje otwartą linię ${ofp.fileChar}`)
+          : (ofp.nearKing ? `${moveText} — seizes the open ${ofp.fileChar}-file aimed at your king` : `${moveText} — seizes the open ${ofp.fileChar}-file`);
+      }
+    } else if (isPlayer && s.motif === 'retreat' && s.retreatedPiece) {
+      const rp = s.retreatedPiece;
+      const forcedPl = pieceGenderPl(rp) === 'f' ? 'zmuszona' : 'zmuszony';
+      if (simple) {
+        caption = pl
+          ? `Krok ${stepNum}/${totalSteps} · ${yourPiecePl(rp, 'nom')} musi się wycofać`
+          : `Step ${stepNum}/${totalSteps} · Your ${pieceName(rp, 'en')} is forced to retreat`;
+      } else {
+        caption = pl
+          ? `${moveText} — ${pieceForm(rp, 'nom', 'pl')} ${forcedPl} do odwrotu`
+          : `${moveText} — ${pieceTitle(rp, 'en')} forced to retreat`;
+      }
+    } else if (isPlayer && prev?.isCheck) {
+      if (simple) {
+        caption = pl
+          ? `Krok ${stepNum}/${totalSteps} · Musisz uciec spod szacha`
+          : `Step ${stepNum}/${totalSteps} · Forced to escape check`;
+      } else {
+        caption = pl
+          ? `${moveText} — wymuszona ucieczka spod szacha`
+          : `${moveText} — forced to escape check`;
+      }
+    } else if (!isPlayer && s.isCheck) {
+      if (simple) {
+        caption = pl
+          ? `Krok ${stepNum}/${totalSteps} · ${clause} z szachem`
+          : `Step ${stepNum}/${totalSteps} · ${clause} with check`;
+      } else {
+        caption = pl
+          ? `${moveText} — szach, wymusza odpowiedź`
+          : `${moveText} — check, forces a reply`;
+      }
+    } else if (isPlayer && s.motif === 'recapture') {
+      if (simple) {
+        caption = pl
+          ? `Krok ${stepNum}/${totalSteps} · Odbijasz`
+          : `Step ${stepNum}/${totalSteps} · You recapture`;
+      } else {
+        caption = pl
+          ? `${moveText} — odbijasz`
+          : `${moveText} — you recapture`;
+      }
+    } else if (!isPlayer && (s.motif === 'capture' || s.motif === 'recapture') && s.move.captured) {
+      const cap = s.move.captured;
+      if (simple) {
+        if (isLast && totalMatSwing <= -2) {
+          caption = pl
+            ? `Krok ${stepNum}/${totalSteps} · ${clause} (tracisz materiał)`
+            : `Step ${stepNum}/${totalSteps} · ${clause} (you lose material)`;
+        } else {
+          caption = pl
+            ? `Krok ${stepNum}/${totalSteps} · ${clause}`
+            : `Step ${stepNum}/${totalSteps} · ${clause}`;
+        }
+      } else if (isLast && totalMatSwing <= -2) {
+        caption = pl
+          ? `${moveText} — bije ${yourPiecePl(cap, 'acc')} (strata ${Math.abs(totalMatSwing)} pkt)`
+          : `${moveText} — wins your ${pieceName(cap, 'en')} (down ${Math.abs(totalMatSwing)} pts)`;
+      } else {
+        caption = pl
+          ? `${moveText} — ${s.motif === 'recapture' ? 'odbija' : 'bije'} ${yourPiecePl(cap, 'acc')}`
+          : `${moveText} — ${s.motif === 'recapture' ? 'recaptures' : 'captures'} your ${pieceName(cap, 'en')}`;
+      }
+    }
+
+    // Honest default fallback if no specific motif fired
+    if (!caption) {
+      if (simple) {
+        if (pl) {
+          caption = `Krok ${stepNum}/${totalSteps} · ${clause}`;
+          if (isLast && totalMatSwing <= -2) {
+            caption = `Krok ${stepNum}/${totalSteps} · ${clause} (tracisz materiał)`;
+          } else if (isLast && verdict?.reason === 'mate' && verdict?.mateIn) {
+            caption = `Krok ${stepNum}/${totalSteps} · Wymuszony mat nieunikniony`;
+          }
+        } else {
+          caption = `Step ${stepNum}/${totalSteps} · ${clause}`;
+          if (isLast && totalMatSwing <= -2) {
+            caption = `Step ${stepNum}/${totalSteps} · ${clause} (you lose material)`;
+          } else if (isLast && verdict?.reason === 'mate' && verdict?.mateIn) {
+            caption = `Step ${stepNum}/${totalSteps} · Forced checkmate unavoidable`;
+          }
+        }
+      } else if (pl) {
+        caption = isMissedWinView
+          ? `Kontynuacja ${stepNum}/${totalSteps} · ${moveText}`
+          : `Kara ${stepNum}/${totalSteps} · ${moveText}`;
+        if (isLast && totalMatSwing <= -2) {
+          caption = `${moveText} · Strata ${Math.abs(totalMatSwing)} pkt materiału`;
         } else if (isLast && verdict?.reason === 'mate' && verdict?.mateIn) {
-          caption = `Krok ${i + 1}/${settledPunish.length} · Wymuszony mat nieunikniony`;
+          caption = `${moveText} · Wymuszony mat nieunikniony`;
         }
       } else {
-        caption = `Step ${i + 1}/${settledPunish.length} · ${clause}`;
-        if (s.isMate) {
-          caption = isPlayer ? 'You deliver checkmate!' : 'Boss delivers checkmate!';
-        } else if (isLast && totalMatSwing <= -2) {
-          caption = `Step ${i + 1}/${settledPunish.length} · ${clause} (you lose material)`;
+        caption = isMissedWinView
+          ? `Continuation ${stepNum}/${totalSteps} · ${moveText}`
+          : `Punishment ${stepNum}/${totalSteps} · ${moveText}`;
+        if (isLast && totalMatSwing <= -2) {
+          caption = `${moveText} · Down ${Math.abs(totalMatSwing)} pts of material`;
         } else if (isLast && verdict?.reason === 'mate' && verdict?.mateIn) {
-          caption = `Step ${i + 1}/${settledPunish.length} · Forced checkmate unavoidable`;
+          caption = `${moveText} · Forced mate unavoidable`;
         }
-      }
-    } else if (pl) {
-      caption = isMissedWinView
-        ? `Kontynuacja ${i + 1}/${settledPunish.length} · ${moveText}`
-        : `Kara ${i + 1}/${settledPunish.length} · ${moveText}`;
-      if (s.isMate) {
-        caption = `${moveText} — Mat!`;
-      } else if (isLast && totalMatSwing <= -2) {
-        caption = `${moveText} · Strata ${Math.abs(totalMatSwing)} pkt materiału`;
-      } else if (isLast && verdict?.reason === 'mate' && verdict?.mateIn) {
-        caption = `${moveText} · Wymuszony mat nieunikniony`;
-      }
-    } else {
-      caption = isMissedWinView
-        ? `Continuation ${i + 1}/${settledPunish.length} · ${moveText}`
-        : `Punishment ${i + 1}/${settledPunish.length} · ${moveText}`;
-      if (s.isMate) {
-        caption = `${moveText} — Checkmate!`;
-      } else if (isLast && totalMatSwing <= -2) {
-        caption = `${moveText} · Down ${Math.abs(totalMatSwing)} pts of material`;
-      } else if (isLast && verdict?.reason === 'mate' && verdict?.mateIn) {
-        caption = `${moveText} · Forced mate unavoidable`;
       }
     }
 
     steps.push({
       index: i + 2,
       kind: 'punish',
+      motif: s.motif || 'quiet',
+      targetSquare: s.targetSquare ?? null,
+      targetPiece: s.targetPiece ?? null,
       chipLabel: simple
-        ? (pl ? `Krok ${i + 1}` : `Step ${i + 1}`)
+        ? (pl ? `Krok ${stepNum}` : `Step ${stepNum}`)
         : formatChipMove(s.moveNumber, s.move.color, s.move.san),
       caption,
       fen: s.fen,
@@ -1232,9 +2106,19 @@ export function analyzeBlunder({
   const settled = settleTacticalLine(fenAfter, effectivePunishPv, oppColor, {
     expectMate: verdict?.reason === 'mate'
   });
+  annotatePunishSteps(fenAfter, settled, playerColor);
+  const { isMultiMoveTactic, payoffStepIndex } = classifyMultiMoveTactic(settled, playerColor);
+
   const pv0Step = settled[0] || null;
+  const pv1Step = settled[1] || null;
+  const pv2Step = settled[2] && settled[2].move.color === oppColor ? settled[2] : null;
   const pv0 = pv0Step ? pv0Step.move : null;
-  const afterPv0Chess = pv0Step ? new Chess(pv0Step.fen) : null;
+  const equalRecaptureOnPv1 = Boolean(
+    pv0Step?.isCapture &&
+    pv1Step?.isCapture &&
+    pv1Step.move.to === pv0Step.move.to &&
+    pv1Step.matGain <= 1
+  );
 
   const bestUci = verdict?.missedBestUci || effectiveBestPv[0] || null;
   const bestSan = bestUci ? beforeChess.uciToSan(bestUci) : null;
@@ -1242,7 +2126,15 @@ export function analyzeBlunder({
   const moveLabel = formatMoveLabel(moveNumber, playerColor, playedMove.san);
   const bestLabel = bestSan ? formatMoveLabel(moveNumber, playerColor, bestSan) : null;
   const pv0Label = pv0Step ? formatMoveLabel(pv0Step.moveNumber, oppColor, pv0.san) : null;
+  const pv2Label = pv2Step ? formatMoveLabel(pv2Step.moveNumber, oppColor, pv2Step.move.san) : null;
+  const comboLabel = (pv0Label && pv2Label && !pv0.captured) ? `${pv0Label}, ${pv2Label}` : pv0Label;
   const actor = movedPieceActor(playedMove, loc);
+  const simpleCaptureTail = isMultiMoveTactic
+    ? (pl ? ' — zobacz pułapkę taktyczną' : ' — watch the tactical trap')
+    : (pl ? ' — czerwona strzałka pokazuje bicie' : ' — red arrow shows the capture');
+  const simplePunishTail = isMultiMoveTactic
+    ? (pl ? ' — zobacz sekwencję taktyczną' : ' — watch the tactical sequence')
+    : (pl ? ' — czerwona strzałka pokazuje karę' : ' — red arrow shows the punish');
 
   const matBefore = materialBalance(beforeChess, playerColor);
   const matAfter = materialBalance(afterChess, playerColor);
@@ -1267,8 +2159,8 @@ export function analyzeBlunder({
         ? `${moveLabel}?? pozwala na ${matePhrase} (${pv0Label})`
         : `${moveLabel}?? pozwala na ${matePhrase}`;
       simpleHeadline = isBackRank
-        ? `${actor.text} ${verbPl(actor, 'odsłonił', 'odsłoniła')} ostatnią linię — mat w ${verdict.mateIn}${pv0 ? ' (czerwona strzałka pokazuje atak)' : ''}`
-        : `${actor.text} ${verbPl(actor, 'pozwolił', 'pozwoliła')} na wymuszonego mata w ${verdict.mateIn}${pv0 ? ' — czerwona strzałka pokazuje karę' : ''}`;
+        ? `${actor.text} ${verbPl(actor, 'odsłonił', 'odsłoniła')} ostatnią linię — mat w ${verdict.mateIn}${pv0 ? (isMultiMoveTactic ? ' — zobacz sekwencję' : ' (czerwona strzałka pokazuje atak)') : ''}`
+        : `${actor.text} ${verbPl(actor, 'pozwolił', 'pozwoliła')} na wymuszonego mata w ${verdict.mateIn}${pv0 ? simplePunishTail : ''}`;
     } else {
       const matePhrase = isBackRank
         ? `back-rank mate in ${verdict.mateIn}`
@@ -1277,13 +2169,13 @@ export function analyzeBlunder({
         ? `${moveLabel}?? allowed ${matePhrase} (${pv0Label})`
         : `${moveLabel}?? allowed ${matePhrase}`;
       simpleHeadline = isBackRank
-        ? `${actor.text} left your back rank open — checkmate in ${verdict.mateIn}${pv0 ? ' (red arrow shows the attack)' : ''}`
-        : `${actor.text} allowed a forced checkmate in ${verdict.mateIn}${pv0 ? ' — red arrow shows the punish' : ''}`;
+        ? `${actor.text} left your back rank open — checkmate in ${verdict.mateIn}${pv0 ? (isMultiMoveTactic ? ' — watch the sequence' : ' (red arrow shows the attack)') : ''}`
+        : `${actor.text} allowed a forced checkmate in ${verdict.mateIn}${pv0 ? simplePunishTail : ''}`;
     }
   }
 
   // 2. Blocked Own Defender (e.g., Bd3 blocking Qd1 from defending d4)
-  if (!headline && pv0 && pv0.captured && totalMatSwing <= -1) {
+  if (!headline && pv0 && pv0.captured && totalMatSwing <= -1 && !equalRecaptureOnPv1) {
     const targetSq = pv0.to;
     const beforeDefenders = attackersOf(beforeChess, targetSq, playerColor).filter(
       (d) => d.type === 'b' || d.type === 'r' || d.type === 'q'
@@ -1301,10 +2193,10 @@ export function analyzeBlunder({
       motif = 'blocked_defender';
       if (pl) {
         headline = `${moveLabel}?? zasłania ${yourPiecePl(blocked.type, 'acc')} na ${sqToAlgebraic(blocked.sq)} przed obroną pola ${pv0.toAlg}`;
-        simpleHeadline = `${actor.text} ${verbPl(actor, 'zasłonił', 'zasłoniła')} ${yourPiecePl(blocked.type, 'acc')} przed obroną ${yourPiecePl(pv0.captured, 'gen')} — czerwona strzałka pokazuje bicie`;
+        simpleHeadline = `${actor.text} ${verbPl(actor, 'zasłonił', 'zasłoniła')} ${yourPiecePl(blocked.type, 'acc')} przed obroną ${yourPiecePl(pv0.captured, 'gen')}${simpleCaptureTail}`;
       } else {
         headline = `${moveLabel}?? blocked your ${pieceName(blocked.type, 'en')} on ${sqToAlgebraic(blocked.sq)} from defending ${pv0.toAlg}`;
-        simpleHeadline = `${actor.text} blocked your ${pieceName(blocked.type, 'en')} from guarding your ${pieceName(pv0.captured, 'en')} — red arrow shows the capture`;
+        simpleHeadline = `${actor.text} blocked your ${pieceName(blocked.type, 'en')} from guarding your ${pieceName(pv0.captured, 'en')}${simpleCaptureTail}`;
       }
       defenderCue = {
         fromSq: blocked.sq,
@@ -1316,7 +2208,7 @@ export function analyzeBlunder({
   }
 
   // 3. Abandoned Defense (moved piece used to defend pv0.to)
-  if (!headline && pv0 && pv0.captured && pv0.to !== playedMove.to && totalMatSwing <= -1) {
+  if (!headline && pv0 && pv0.captured && pv0.to !== playedMove.to && totalMatSwing <= -1 && !equalRecaptureOnPv1) {
     const targetSq = pv0.to;
     const wasDefending = attackersOf(beforeChess, targetSq, playerColor).some(
       (d) => d.sq === playedMove.from
@@ -1328,10 +2220,10 @@ export function analyzeBlunder({
       motif = 'abandoned_defender';
       if (pl) {
         headline = `${moveLabel}?? zostawia ${yourPiecePl(pv0.captured, 'acc')} na ${pv0.toAlg} bez obrony`;
-        simpleHeadline = `${actor.text} ${verbPl(actor, 'zostawił', 'zostawiła')} ${yourPiecePl(pv0.captured, 'acc')} bez obrony — czerwona strzałka pokazuje bicie`;
+        simpleHeadline = `${actor.text} ${verbPl(actor, 'zostawił', 'zostawiła')} ${yourPiecePl(pv0.captured, 'acc')} bez obrony${simpleCaptureTail}`;
       } else {
         headline = `${moveLabel}?? left your ${pieceName(pv0.captured, 'en')} on ${pv0.toAlg} undefended`;
-        simpleHeadline = `${actor.text} left your ${pieceName(pv0.captured, 'en')} undefended — red arrow shows the capture`;
+        simpleHeadline = `${actor.text} left your ${pieceName(pv0.captured, 'en')} undefended${simpleCaptureTail}`;
       }
       defenderCue = {
         fromSq: playedMove.from,
@@ -1342,99 +2234,173 @@ export function analyzeBlunder({
     }
   }
 
-  // 4. Tactical Motif on pv[0]: Discovered Check, Fork, Pin/Skewer, Discovered Attack, Promotion
-  if (!headline && pv0 && afterPv0Chess) {
-    // Check discovered check first — e.g. Bxb4+ winning a piece via discovered check on the king
-    if (afterPv0Chess.inCheck(playerColor)) {
-      const discCheck = detectDiscoveredAttack(afterPv0Chess, pv0, playerColor);
-      if (discCheck?.isCheck) {
-        motif = 'discovered';
-        const bigCap = pv0.captured && (PIECE_VALUES[pv0.captured] || 0) >= 3;
+  // 4. Full pv[0..N] Tactical Motif Scan: Poisoned Recapture, Discovered Check, Fork, Pin/Skewer, Discovered Attack, Promotion
+  const oppSteps = settled.filter((s) => s.move.color === oppColor);
+  const isLosingEval = (verdict?.currCp ?? -999) < -80 || totalMatSwing <= -2;
+  const strongEvalLoss = (verdict?.currCp ?? -999) <= -120 && ((verdict?.dropCp || 0) >= 150 || (verdict?.currCp ?? 0) <= -150);
+
+  if (!headline && oppSteps.length > 0 && isLosingEval) {
+    // 4a. Poisoned Recapture / Deflection (e.g. 26. Re8+ Kb7 27. Rxf8! Qg4 28. Rxg8)
+    const poisonedStep = oppSteps.find((s) => Boolean(s.refusedProbe));
+    if (poisonedStep) {
+      motif = 'poisoned';
+      const p = poisonedStep.refusedProbe;
+      const pLabel = formatMoveLabel(poisonedStep.moveNumber, oppColor, poisonedStep.move.san);
+      const isDelayed = poisonedStep !== pv0Step;
+      if (p.kind === 'recapture_loses_piece') {
         if (pl) {
-          const capClause = bigCap ? ` ze stratą ${yourPiecePl(pv0.captured, 'gen')}` : '';
-          headline = `${moveLabel}?? wpada w szach z odsłony${capClause} (${pv0Label})`;
-          simpleHeadline = bigCap
-            ? `${actor.text} ${verbPl(actor, 'wpadł', 'wpadła')} w szach z odsłony i tracisz ${pieceForm(pv0.captured, 'acc', 'pl')} — czerwona strzałka pokazuje karę`
-            : `${actor.text} ${verbPl(actor, 'wpadł', 'wpadła')} w szach z odsłony — czerwona strzałka pokazuje karę`;
+          headline = isDelayed
+            ? `${moveLabel}?? pozwala na ${pv0Label} — ${pLabel}! zdobywa materiał (${p.naiveSan}? traci ${pieceForm(p.lostType, 'acc', 'pl')})`
+            : `${moveLabel}?? pozwala na ${pLabel}! — bicie (${p.naiveSan}?) traci ${pieceForm(p.lostType, 'acc', 'pl')} po ${p.punishLabel}`;
+          simpleHeadline = `${actor.text} ${verbPl(actor, 'wpadł', 'wpadła')} w pułapkę taktyczną — odbicie traci ${yourPiecePl(p.lostType, 'acc')}`;
         } else {
-          const capClause = bigCap ? ` losing your ${pieceName(pv0.captured, 'en')}` : '';
-          headline = `${moveLabel}?? walked into a discovered check${capClause} (${pv0Label})`;
-          simpleHeadline = bigCap
-            ? `${actor.text} walked into a discovered check and loses your ${pieceName(pv0.captured, 'en')} — red arrow shows the punish`
-            : `${actor.text} walked into a discovered check — red arrow shows the punish`;
+          headline = isDelayed
+            ? `${moveLabel}?? allows ${pv0Label} — ${pLabel}! wins material (${p.naiveSan}? loses your ${pieceTitle(p.lostType, 'en')})`
+            : `${moveLabel}?? allows ${pLabel}! — taking (${p.naiveSan}?) loses your ${pieceTitle(p.lostType, 'en')} to ${p.punishLabel}`;
+          simpleHeadline = `${actor.text} walks into a tactical trap — taking back loses your ${pieceName(p.lostType, 'en')}`;
+        }
+      } else if (p.kind === 'recapture_mate') {
+        if (pl) {
+          headline = `${moveLabel}?? pozwala na ${pLabel}! — bicie (${p.naiveSan}?) kończy się matem (${p.punishSan})`;
+          simpleHeadline = `${actor.text} ${verbPl(actor, 'wpadł', 'wpadła')} w pułapkę taktyczną — odbicie kończy się matem`;
+        } else {
+          headline = `${moveLabel}?? allows ${pLabel}! — taking (${p.naiveSan}?) runs into mate (${p.punishSan})`;
+          simpleHeadline = `${actor.text} walks into a tactical trap — taking back allows checkmate`;
+        }
+      } else if (p.kind === 'pinned_recapture') {
+        const pinnedAdjPl = pieceGenderPl(p.pinnedPiece) === 'f' ? 'związana' : 'związany';
+        if (pl) {
+          headline = `${moveLabel}?? pozwala na ${pLabel}! — ${yourPiecePl(p.pinnedPiece, 'nom')} jest ${pinnedAdjPl} i nie może odbić`;
+          simpleHeadline = `${actor.text} ${verbPl(actor, 'wpadł', 'wpadła')} w wiązanie — ${yourPiecePl(p.pinnedPiece, 'nom')} nie może odbić`;
+        } else {
+          headline = `${moveLabel}?? allows ${pLabel}! — your ${pieceName(p.pinnedPiece, 'en')} is pinned and cannot recapture`;
+          simpleHeadline = `${actor.text} walks into a pin — your ${pieceName(p.pinnedPiece, 'en')} cannot recapture`;
         }
       }
     }
 
+    // 4b. Discovered Check across pv[0..N]
     if (!headline) {
-      const forkTargets = totalMatSwing <= -1 ? detectFork(afterPv0Chess, pv0, playerColor) : null;
-      if (forkTargets) {
+      const discCheckStep = oppSteps.find((s) => s.discovered?.isCheck);
+      if (discCheckStep) {
+        motif = 'discovered';
+        const dMove = discCheckStep.move;
+        const dLabel = formatMoveLabel(discCheckStep.moveNumber, oppColor, dMove.san);
+        const bigCap = dMove.captured && (PIECE_VALUES[dMove.captured] || 0) >= 3;
+        if (pl) {
+          const capClause = bigCap ? ` ze stratą ${yourPiecePl(dMove.captured, 'gen')}` : '';
+          headline = `${moveLabel}?? wpada w szach z odsłony${capClause} (${dLabel})`;
+          simpleHeadline = bigCap
+            ? `${actor.text} ${verbPl(actor, 'wpadł', 'wpadła')} w szach z odsłony i tracisz ${pieceForm(dMove.captured, 'acc', 'pl')}${simplePunishTail}`
+            : `${actor.text} ${verbPl(actor, 'wpadł', 'wpadła')} w szach z odsłony${simplePunishTail}`;
+        } else {
+          const capClause = bigCap ? ` losing your ${pieceName(dMove.captured, 'en')}` : '';
+          headline = `${moveLabel}?? walked into a discovered check${capClause} (${dLabel})`;
+          simpleHeadline = bigCap
+            ? `${actor.text} walked into a discovered check and loses your ${pieceName(dMove.captured, 'en')}${simplePunishTail}`
+            : `${actor.text} walked into a discovered check${simplePunishTail}`;
+        }
+      }
+    }
+
+    // 4c. Fork across pv[0..N]
+    if (!headline && (totalMatSwing <= -1 || strongEvalLoss)) {
+      const forkStep = oppSteps.find((s) => Boolean(s.forkTargets));
+      if (forkStep) {
         motif = 'fork';
-        const [t1, t2] = forkTargets;
-        const forkerType = pv0.promotion || pv0.piece;
+        const [t1, t2] = forkStep.forkTargets;
+        const fMove = forkStep.move;
+        const fLabel = formatMoveLabel(forkStep.moveNumber, oppColor, fMove.san);
+        const forkerType = fMove.promotion || fMove.piece;
+        const isDelayed = forkStep !== pv0Step;
         if (pl) {
           const t1Str = t1.type === 'k' ? 'króla' : `${pieceForm(t1.type, 'acc', 'pl')} na ${sqToAlgebraic(t1.sq)}`;
           const t2Str = t2.type === 'k' ? 'króla' : `${pieceForm(t2.type, 'acc', 'pl')} na ${sqToAlgebraic(t2.sq)}`;
-          headline = `${moveLabel}?? wpada w widełki ${pieceForm(forkerType, 'gen', 'pl')} na ${pv0.toAlg} (${t1Str} i ${t2Str})`;
-          simpleHeadline = `${actor.text} ${verbPl(actor, 'wpadł', 'wpadła')} w widełki ${pieceForm(forkerType, 'gen', 'pl')} na ${yourPiecePl(t1.type, 'acc')} i ${pieceForm(t2.type, 'acc', 'pl')} — czerwona strzałka pokazuje karę`;
+          headline = isDelayed
+            ? `${moveLabel}?? wpada w widełki po ${pv0Label} — ${fLabel}! atakuje ${t1Str} i ${t2Str}`
+            : `${moveLabel}?? wpada w widełki ${pieceForm(forkerType, 'gen', 'pl')} na ${fMove.toAlg} (${t1Str} i ${t2Str})`;
+          simpleHeadline = `${actor.text} ${verbPl(actor, 'wpadł', 'wpadła')} w widełki ${pieceForm(forkerType, 'gen', 'pl')} na ${yourPiecePl(t1.type, 'acc')} i ${pieceForm(t2.type, 'acc', 'pl')}${simplePunishTail}`;
         } else {
           const t1Str = t1.type === 'k' ? 'king' : `${pieceName(t1.type, 'en')} on ${sqToAlgebraic(t1.sq)}`;
           const t2Str = t2.type === 'k' ? 'king' : `${pieceName(t2.type, 'en')} on ${sqToAlgebraic(t2.sq)}`;
-          headline = `${moveLabel}?? walked into a ${pieceName(forkerType, 'en')} fork on ${pv0.toAlg} (${t1Str} & ${t2Str})`;
+          headline = isDelayed
+            ? `${moveLabel}?? walks into a fork after ${pv0Label} — ${fLabel}! forks ${t1Str} & ${t2Str}`
+            : `${moveLabel}?? walked into a ${pieceName(forkerType, 'en')} fork on ${fMove.toAlg} (${t1Str} & ${t2Str})`;
           const t1Simple = t1.type === 'k' ? 'king' : pieceName(t1.type, 'en');
           const t2Simple = t2.type === 'k' ? 'king' : pieceName(t2.type, 'en');
-          simpleHeadline = `${actor.text} walked into a ${pieceName(forkerType, 'en')} fork on your ${t1Simple} and ${t2Simple} — red arrow shows the punish`;
+          simpleHeadline = `${actor.text} walks into a ${pieceName(forkerType, 'en')} fork on your ${t1Simple} and ${t2Simple}${simplePunishTail}`;
         }
       }
     }
 
-    if (!headline && totalMatSwing <= -2) {
-      const pinSkewer = detectPinOrSkewer(afterPv0Chess, pv0, playerColor);
-      if (pinSkewer) {
+    // 4d. Pin / Skewer across pv[0..N] (catches clearance-into-pin like Nxd5 exd5 Bh4!)
+    if (!headline && (totalMatSwing <= -2 || strongEvalLoss)) {
+      const psStep = oppSteps.find((s) => Boolean(s.pinSkewer));
+      if (psStep) {
+        const pinSkewer = psStep.pinSkewer;
+        const psLabel = formatMoveLabel(psStep.moveNumber, oppColor, psStep.move.san);
+        const isDelayed = psStep !== pv0Step;
         motif = 'pin_skewer';
         if (pl) {
           if (pinSkewer.kind === 'pin') {
-            headline = `${moveLabel}?? pozwala na związanie ${yourPiecePl(pinSkewer.front.type, 'gen')} (${sqToAlgebraic(pinSkewer.front.sq)}) ${withPieceInsPl(pinSkewer.back.type)}`;
-            simpleHeadline = `${actor.text} ${verbPl(actor, 'pozwolił', 'pozwoliła')} związać ${yourPiecePl(pinSkewer.front.type, 'acc')} ${withPieceInsPl(pinSkewer.back.type)} — czerwona strzałka pokazuje karę`;
+            headline = isDelayed
+              ? `${moveLabel}?? wpada w wiązanie po ${pv0Label} — ${psLabel}! wiąże ${yourPiecePl(pinSkewer.front.type, 'acc')} (${sqToAlgebraic(pinSkewer.front.sq)}) ${withPieceInsPl(pinSkewer.back.type)}`
+              : `${moveLabel}?? pozwala na związanie ${yourPiecePl(pinSkewer.front.type, 'gen')} (${sqToAlgebraic(pinSkewer.front.sq)}) ${withPieceInsPl(pinSkewer.back.type)}`;
+            simpleHeadline = `${actor.text} ${verbPl(actor, 'wpadł', 'wpadła')} w wiązanie na ${yourPiecePl(pinSkewer.front.type, 'acc')}${simplePunishTail}`;
           } else {
-            headline = `${moveLabel}?? wpada w szpilę na ${yourPiecePl(pinSkewer.front.type, 'acc')} i ${pieceForm(pinSkewer.back.type, 'acc', 'pl')}`;
-            simpleHeadline = `${actor.text} ${verbPl(actor, 'wpadł', 'wpadła')} w szpilę na ${yourPiecePl(pinSkewer.front.type, 'acc')} i ${pieceForm(pinSkewer.back.type, 'acc', 'pl')} — czerwona strzałka pokazuje karę`;
+            headline = isDelayed
+              ? `${moveLabel}?? wpada w szpilę po ${pv0Label} — ${psLabel}! trafia ${yourPiecePl(pinSkewer.front.type, 'acc')} i ${pieceForm(pinSkewer.back.type, 'acc', 'pl')}`
+              : `${moveLabel}?? wpada w szpilę na ${yourPiecePl(pinSkewer.front.type, 'acc')} i ${pieceForm(pinSkewer.back.type, 'acc', 'pl')}`;
+            simpleHeadline = `${actor.text} ${verbPl(actor, 'wpadł', 'wpadła')} w szpilę na ${yourPiecePl(pinSkewer.front.type, 'acc')} i ${pieceForm(pinSkewer.back.type, 'acc', 'pl')}${simplePunishTail}`;
           }
         } else if (pinSkewer.kind === 'pin') {
-          headline = `${moveLabel}?? allowed a pin on your ${pieceName(pinSkewer.front.type, 'en')} (${sqToAlgebraic(pinSkewer.front.sq)}) to your ${pieceName(pinSkewer.back.type, 'en')}`;
-          simpleHeadline = `${actor.text} let the boss pin your ${pieceName(pinSkewer.front.type, 'en')} to your ${pieceName(pinSkewer.back.type, 'en')} — red arrow shows the punish`;
+          headline = isDelayed
+            ? `${moveLabel}?? walks into a pin after ${pv0Label} — ${psLabel}! pins your ${pieceName(pinSkewer.front.type, 'en')} (${sqToAlgebraic(pinSkewer.front.sq)}) to your ${pieceName(pinSkewer.back.type, 'en')}`
+            : `${moveLabel}?? allowed a pin on your ${pieceName(pinSkewer.front.type, 'en')} (${sqToAlgebraic(pinSkewer.front.sq)}) to your ${pieceName(pinSkewer.back.type, 'en')}`;
+          simpleHeadline = `${actor.text} walks into a pin on your ${pieceName(pinSkewer.front.type, 'en')}${simplePunishTail}`;
         } else {
-          headline = `${moveLabel}?? walked into a skewer on your ${pieceName(pinSkewer.front.type, 'en')} and ${pieceName(pinSkewer.back.type, 'en')}`;
-          simpleHeadline = `${actor.text} walked into a skewer on your ${pieceName(pinSkewer.front.type, 'en')} and ${pieceName(pinSkewer.back.type, 'en')} — red arrow shows the punish`;
+          headline = isDelayed
+            ? `${moveLabel}?? walks into a skewer after ${pv0Label} — ${psLabel}! skewers your ${pieceName(pinSkewer.front.type, 'en')} and ${pieceName(pinSkewer.back.type, 'en')}`
+            : `${moveLabel}?? walked into a skewer on your ${pieceName(pinSkewer.front.type, 'en')} and ${pieceName(pinSkewer.back.type, 'en')}`;
+          simpleHeadline = `${actor.text} walks into a skewer on your ${pieceName(pinSkewer.front.type, 'en')} and ${pieceName(pinSkewer.back.type, 'en')}${simplePunishTail}`;
         }
       }
     }
 
-    if (!headline && totalMatSwing <= -2) {
-      const disc = detectDiscoveredAttack(afterPv0Chess, pv0, playerColor);
-      if (disc) {
+    // 4e. Discovered Attack across pv[0..N]
+    if (!headline && (totalMatSwing <= -2 || strongEvalLoss)) {
+      const discStep = oppSteps.find((s) => Boolean(s.discovered));
+      if (discStep) {
+        const disc = discStep.discovered;
+        const dLabel = formatMoveLabel(discStep.moveNumber, oppColor, discStep.move.san);
+        const isDelayed = discStep !== pv0Step;
         motif = 'discovered';
         if (pl) {
-          headline = `${moveLabel}?? otwiera atak z odsłony na ${yourPiecePl(disc.target.type, 'acc')} na ${sqToAlgebraic(disc.target.sq)}`;
-          simpleHeadline = `${actor.text} ${verbPl(actor, 'otworzył', 'otworzyła')} ukryty atak na ${yourPiecePl(disc.target.type, 'acc')} — czerwona strzałka pokazuje karę`;
+          headline = isDelayed
+            ? `${moveLabel}?? wpada w atak z odsłony (${dLabel}) na ${yourPiecePl(disc.target.type, 'acc')} na ${sqToAlgebraic(disc.target.sq)}`
+            : `${moveLabel}?? otwiera atak z odsłony na ${yourPiecePl(disc.target.type, 'acc')} na ${sqToAlgebraic(disc.target.sq)}`;
+          simpleHeadline = `${actor.text} ${verbPl(actor, 'otworzył', 'otworzyła')} ukryty atak na ${yourPiecePl(disc.target.type, 'acc')}${simplePunishTail}`;
         } else {
-          headline = `${moveLabel}?? allowed a discovered attack on your ${pieceName(disc.target.type, 'en')} on ${sqToAlgebraic(disc.target.sq)}`;
-          simpleHeadline = `${actor.text} opened a hidden attack on your ${pieceName(disc.target.type, 'en')} — red arrow shows the punish`;
+          headline = isDelayed
+            ? `${moveLabel}?? walks into a discovered attack (${dLabel}) on your ${pieceName(disc.target.type, 'en')} on ${sqToAlgebraic(disc.target.sq)}`
+            : `${moveLabel}?? allowed a discovered attack on your ${pieceName(disc.target.type, 'en')} on ${sqToAlgebraic(disc.target.sq)}`;
+          simpleHeadline = `${actor.text} opened a hidden attack on your ${pieceName(disc.target.type, 'en')}${simplePunishTail}`;
         }
       }
     }
 
+    // 4f. Promotion
     if (!headline) {
-      const promoStep = settled.find((s) => s.isPromo && s.move.color === oppColor);
+      const promoStep = oppSteps.find((s) => s.isPromo);
       if (promoStep) {
         motif = 'promotion';
         const pLabel = formatMoveLabel(promoStep.moveNumber, oppColor, promoStep.move.san);
         if (pl) {
           headline = `${moveLabel}?? pozwala na promocję piona (${pLabel})`;
-          simpleHeadline = `${actor.text} ${verbPl(actor, 'pozwolił', 'pozwoliła')} bossowi wypromować piona — czerwona strzałka pokazuje karę`;
+          simpleHeadline = `${actor.text} ${verbPl(actor, 'pozwolił', 'pozwoliła')} bossowi wypromować piona${simplePunishTail}`;
         } else {
           headline = `${moveLabel}?? allowed pawn promotion (${pLabel})`;
-          simpleHeadline = `${actor.text} allowed the boss to promote a pawn — red arrow shows the punish`;
+          simpleHeadline = `${actor.text} allowed the boss to promote a pawn${simplePunishTail}`;
         }
       }
     }
@@ -1444,49 +2410,49 @@ export function analyzeBlunder({
   if (!headline && pv0 && pv0.captured && totalMatSwing <= -1) {
     const landedType = playedMove.promotion || playedMove.piece;
     const movedVal = PIECE_VALUES[landedType] || 0;
-    if (pv0.to === playedMove.to) {
+    if (pv0.to === playedMove.to && !equalRecaptureOnPv1) {
       const victimType = pv0.captured || landedType;
       motif = 'hung_piece';
       if (movedVal >= 3 && Math.abs(totalMatSwing) >= movedVal - 1) {
         if (pl) {
           headline = `${moveLabel}?? podstawia ${yourPiecePl(victimType, 'acc')} na ${playedMove.toAlg}`;
-          simpleHeadline = `${actor.text} ${verbPl(actor, 'oddał', 'oddała')} ${yourPiecePl(victimType, 'acc')} — czerwona strzałka pokazuje bicie`;
+          simpleHeadline = `${actor.text} ${verbPl(actor, 'oddał', 'oddała')} ${yourPiecePl(victimType, 'acc')}${simpleCaptureTail}`;
         } else {
           headline = `${moveLabel}?? hung your ${pieceName(victimType, 'en')} on ${playedMove.toAlg}`;
-          simpleHeadline = `${actor.text} gave away your ${pieceName(victimType, 'en')} — red arrow shows the capture`;
+          simpleHeadline = `${actor.text} gave away your ${pieceName(victimType, 'en')}${simpleCaptureTail}`;
         }
       } else if (playedMove.captured && totalMatSwing < 0) {
         if (pl) {
           headline = `${moveLabel}?? to niekorzystna wymiana — strata ${Math.abs(totalMatSwing)} pkt materiału`;
-          simpleHeadline = `${actor.text} to niekorzystna wymiana — czerwona strzałka pokazuje karę`;
+          simpleHeadline = `${actor.text} to niekorzystna wymiana${simplePunishTail}`;
         } else {
           headline = `${moveLabel}?? was a losing trade — drops ${Math.abs(totalMatSwing)} pts of material`;
-          simpleHeadline = `${actor.text} was a losing trade — red arrow shows the punish`;
+          simpleHeadline = `${actor.text} was a losing trade${simplePunishTail}`;
         }
       } else if (pl) {
         headline = `${moveLabel}?? oddaje ${yourPiecePl(victimType, 'acc')} na ${playedMove.toAlg}`;
-        simpleHeadline = `${actor.text} ${verbPl(actor, 'oddał', 'oddała')} ${pieceForm(victimType, 'acc', 'pl')} — czerwona strzałka pokazuje bicie`;
+        simpleHeadline = `${actor.text} ${verbPl(actor, 'oddał', 'oddała')} ${pieceForm(victimType, 'acc', 'pl')}${simpleCaptureTail}`;
       } else {
         headline = `${moveLabel}?? gave up your ${pieceName(victimType, 'en')} on ${playedMove.toAlg}`;
-        simpleHeadline = `${actor.text} gave away a ${pieceName(victimType, 'en')} — red arrow shows the capture`;
+        simpleHeadline = `${actor.text} gave away a ${pieceName(victimType, 'en')}${simpleCaptureTail}`;
       }
-    } else if (attackersOf(afterChess, pv0.to, playerColor).length === 0) {
+    } else if (attackersOf(afterChess, pv0.to, playerColor).length === 0 && !equalRecaptureOnPv1) {
       motif = 'hung_piece';
       if (pl) {
         headline = `${moveLabel}?? zostawia ${yourPiecePl(pv0.captured, 'acc')} na ${pv0.toAlg} bez obrony`;
-        simpleHeadline = `${actor.text} ${verbPl(actor, 'zostawił', 'zostawiła')} ${yourPiecePl(pv0.captured, 'acc')} pod biciem — czerwona strzałka pokazuje bicie`;
+        simpleHeadline = `${actor.text} ${verbPl(actor, 'zostawił', 'zostawiła')} ${yourPiecePl(pv0.captured, 'acc')} pod biciem${simpleCaptureTail}`;
       } else {
         headline = `${moveLabel}?? left your ${pieceName(pv0.captured, 'en')} on ${pv0.toAlg} hanging`;
-        simpleHeadline = `${actor.text} left your ${pieceName(pv0.captured, 'en')} hanging — red arrow shows the capture`;
+        simpleHeadline = `${actor.text} left your ${pieceName(pv0.captured, 'en')} hanging${simpleCaptureTail}`;
       }
     } else if (totalMatSwing <= -2) {
       motif = 'losing_trade';
       if (pl) {
         headline = `${moveLabel}?? traci materiał na ${pv0.toAlg} (${pv0Label})`;
-        simpleHeadline = `${actor.text} kosztuje Cię ${pieceForm(pv0.captured, 'acc', 'pl')} — czerwona strzałka pokazuje karę`;
+        simpleHeadline = `${actor.text} kosztuje Cię ${pieceForm(pv0.captured, 'acc', 'pl')}${simplePunishTail}`;
       } else {
         headline = `${moveLabel}?? loses material on ${pv0.toAlg} (${pv0Label})`;
-        simpleHeadline = `${actor.text} loses your ${pieceName(pv0.captured, 'en')} — red arrow shows the punish`;
+        simpleHeadline = `${actor.text} loses your ${pieceName(pv0.captured, 'en')}${simplePunishTail}`;
       }
     }
   } else if (!headline && totalMatSwing <= -2) {
@@ -1504,8 +2470,8 @@ export function analyzeBlunder({
             ? `${moveLabel}?? traci ${yourPiecePl(victim.type, 'acc')} na ${victim.alg} (${pv0Label})`
             : `${moveLabel}?? traci ${yourPiecePl(victim.type, 'acc')} na ${victim.alg}`;
         simpleHeadline = stuckInPlace
-          ? `${actor.text} ${verbPl(actor, 'uwięził', 'uwięziła')} ${yourPiecePl(victim.type, 'acc')} — czerwona strzałka pokazuje karę`
-          : `${actor.text} kosztuje Cię ${pieceForm(victim.type, 'acc', 'pl')} — czerwona strzałka pokazuje karę`;
+          ? `${actor.text} ${verbPl(actor, 'uwięził', 'uwięziła')} ${yourPiecePl(victim.type, 'acc')}${simplePunishTail}`
+          : `${actor.text} kosztuje Cię ${pieceForm(victim.type, 'acc', 'pl')}${simplePunishTail}`;
       } else {
         headline = stuckInPlace && pv0Label
           ? `${moveLabel}?? trapped your ${pieceName(victim.type, 'en')} on ${victim.alg} (${pv0Label})`
@@ -1513,8 +2479,8 @@ export function analyzeBlunder({
             ? `${moveLabel}?? loses your ${pieceName(victim.type, 'en')} on ${victim.alg} (${pv0Label})`
             : `${moveLabel}?? loses your ${pieceName(victim.type, 'en')} on ${victim.alg}`;
         simpleHeadline = stuckInPlace
-          ? `${actor.text} trapped your ${pieceName(victim.type, 'en')} — red arrow shows the punish`
-          : `${actor.text} loses your ${pieceName(victim.type, 'en')} — red arrow shows the punish`;
+          ? `${actor.text} trapped your ${pieceName(victim.type, 'en')}${simplePunishTail}`
+          : `${actor.text} loses your ${pieceName(victim.type, 'en')}${simplePunishTail}`;
       }
     } else {
       motif = 'losing_trade';
@@ -1522,34 +2488,34 @@ export function analyzeBlunder({
         headline = pv0Label
           ? `${moveLabel}?? traci ${Math.abs(totalMatSwing)} pkt materiału (${pv0Label})`
           : `${moveLabel}?? traci ${Math.abs(totalMatSwing)} pkt materiału`;
-        simpleHeadline = `${actor.text} ${verbPl(actor, 'oddał', 'oddała')} materiał — czerwona strzałka pokazuje karę`;
+        simpleHeadline = `${actor.text} ${verbPl(actor, 'oddał', 'oddała')} materiał${simplePunishTail}`;
       } else {
         headline = pv0Label
           ? `${moveLabel}?? loses ${Math.abs(totalMatSwing)} pts of material (${pv0Label})`
           : `${moveLabel}?? loses ${Math.abs(totalMatSwing)} pts of material`;
-        simpleHeadline = `${actor.text} gave away material — red arrow shows the punish`;
+        simpleHeadline = `${actor.text} gave away material${simplePunishTail}`;
       }
     }
   }
 
-  // 6. Honest Fallback (positional collapse / deeper tactic)
+  // 6. Opportunity Cost, Positional / Initiative Collapse & Honest Fallback
   if (!headline) {
     motif = 'positional';
     if (verdict?.prevMate !== null && verdict?.prevMate !== undefined && verdict.prevMate > 0) {
       const currStr = formatEvalScore(verdict?.currCp ?? null, verdict?.currMate ?? null);
       if (pl) {
         headline = pv0Label
-          ? `${moveLabel}?? wypuszcza wymuszonego mata (${currStr}) — pozwala na ${pv0Label}`
+          ? `${moveLabel}?? wypuszcza wymuszonego mata (${currStr}) — pozwala na ${comboLabel || pv0Label}`
           : `${moveLabel}?? wypuszcza wymuszonego mata (${currStr})`;
         simpleHeadline = pv0
-          ? `${actor.text} ${verbPl(actor, 'wypuścił', 'wypuściła')} wymuszonego mata — czerwona strzałka pokazuje odpowiedź bossa`
+          ? `${actor.text} ${verbPl(actor, 'wypuścił', 'wypuściła')} wymuszonego mata${isMultiMoveTactic ? simplePunishTail : ' — czerwona strzałka pokazuje odpowiedź bossa'}`
           : `${actor.text} ${verbPl(actor, 'wypuścił', 'wypuściła')} wymuszonego mata`;
       } else {
         headline = pv0Label
-          ? `${moveLabel}?? threw forced mate into ${currStr} — allows ${pv0Label}`
+          ? `${moveLabel}?? threw forced mate into ${currStr} — allows ${comboLabel || pv0Label}`
           : `${moveLabel}?? threw forced mate into ${currStr}`;
         simpleHeadline = pv0
-          ? `${actor.text} let a forced checkmate slip away — red arrow shows the boss's reply`
+          ? `${actor.text} let a forced checkmate slip away${isMultiMoveTactic ? simplePunishTail : " — red arrow shows the boss's reply"}`
           : `${actor.text} let a forced checkmate slip away`;
       }
     } else {
@@ -1559,6 +2525,7 @@ export function analyzeBlunder({
       const currCp = verdict?.currCp ?? -999;
       const threwWinToEqual = prevCp >= 250 && currCp >= -80 && bestLabel && bestSan !== playedMove.san;
       const hadAdvantage = prevCp >= 150;
+
       if (threwWinToEqual) {
         if (pl) {
           headline = `${moveLabel}?? wypuszcza wygraną pozycję — przeoczono ${bestLabel}`;
@@ -1567,24 +2534,114 @@ export function analyzeBlunder({
           headline = `${moveLabel}?? threw away a winning position — missed ${bestLabel}`;
           simpleHeadline = `${actor.text} threw away a winning position — tap "Better move" to see how`;
         }
-      } else if (pl) {
-        headline = pv0Label
-          ? `${moveLabel}?? traci ${dropStrPl} piona — pozwala na ${pv0Label}`
-          : `${moveLabel}?? traci ${dropStrPl} piona`;
-        simpleHeadline = pv0
-          ? (hadAdvantage
-            ? `${actor.text} ${verbPl(actor, 'oddał', 'oddała')} dużą przewagę — czerwona strzałka pokazuje karę`
-            : `${actor.text} ${verbPl(actor, 'osłabił', 'osłabiła')} Twoją pozycję — czerwona strzałka pokazuje karę`)
-          : `${actor.text} ${verbPl(actor, 'wpędził', 'wpędziła')} Cię w poważne kłopoty`;
-      } else {
-        headline = pv0Label
-          ? `${moveLabel}?? drops ${dropStr} pawns — allows ${pv0Label}`
-          : `${moveLabel}?? drops ${dropStr} pawns`;
-        simpleHeadline = pv0
-          ? (hadAdvantage
-            ? `${actor.text} gave away a big advantage — red arrow shows the punish`
-            : `${actor.text} weakened your position — red arrow shows the punish`)
-          : `${actor.text} put you in serious trouble`;
+      } else if (currCp < -80) {
+        const bestInfo = bestUci && bestSan !== playedMove.san
+          ? inspectBestMoveOnBefore(fenBefore, bestUci, playerColor)
+          : null;
+        const init = detectPositionalInitiative(afterChess, settled, playerColor);
+
+        // 6A. Missed Strong Capture / Tactic (Opportunity Cost)
+        if (bestLabel && bestInfo?.isStrongOpportunity) {
+          motif = 'opportunity_cost';
+          const playedWasCap = Boolean(playedMove.captured);
+          if (pl) {
+            headline = comboLabel
+              ? `${moveLabel}?? pomija ${bestLabel} — oddaje inicjatywę (${comboLabel})`
+              : `${moveLabel}?? pomija ${bestLabel} — oddaje inicjatywę`;
+            simpleHeadline = bestInfo.isCapture
+              ? `${actor.text} pomija ${playedWasCap ? 'silniejsze' : 'ważne'} bicie — boss przejmuje inicjatywę`
+              : `${actor.text} pomija silniejszą taktykę — boss przejmuje inicjatywę`;
+          } else {
+            headline = comboLabel
+              ? `${moveLabel}?? missed ${bestLabel} — gives up initiative (${comboLabel})`
+              : `${moveLabel}?? missed ${bestLabel} — gives up initiative`;
+            simpleHeadline = bestInfo.isCapture
+              ? `${actor.text} missed a ${playedWasCap ? 'stronger' : 'key'} capture — boss seizes the attack`
+              : `${actor.text} missed a stronger tactic — boss seizes the attack`;
+          }
+        } else if (init.chasedPiece && init.openFile) {
+          // 6B. Concrete Positional / Initiative Motifs
+          motif = 'initiative';
+          const seqSuffix = comboLabel ? ` (${comboLabel})` : '';
+          if (pl) {
+            headline = `${moveLabel}?? pozwala przegonić ${yourPiecePl(init.chasedPiece, 'acc')} i zająć linię ${init.openFile.fileChar}${seqSuffix}`;
+            simpleHeadline = `${actor.text} pozwala bossowi przegonić ${yourPiecePl(init.chasedPiece, 'acc')} i otworzyć atak`;
+          } else {
+            headline = `${moveLabel}?? lets boss chase your ${pieceName(init.chasedPiece, 'en')} and seize the ${init.openFile.fileChar}-file${seqSuffix}`;
+            simpleHeadline = `${actor.text} lets the boss chase your ${pieceName(init.chasedPiece, 'en')} and open an attack`;
+          }
+        } else if (init.chasedPiece) {
+          motif = 'initiative';
+          const seqSuffix = comboLabel ? ` (${comboLabel})` : '';
+          if (pl) {
+            headline = `${moveLabel}?? pozwala przegonić ${yourPiecePl(init.chasedPiece, 'acc')} z tempem${seqSuffix}`;
+            simpleHeadline = `${actor.text} pozwala bossowi przegonić ${yourPiecePl(init.chasedPiece, 'acc')} z tempem`;
+          } else {
+            headline = `${moveLabel}?? lets boss chase your ${pieceName(init.chasedPiece, 'en')} with tempo${seqSuffix}`;
+            simpleHeadline = `${actor.text} lets the boss chase your ${pieceName(init.chasedPiece, 'en')} with tempo`;
+          }
+        } else if (init.openFile) {
+          motif = 'initiative';
+          const seqSuffix = comboLabel ? ` (${comboLabel})` : '';
+          if (pl) {
+            headline = init.openFile.nearKing
+              ? `${moveLabel}?? otwiera linię ${init.openFile.fileChar} wprost na Twojego króla${seqSuffix}`
+              : `${moveLabel}?? oddaje otwartą linię ${init.openFile.fileChar}${seqSuffix}`;
+            simpleHeadline = init.openFile.nearKing
+              ? `${actor.text} otwiera linię ataku prosto na Twojego króla`
+              : `${actor.text} oddaje bossowi otwartą linię ataku`;
+          } else {
+            headline = init.openFile.nearKing
+              ? `${moveLabel}?? opens the ${init.openFile.fileChar}-file aimed at your king${seqSuffix}`
+              : `${moveLabel}?? concedes the open ${init.openFile.fileChar}-file${seqSuffix}`;
+            simpleHeadline = init.openFile.nearKing
+              ? `${actor.text} opens a line straight toward your king`
+              : `${actor.text} gives the boss an open attack lane`;
+          }
+        } else if (init.kingExposed) {
+          motif = 'initiative';
+          const seqSuffix = comboLabel ? ` (${comboLabel})` : '';
+          if (pl) {
+            headline = `${moveLabel}?? odsłania Twojego króla na silny atak${seqSuffix}`;
+            simpleHeadline = `${actor.text} zostawia Twojego króla odsłoniętego na atak`;
+          } else {
+            headline = `${moveLabel}?? exposes your king to a fierce attack${seqSuffix}`;
+            simpleHeadline = `${actor.text} leaves your king exposed to attack`;
+          }
+        } else if (init.passedPawn) {
+          motif = 'initiative';
+          const seqSuffix = comboLabel ? ` (${comboLabel})` : '';
+          if (pl) {
+            headline = `${moveLabel}?? dopuszcza groźnego wolnego piona${seqSuffix}`;
+            simpleHeadline = `${actor.text} pozwala groźnemu pionowi biec do promocji`;
+          } else {
+            headline = `${moveLabel}?? lets a dangerous passed pawn advance${seqSuffix}`;
+            simpleHeadline = `${actor.text} lets a dangerous pawn race toward promotion`;
+          }
+        }
+      }
+
+      if (!headline) {
+        const allowText = comboLabel || pv0Label;
+        if (pl) {
+          headline = allowText
+            ? `${moveLabel}?? traci ${dropStrPl} piona — pozwala na ${allowText}`
+            : `${moveLabel}?? traci ${dropStrPl} piona`;
+          simpleHeadline = pv0
+            ? (hadAdvantage
+              ? `${actor.text} ${verbPl(actor, 'oddał', 'oddała')} dużą przewagę${simplePunishTail}`
+              : `${actor.text} ${verbPl(actor, 'osłabił', 'osłabiła')} Twoją pozycję${simplePunishTail}`)
+            : `${actor.text} ${verbPl(actor, 'wpędził', 'wpędziła')} Cię w poważne kłopoty`;
+        } else {
+          headline = allowText
+            ? `${moveLabel}?? drops ${dropStr} pawns — allows ${allowText}`
+            : `${moveLabel}?? drops ${dropStr} pawns`;
+          simpleHeadline = pv0
+            ? (hadAdvantage
+              ? `${actor.text} gave away a big advantage${simplePunishTail}`
+              : `${actor.text} weakened your position${simplePunishTail}`)
+            : `${actor.text} put you in serious trouble`;
+        }
       }
     }
   }
@@ -1601,6 +2658,7 @@ export function analyzeBlunder({
     totalMatSwing,
     verdict,
     isMissedWinView: false,
+    isMultiMoveTactic,
     simple,
     locale: loc
   });
@@ -1639,8 +2697,8 @@ export function analyzeBlunder({
     evalBadge = `-${(verdict.dropCp / 100).toFixed(1)}`;
   }
 
-  const punishLineSan = formatPvSan(fenAfter, effectivePunishPv, 6);
-  const missedBestLineSan = formatPvSan(fenBefore, effectiveBestPv, 6);
+  const punishLineSan = formatPvSan(fenAfter, effectivePunishPv, 8);
+  const missedBestLineSan = formatPvSan(fenBefore, effectiveBestPv, 8);
 
   const copyText = formatBlunderAnalysisForClipboard({
     pgn,
@@ -1662,6 +2720,8 @@ export function analyzeBlunder({
   return {
     isMissedWin: false,
     motif,
+    isMultiMoveTactic,
+    payoffStepIndex,
     badge: t('pm.badgeBlunder', null, loc),
     headline: simple ? simpleHeadline : headline,
     bestLabel: bestLabel && bestSan !== playedMove.san ? bestLabel : null,
