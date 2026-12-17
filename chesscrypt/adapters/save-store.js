@@ -84,10 +84,13 @@ function sanitizeNodeMastery(raw) {
     if (!isSafeKey(bossId) || !bossId.trim() || !isPlainObject(entry)) continue;
     const attempts = Number(entry.attempts);
     const bestStreak = Number(entry.bestStreak);
+    const rawColor = entry.firstClearColor;
+    const firstClearColor = rawColor === 'w' || rawColor === 'b' ? rawColor : null;
     out[bossId] = {
       slain: Boolean(entry.slain),
       shadow: Boolean(entry.shadow),
       pure: Boolean(entry.pure),
+      firstClearColor,
       attempts: Number.isFinite(attempts) && attempts > 0 ? Math.floor(attempts) : 0,
       bestStreak: Number.isFinite(bestStreak) && bestStreak > 0 ? Math.floor(bestStreak) : 0
     };

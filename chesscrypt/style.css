@@ -172,16 +172,8 @@ html[data-hydrating="true"] .app-shell *::after,
 }
 
 html[data-hydrating="true"] .board-mount,
-html[data-hydrating="true"] #cryptMetricFlasks,
-html[data-hydrating="true"] #cryptMetricRelics,
-html[data-hydrating="true"] #cryptMetricCrest,
+html[data-hydrating="true"] #cryptShell,
 html[data-hydrating="true"][data-locale="pl"] .mode-tab,
-html[data-hydrating="true"][data-locale="pl"] .crypt-entrance-eyebrow,
-html[data-hydrating="true"][data-locale="pl"] .crypt-entrance-title,
-html[data-hydrating="true"][data-locale="pl"] .crypt-entrance-sub,
-html[data-hydrating="true"][data-locale="pl"] .crypt-entrance-copy,
-html[data-hydrating="true"][data-locale="pl"] .crypt-metric-label,
-html[data-hydrating="true"][data-locale="pl"] #btnCryptReturnTrainer,
 .app-shell.app-hydrating .match-bar-btn > *,
 .app-shell.app-hydrating .flask-badge > *,
 .app-shell.app-hydrating #noHitBadge,
@@ -335,20 +327,64 @@ html[data-mode="crypt"] #modeTabCrypt {
   box-shadow: inset 0 1px 0 rgba(240, 221, 176, 0.18), 0 1px 4px rgba(0, 0, 0, 0.42);
 }
 
-/* Declarative Dual-Mode View Toggling (driven from <html data-mode> before first paint) */
-html:not([data-mode="crypt"]) .crypt-shell {
+/* Declarative Dual-Mode View Toggling (driven from <html data-mode> & <html data-crypt-view> before first paint) */
+html:not([data-mode="crypt"]) .crypt-shell,
+html[data-mode="crypt"][data-crypt-view="battle"] .crypt-shell {
   display: none;
 }
 
-html[data-mode="crypt"] .rail-surface,
-html[data-mode="crypt"] .fight-stage,
-html[data-mode="crypt"] .status-footer,
-html[data-mode="crypt"] #btnRestart,
-.app-shell.mode-crypt .rail-surface,
-.app-shell.mode-crypt .fight-stage,
-.app-shell.mode-crypt .status-footer,
-.app-shell.mode-crypt #btnRestart {
+html[data-mode="crypt"]:not([data-crypt-view="battle"]) .rail-surface,
+html[data-mode="crypt"]:not([data-crypt-view="battle"]) .fight-stage,
+html[data-mode="crypt"]:not([data-crypt-view="battle"]) .status-footer,
+html[data-mode="crypt"]:not([data-crypt-view="battle"]) #btnRestart,
+.app-shell.mode-crypt:not(.crypt-battle) .rail-surface,
+.app-shell.mode-crypt:not(.crypt-battle) .fight-stage,
+.app-shell.mode-crypt:not(.crypt-battle) .status-footer,
+.app-shell.mode-crypt:not(.crypt-battle) #btnRestart {
   display: none !important;
+}
+
+html:not([data-mode="crypt"]) #btnCryptBackMap,
+html[data-mode="crypt"]:not([data-crypt-view="battle"]) #btnCryptBackMap {
+  display: none;
+}
+
+.btn-crypt-back-map {
+  color: var(--gold-pale);
+  border-color: var(--gold-border);
+  background: linear-gradient(180deg, rgba(198, 156, 78, 0.16), rgba(20, 20, 24, 0.92));
+}
+
+.btn-crypt-back-map:hover {
+  border-color: var(--gold-border-strong);
+  color: var(--text-main);
+}
+
+/* Lock Trainer modal affordances when inside a Crypt Battle (preserving resting & Stagger styles) */
+html[data-mode="crypt"][data-crypt-view="battle"] .match-bar-btn,
+html[data-mode="crypt"][data-crypt-view="battle"] .flask-badge {
+  cursor: default;
+}
+
+html[data-mode="crypt"][data-crypt-view="battle"] .match-bar-btn .match-chevron {
+  display: none;
+}
+
+.pm-btn-crypt-map {
+  color: var(--gold-pale);
+  border-color: var(--gold-border);
+  background: linear-gradient(180deg, rgba(198, 156, 78, 0.16), rgba(24, 21, 16, 0.85));
+}
+
+.pm-btn-crypt-map:hover {
+  border-color: var(--gold-border-strong);
+  background: linear-gradient(180deg, rgba(198, 156, 78, 0.24), rgba(28, 24, 17, 0.94));
+}
+
+.pm-btn-crypt-map svg {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
 }
 
 /* Mode-Scoped Settings Sections (keeps Trainer match rules separate from Crypt) */
@@ -375,143 +411,941 @@ html[data-mode="crypt"] #settingsModal .modal-footer {
   margin-bottom: 14px;
 }
 
-/* The Crypt Shell & Sector 1 Entrance Card */
+/* ============================================================================
+   The Crypt — Layered Sector Map & Encounter Briefing Card (Phase 2B-1)
+   ============================================================================ */
 .crypt-shell {
   display: flex;
   flex-direction: column;
-  align-items: center;
-  justify-content: center;
   width: 100%;
   flex: 1 0 auto;
-  padding: 6px 0 10px;
+  padding: 4px 0 calc(16px + env(safe-area-inset-bottom, 0px));
 }
 
-.crypt-entrance-card {
-  position: relative;
+.crypt-layout {
   width: 100%;
-  max-width: 620px;
-  padding: 28px 22px 24px;
-  border-radius: 14px;
-  border: 1px solid var(--border-subtle);
-  background:
-    radial-gradient(ellipse 80% 55% at 50% 0%, rgba(198, 156, 78, 0.11), transparent 70%),
-    linear-gradient(180deg, var(--bg-surface) 0%, #101014 100%);
-  box-shadow:
-    inset 0 1px 0 var(--border-hairline),
-    0 20px 54px rgba(0, 0, 0, 0.56);
   display: flex;
   flex-direction: column;
+  gap: 14px;
+}
+
+/* Sector Header Strip */
+.crypt-header-strip {
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  text-align: center;
-  gap: 10px;
+  justify-content: space-between;
+  gap: 10px 14px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--border-subtle);
+  background:
+    radial-gradient(ellipse 65% 120% at 0% 0%, rgba(198, 156, 78, 0.1), transparent 70%),
+    linear-gradient(180deg, var(--bg-surface) 0%, #101014 100%);
+  box-shadow: inset 0 1px 0 var(--border-hairline);
 }
 
-.crypt-entrance-card::before {
-  content: '';
-  position: absolute;
-  top: -1px;
-  left: 50%;
-  transform: translateX(-50%);
-  width: 56%;
-  height: 1px;
-  background: linear-gradient(90deg, transparent, var(--gold-border-strong), transparent);
-  pointer-events: none;
+.crypt-header-titles {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
 }
 
-.crypt-entrance-crest {
-  width: 58px;
-  height: 58px;
-  border-radius: 50%;
-  border: 1px solid var(--gold-border);
-  background: radial-gradient(circle at 50% 35%, rgba(198, 156, 78, 0.16), rgba(13, 13, 16, 0.92));
-  color: var(--gold-bright);
-  display: grid;
-  place-items: center;
-  margin-bottom: 4px;
-  box-shadow: 0 0 24px rgba(198, 156, 78, 0.14), inset 0 1px 0 rgba(240, 221, 176, 0.16);
-}
-
-.crypt-entrance-crest svg {
-  width: 34px;
-  height: 34px;
-}
-
-.crypt-entrance-eyebrow {
+.crypt-sector-eyebrow {
   font-family: var(--font-mono);
-  font-size: 0.7rem;
+  font-size: 0.68rem;
   font-weight: 600;
-  letter-spacing: 0.14em;
+  letter-spacing: 0.13em;
   text-transform: uppercase;
   color: var(--gold);
 }
 
-.crypt-entrance-title {
+.crypt-sector-title {
   font-family: var(--font-serif);
-  font-size: 1.6rem;
+  font-size: 1.32rem;
   font-weight: 500;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.03em;
   line-height: 1.15;
   color: var(--text-main);
 }
 
-.crypt-entrance-sub {
-  font-family: var(--font-serif);
-  font-size: 0.96rem;
-  font-style: italic;
-  color: var(--gold-pale);
-  letter-spacing: 0.03em;
-  margin-top: -2px;
-}
-
-.crypt-entrance-copy {
-  max-width: 46ch;
-  font-size: 0.88rem;
-  line-height: 1.55;
-  color: var(--text-sub);
-  margin-top: 2px;
-}
-
-.crypt-entrance-metrics {
-  width: 100%;
-  max-width: 420px;
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+.crypt-header-right {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   gap: 8px;
-  margin-top: 8px;
 }
 
-.crypt-metric-pill {
-  padding: 9px 8px;
-  border-radius: 10px;
+.crypt-metrics-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.crypt-metric-chip {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 5px 9px;
+  border-radius: 8px;
   border: 1px solid var(--border-subtle);
   background: var(--bg-inset);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 3px;
 }
 
-.crypt-metric-label {
-  font-size: 0.66rem;
-  letter-spacing: 0.08em;
+.crypt-metric-chip-label {
+  font-size: 0.64rem;
+  letter-spacing: 0.07em;
   text-transform: uppercase;
   color: var(--text-dim);
 }
 
-.crypt-metric-val {
+.crypt-metric-chip-val {
   font-family: var(--font-mono);
-  font-size: 0.92rem;
+  font-size: 0.78rem;
   font-weight: 600;
   color: var(--text-main);
   font-variant-numeric: tabular-nums;
 }
 
-.crypt-entrance-actions {
-  margin-top: 12px;
+.crypt-return-trainer-btn {
+  padding: 6px 11px;
+  font-size: 0.76rem;
+  min-height: 30px;
+}
+
+/* Responsive Workspace: Mobile stacked / Desktop 2-column Encounter Rail */
+.crypt-workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  align-items: start;
+}
+
+/* Left / Top: Layered Map Stage */
+.crypt-map-stage {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border-radius: 14px;
+  border: 1px solid var(--border-subtle);
+  background: linear-gradient(180deg, #131318 0%, #0b0b0f 100%);
+  box-shadow: inset 0 1px 0 var(--border-hairline), 0 18px 46px rgba(0, 0, 0, 0.52);
+}
+
+.crypt-sector-teaser {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px 10px;
+  padding: 7px 12px;
+  border-radius: 9px;
+  border: 1px dashed rgba(145, 138, 128, 0.34);
+  background: rgba(15, 15, 20, 0.84);
+  color: var(--text-dim);
+  font-size: 0.74rem;
+  letter-spacing: 0.02em;
+}
+
+.crypt-sector-teaser.is-unsealed {
+  border-style: solid;
+  border-color: var(--gold-border);
+  background: linear-gradient(180deg, rgba(198, 156, 78, 0.14), rgba(18, 16, 14, 0.9));
+  color: var(--gold-pale);
+}
+
+.crypt-teaser-icon {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  color: var(--gold);
+}
+
+.crypt-teaser-label {
+  font-family: var(--font-serif);
+  font-weight: 600;
+  color: var(--text-sub);
+}
+
+.crypt-sector-teaser.is-unsealed .crypt-teaser-label {
+  color: var(--gold-pale);
+}
+
+.crypt-teaser-elo {
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  color: var(--text-dim);
+}
+
+.crypt-teaser-status {
+  font-family: var(--font-mono);
+  font-size: 0.64rem;
+  text-transform: uppercase;
+  letter-spacing: 0.09em;
+  padding: 2px 7px;
+  border-radius: 999px;
+  border: 1px solid rgba(145, 138, 128, 0.28);
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.crypt-sector-teaser.is-unsealed .crypt-teaser-status {
+  border-color: var(--gold-border);
+  color: var(--gold-bright);
+}
+
+.crypt-map-canvas {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 600 / 740;
+  border-radius: 10px;
+  overflow: hidden;
+  background: #0b0b0f;
+}
+
+.crypt-map-backdrop-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  pointer-events: none;
+  user-select: none;
+  opacity: 0.9;
+}
+
+.crypt-map-svg {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  user-select: none;
+  touch-action: manipulation;
+}
+
+/* Procedural Gothic Nave Cartography SVG Styling */
+.crypt-art-grid line {
+  stroke: rgba(214, 206, 194, 0.035);
+  stroke-width: 1;
+}
+
+.crypt-art-arch path,
+.crypt-art-arch line {
+  fill: none;
+  stroke: rgba(198, 156, 78, 0.14);
+  stroke-width: 1.4;
+}
+
+.crypt-art-rose circle,
+.crypt-art-rose path,
+.crypt-art-rose polygon {
+  fill: none;
+  stroke: rgba(198, 156, 78, 0.1);
+  stroke-width: 1.1;
+}
+
+.crypt-art-compass circle,
+.crypt-art-compass path {
+  fill: none;
+  stroke: rgba(198, 156, 78, 0.2);
+  stroke-width: 1.1;
+}
+
+.crypt-art-frame rect {
+  fill: none;
+  stroke: rgba(198, 156, 78, 0.22);
+  stroke-width: 1.2;
+}
+
+.crypt-art-frame circle {
+  fill: rgba(198, 156, 78, 0.34);
+  stroke: none;
+}
+
+/* Vector Connecting Paths (Locked / Open / Cleared) */
+.crypt-edge {
+  fill: none;
+  stroke-linecap: round;
+  transition: stroke 0.22s ease, opacity 0.22s ease;
+}
+
+.crypt-edge--locked {
+  stroke: rgba(154, 147, 138, 0.32);
+  stroke-width: 2.2;
+  stroke-dasharray: 6 7;
+}
+
+.crypt-edge--open {
+  stroke: #e4ddd0;
+  stroke-width: 3;
+}
+
+.crypt-edge--cleared {
+  stroke: #d8b263;
+  stroke-width: 3.4;
+}
+
+.crypt-edge--side.crypt-edge--open {
+  stroke: #d4896f;
+  stroke-dasharray: 9 4;
+}
+
+.crypt-edge--side.crypt-edge--cleared {
+  stroke: #d8b263;
+}
+
+.crypt-edge-glow {
+  fill: none;
+  stroke-linecap: round;
+  pointer-events: none;
+}
+
+.crypt-edge-glow--open {
+  stroke: rgba(235, 229, 217, 0.22);
+  stroke-width: 8;
+}
+
+.crypt-edge-glow--cleared {
+  stroke: rgba(198, 156, 78, 0.28);
+  stroke-width: 9;
+}
+
+/* Interactive Tiered Node Medallions */
+.crypt-node {
+  cursor: pointer;
+  outline: none;
+}
+
+.crypt-node-hit {
+  fill: transparent;
+  stroke: none;
+}
+
+.crypt-node-halo {
+  fill: none;
+  stroke: transparent;
+  stroke-width: 2;
+  transition: stroke 0.18s ease, stroke-width 0.18s ease;
+}
+
+.crypt-node.is-selected .crypt-node-halo {
+  stroke: rgba(240, 221, 176, 0.82);
+  stroke-width: 2.4;
+  stroke-dasharray: 5 4;
+}
+
+.crypt-node.is-active-run .crypt-node-halo {
+  stroke: rgba(212, 74, 82, 0.9);
+  stroke-width: 2.8;
+}
+
+.crypt-node:focus-visible .crypt-node-halo {
+  stroke: var(--gold-bright);
+  stroke-width: 3;
+}
+
+.crypt-node-outer {
+  fill: #15141a;
+  stroke: #6f6a64;
+  stroke-width: 2;
+  transition: fill 0.18s ease, stroke 0.18s ease;
+}
+
+.crypt-node-inner {
+  fill: #0f0f14;
+  stroke: rgba(255, 255, 255, 0.08);
+  stroke-width: 1.1;
+}
+
+.crypt-node-crown {
+  fill: #241c11;
+  stroke: #8f6b2c;
+  stroke-width: 1.6;
+  stroke-linejoin: round;
+}
+
+.crypt-node-emblem {
+  color: #a39b91;
+  transition: color 0.18s ease;
+}
+
+/* Node State Styling: Locked / Open / Slain */
+.crypt-node.is-locked {
+  opacity: 0.56;
+}
+
+.crypt-node.is-locked:hover,
+.crypt-node.is-locked.is-selected {
+  opacity: 0.84;
+}
+
+.crypt-node.is-open .crypt-node-outer {
+  fill: #1d1c22;
+  stroke: #e4ddd0;
+  stroke-width: 2.3;
+}
+
+.crypt-node.is-open .crypt-node-emblem {
+  color: #f0ebe0;
+}
+
+.crypt-node.is-open.crypt-node--side_crypt .crypt-node-outer {
+  stroke: #d4896f;
+  fill: #221618;
+}
+
+.crypt-node.is-open.crypt-node--lord .crypt-node-outer,
+.crypt-node.is-open.crypt-node--lord .crypt-node-crown {
+  stroke: #e6cb8e;
+}
+
+.crypt-node.is-slain .crypt-node-outer {
+  fill: #221c12;
+  stroke: #d8b263;
+  stroke-width: 2.4;
+}
+
+.crypt-node.is-slain .crypt-node-inner {
+  fill: #17130d;
+  stroke: rgba(216, 178, 99, 0.34);
+}
+
+.crypt-node.is-slain .crypt-node-crown {
+  fill: #3a2a12;
+  stroke: #f0ddb0;
+}
+
+.crypt-node.is-slain .crypt-node-emblem {
+  color: #f0ddb0;
+}
+
+.crypt-node:hover .crypt-node-outer {
+  stroke: #f0ddb0;
+}
+
+.crypt-node-elo-pill rect {
+  fill: #111116;
+  stroke: rgba(198, 156, 78, 0.45);
+  stroke-width: 1.1;
+}
+
+.crypt-node.is-locked .crypt-node-elo-pill rect {
+  stroke: rgba(145, 138, 128, 0.3);
+}
+
+.crypt-node-elo-pill text {
+  fill: #ebe5d9;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 700;
+}
+
+/* 3 Completion Pips (Slay / Shadow / Pure) */
+.crypt-pip {
+  fill: #151419;
+  stroke: rgba(168, 160, 148, 0.45);
+  stroke-width: 1.2;
+}
+
+.crypt-pip.pip-slain.is-filled {
+  fill: #d8b263;
+  stroke: #f0ddb0;
+}
+
+.crypt-pip.pip-shadow.is-filled {
+  fill: #b4a5e6;
+  stroke: #e2dafc;
+}
+
+.crypt-pip.pip-pure.is-filled {
+  fill: #f7ebd0;
+  stroke: #ffffff;
+}
+
+.crypt-node-label-bg {
+  fill: rgba(11, 11, 15, 0.88);
+  stroke: rgba(255, 255, 255, 0.08);
+  stroke-width: 1;
+}
+
+.crypt-node.is-selected .crypt-node-label-bg {
+  stroke: rgba(198, 156, 78, 0.56);
+}
+
+.crypt-node-label-text {
+  fill: #ebe5d9;
+  font-family: var(--font-sans);
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.015em;
+}
+
+.crypt-node.is-locked .crypt-node-label-text {
+  fill: #9a938a;
+}
+
+/* Map Bottom Pip Legend */
+.crypt-map-legend {
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
+  gap: 14px;
+  padding: 2px 4px 0;
+  font-size: 0.72rem;
+  color: var(--text-dim);
+}
+
+.crypt-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.crypt-legend-pip {
+  width: 8px;
+  height: 8px;
+  transform: rotate(45deg);
+  display: inline-block;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+}
+
+.crypt-legend-pip.pip-slain {
+  background: #d8b263;
+  border-color: #f0ddb0;
+}
+
+.crypt-legend-pip.pip-shadow {
+  background: #b4a5e6;
+  border-color: #e2dafc;
+}
+
+.crypt-legend-pip.pip-pure {
+  background: #f7ebd0;
+  border-color: #ffffff;
+}
+
+/* Right Rail / Mobile Inline Sheet: Encounter Briefing Card */
+.crypt-briefing-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 13px;
+  padding: 18px 16px;
+  border-radius: 14px;
+  border: 1px solid var(--border-subtle);
+  background:
+    radial-gradient(ellipse 90% 45% at 50% 0%, rgba(198, 156, 78, 0.1), transparent 72%),
+    linear-gradient(180deg, var(--bg-surface) 0%, #101015 100%);
+  box-shadow: inset 0 1px 0 var(--border-hairline), 0 18px 46px rgba(0, 0, 0, 0.5);
+}
+
+.crypt-briefing-card::before {
+  content: '';
+  position: absolute;
+  top: -1px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 58%;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--gold-border-strong), transparent);
+  pointer-events: none;
+}
+
+.cb-meta-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.cb-tier-badge,
+.cb-elo-pill,
+.cb-status-pill {
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  padding: 3px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-inset);
+  color: var(--text-sub);
+}
+
+.cb-tier--lord {
+  border-color: var(--gold-border-strong);
+  color: var(--gold-bright);
+  background: rgba(198, 156, 78, 0.14);
+}
+
+.cb-tier--side_crypt {
+  border-color: rgba(212, 137, 111, 0.45);
+  color: #ebb09b;
+  background: rgba(159, 42, 51, 0.16);
+}
+
+.cb-status-pill {
+  margin-left: auto;
+}
+
+.cb-status-pill.is-open {
+  border-color: rgba(235, 229, 217, 0.35);
+  color: var(--text-main);
+}
+
+.cb-status-pill.is-slain {
+  border-color: var(--gold-border);
+  color: var(--gold-bright);
+  background: rgba(198, 156, 78, 0.14);
+}
+
+.cb-status-pill.is-active {
+  border-color: rgba(212, 74, 82, 0.55);
+  color: #f6a4aa;
+  background: rgba(159, 42, 51, 0.22);
+}
+
+.cb-status-pill.is-locked {
+  color: var(--text-dim);
+}
+
+.cb-identity {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.cb-emblem {
+  width: 48px;
+  height: 48px;
+  border-radius: 12px;
+  border: 1px solid var(--gold-border);
+  background: radial-gradient(circle at 50% 35%, rgba(198, 156, 78, 0.16), rgba(12, 12, 16, 0.94));
+  color: var(--gold-pale);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.cb-emblem--side_crypt {
+  border-color: rgba(212, 137, 111, 0.5);
+  color: #f0c2b2;
+}
+
+.cb-emblem svg {
+  width: 30px;
+  height: 30px;
+}
+
+.cb-name-col {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.cb-boss-name {
+  font-family: var(--font-serif);
+  font-size: 1.3rem;
+  font-weight: 500;
+  line-height: 1.15;
+  color: var(--text-main);
+}
+
+.cb-boss-title {
+  font-size: 0.78rem;
+  color: var(--text-dim);
+}
+
+.cb-traits-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+}
+
+.cb-trait-pill {
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  padding: 3px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-inset);
+  color: var(--text-sub);
+}
+
+.cb-trait-mimic {
+  border-color: rgba(180, 165, 230, 0.45);
+  color: #d6cbf8;
+  background: rgba(128, 108, 198, 0.14);
+}
+
+.cb-trait-side {
+  border-color: rgba(212, 137, 111, 0.4);
+  color: #ebb09b;
+}
+
+.cb-lore {
+  font-family: var(--font-serif);
+  font-style: italic;
+  font-size: 0.9rem;
+  line-height: 1.48;
+  color: var(--text-sub);
+  padding: 9px 11px;
+  border-left: 2px solid var(--gold-border);
+  background: rgba(255, 255, 255, 0.02);
+  border-radius: 0 8px 8px 0;
+}
+
+.cb-section {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.cb-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.cb-section-label {
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+}
+
+.cb-attempts-meta {
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  color: var(--text-dim);
+}
+
+/* 3-Pip Mastery Grid */
+.cb-pips-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 7px;
+}
+
+.cb-pip-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px;
+  border-radius: 9px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-inset);
+}
+
+.cb-pip-card.is-earned {
+  border-color: var(--gold-border);
+  background: linear-gradient(180deg, rgba(198, 156, 78, 0.12), rgba(16, 15, 14, 0.9));
+}
+
+.cb-pip-card.pip-shadow.is-earned {
+  border-color: rgba(180, 165, 230, 0.45);
+  background: linear-gradient(180deg, rgba(145, 128, 212, 0.14), rgba(16, 15, 20, 0.9));
+}
+
+.cb-pip-top {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.cb-pip-gem {
+  width: 8px;
+  height: 8px;
+  flex-shrink: 0;
+  transform: rotate(45deg);
+  border: 1px solid rgba(168, 160, 148, 0.5);
+  background: #17161c;
+}
+
+.cb-pip-gem.pip-slain.is-earned {
+  background: #d8b263;
+  border-color: #f0ddb0;
+}
+
+.cb-pip-gem.pip-shadow.is-earned {
+  background: #b4a5e6;
+  border-color: #e2dafc;
+}
+
+.cb-pip-gem.pip-pure.is-earned {
+  background: #f7ebd0;
+  border-color: #ffffff;
+}
+
+.cb-pip-name {
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: var(--text-main);
+}
+
+.cb-pip-hint {
+  font-size: 0.67rem;
+  line-height: 1.3;
+  color: var(--text-dim);
+}
+
+/* Reward Drops List */
+.cb-rewards-list {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.cb-reward-item {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
   gap: 10px;
+  padding: 9px 10px;
+  border-radius: 9px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-inset);
+}
+
+.cb-reward-item.is-claimed {
+  border-color: rgba(198, 156, 78, 0.34);
+  background: rgba(198, 156, 78, 0.06);
+}
+
+.cb-reward-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.cb-reward-kind {
+  font-family: var(--font-mono);
+  font-size: 0.61rem;
+  text-transform: uppercase;
+  letter-spacing: 0.09em;
+  color: var(--gold);
+}
+
+.cb-reward-name {
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--text-main);
+}
+
+.cb-reward-desc {
+  font-size: 0.72rem;
+  line-height: 1.35;
+  color: var(--text-dim);
+}
+
+.cb-reward-state {
+  flex-shrink: 0;
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  padding: 3px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--border-subtle);
+  color: var(--text-dim);
+}
+
+.cb-reward-state.is-claimed {
+  border-color: var(--gold-border);
+  color: var(--gold-bright);
+  background: rgba(198, 156, 78, 0.14);
+}
+
+/* Action & Color / Shadow Selector */
+.cb-action-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 6px;
+  border-top: 1px solid var(--border-hairline);
+}
+
+.cb-mode-row,
+.cb-side-row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.cb-mode-segmented,
+.cb-side-segmented {
+  width: 100%;
+}
+
+.cb-rule-pill {
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-inset);
+  font-size: 0.75rem;
+  line-height: 1.4;
+  color: var(--text-sub);
+}
+
+.cb-rule-pill--ambush {
+  border-color: rgba(212, 137, 111, 0.42);
+  background: rgba(159, 42, 51, 0.13);
+  color: #f0cfc4;
+}
+
+.cb-rules-strip {
+  font-family: var(--font-mono);
+  font-size: 0.69rem;
+  color: var(--text-dim);
+  text-align: center;
+}
+
+.cb-lock-note,
+.cb-active-note,
+.cb-other-run-note {
+  font-size: 0.77rem;
+  line-height: 1.42;
+  color: var(--text-sub);
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-inset);
+}
+
+.cb-active-note {
+  border-color: rgba(212, 74, 82, 0.45);
+  background: rgba(159, 42, 51, 0.14);
+  color: #f4c6ca;
+}
+
+.cb-other-run-note {
+  border-color: var(--gold-border);
+  color: var(--gold-pale);
+}
+
+.cb-enter-btn {
+  width: 100%;
+  min-height: 44px;
+  font-size: 0.9rem;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+}
+
+.cb-enter-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 
 /* Save Backup (Export / Import JSON) in Settings */
@@ -740,8 +1574,8 @@ html[data-mode="crypt"] #settingsModal .modal-footer {
   transition: border-color 0.16s ease, background 0.16s ease, box-shadow 0.16s ease;
 }
 
-.match-bar-btn:hover,
-.match-bar-btn:focus-visible {
+.match-bar-btn:not([aria-disabled="true"]):hover,
+.match-bar-btn:not([aria-disabled="true"]):focus-visible {
   border-color: var(--gold-border);
   background: var(--bg-elevated);
   box-shadow: inset 0 1px 0 var(--border-hairline), 0 0 0 1px rgba(198, 156, 78, 0.14);
@@ -1092,8 +1926,8 @@ html[data-mode="crypt"] #settingsModal .modal-footer {
   color: var(--gold-bright);
 }
 
-.flask-badge:hover,
-.flask-badge:focus-visible {
+.flask-badge:not([aria-disabled="true"]):hover,
+.flask-badge:not([aria-disabled="true"]):focus-visible {
   background: var(--gold-soft-strong);
   border-color: var(--gold-border-strong);
   outline: none;
@@ -4322,8 +5156,8 @@ html[data-mode="crypt"] #settingsModal .modal-footer {
     justify-self: end;
   }
 
-  html[data-mode="crypt"] .app-shell,
-  .app-shell.mode-crypt {
+  html[data-mode="crypt"]:not([data-crypt-view="battle"]) .app-shell,
+  .app-shell.mode-crypt:not(.crypt-battle) {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto 1fr auto auto;
     grid-template-areas:
@@ -4335,16 +5169,23 @@ html[data-mode="crypt"] #settingsModal .modal-footer {
 
   .crypt-shell {
     grid-area: crypt;
-    padding: 20px 0 28px;
+    padding: 4px 0 18px;
   }
 
-  .crypt-entrance-card {
-    max-width: 660px;
-    padding: 40px 36px 34px;
+  .crypt-workspace {
+    grid-template-columns: minmax(460px, 600px) minmax(340px, 390px);
+    gap: 24px;
+    justify-content: center;
   }
 
-  .crypt-entrance-title {
-    font-size: 2rem;
+  .crypt-sector-title {
+    font-size: 1.58rem;
+  }
+
+  .crypt-briefing-card {
+    padding: 20px 18px;
+    position: sticky;
+    top: 18px;
   }
 
   .brand-mark {
@@ -4837,7 +5678,8 @@ html[data-mode="crypt"] #settingsModal .modal-footer {
 
   /* When only one primary recovery button (Resume OR Rollback) is shown, span it cleanly across row 1 */
   .pm-actions:has(#btnPmResume.hidden) #btnPmRollback:not(.hidden),
-  .pm-actions:has(#btnPmRollback.hidden) #btnPmResume:not(.hidden) {
+  .pm-actions:has(#btnPmRollback.hidden) #btnPmResume:not(.hidden),
+  .pm-actions:has(#btnPmRestart:not(.hidden)) #btnPmCryptMap {
     grid-column: 1 / -1;
   }
 
@@ -5025,6 +5867,19 @@ html[data-mode="crypt"] #settingsModal .modal-footer {
     border-radius: 8px;
   }
 
+  html[data-mode="crypt"][data-crypt-view="battle"] .hud-top-row {
+    column-gap: 6px;
+  }
+
+  html[data-mode="crypt"][data-crypt-view="battle"] .header-icons {
+    gap: 4px;
+  }
+
+  html[data-mode="crypt"][data-crypt-view="battle"] .icon-btn {
+    width: 32px;
+    height: 32px;
+  }
+
   .boss-bar {
     min-height: 28px;
     gap: 5px;
@@ -5136,15 +5991,6 @@ html[data-mode="crypt"] #settingsModal .modal-footer {
   .board-frame.replay-active {
     width: min(100%, max(216px, calc(100dvh - 468px - env(safe-area-inset-bottom, 0px))));
     padding: 0 4px 4px;
-  }
-
-  .crypt-entrance-card {
-    padding: 20px 16px 18px;
-    gap: 8px;
-  }
-
-  .crypt-entrance-title {
-    font-size: 1.42rem;
   }
 
   .replay-banner {

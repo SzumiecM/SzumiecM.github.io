@@ -32,7 +32,12 @@
         if (c.activeMode === 'crypt' || c.activeMode === 'trainer') {
           root.dataset.mode = c.activeMode;
         }
-        if (c.activeCryptRun && typeof c.activeCryptRun === 'object' && !Array.isArray(c.activeCryptRun)) {
+        if (
+          c.activeCryptRun &&
+          typeof c.activeCryptRun === 'object' &&
+          !Array.isArray(c.activeCryptRun) &&
+          !c.activeCryptRun.pausedOnMap
+        ) {
           root.dataset.cryptView = 'battle';
         }
         if (Array.isArray(c.unlockedBadges)) {
