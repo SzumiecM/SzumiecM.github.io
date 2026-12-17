@@ -371,6 +371,47 @@ button {
   z-index: 35;
 }
 
+.boss-bar.is-staggered .match-bar-btn {
+  border-color: var(--gold-border-strong);
+  background: linear-gradient(90deg, rgba(198, 156, 78, 0.18), var(--bg-elevated) 72%);
+  box-shadow:
+    inset 0 1px 0 rgba(242, 224, 184, 0.22),
+    0 0 0 1px rgba(198, 156, 78, 0.34),
+    0 0 16px rgba(198, 156, 78, 0.28);
+  animation: bossStaggerPulse 1.8s ease-in-out infinite;
+}
+
+.boss-bar.is-riposte .match-bar-btn {
+  border-color: var(--gold-bright);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 240, 200, 0.35),
+    0 0 0 2px rgba(232, 194, 118, 0.45),
+    0 0 22px rgba(232, 194, 118, 0.42);
+  animation: riposteFlash 1.05s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes bossStaggerPulse {
+  0%, 100% {
+    border-color: var(--gold-border-strong);
+    box-shadow:
+      inset 0 1px 0 rgba(242, 224, 184, 0.18),
+      0 0 0 1px rgba(198, 156, 78, 0.28),
+      0 0 12px rgba(198, 156, 78, 0.22);
+  }
+  50% {
+    border-color: var(--gold-bright);
+    box-shadow:
+      inset 0 1px 0 rgba(242, 224, 184, 0.3),
+      0 0 0 1px rgba(232, 194, 118, 0.5),
+      0 0 20px rgba(232, 194, 118, 0.42);
+  }
+}
+
+@keyframes riposteFlash {
+  0% { transform: scale(1.015); }
+  100% { transform: scale(1); }
+}
+
 .boss-identity {
   display: inline-flex;
   align-items: center;
@@ -1431,6 +1472,187 @@ button {
   transition: width 0.18s ease;
 }
 
+/* Boss Stagger, Riposte & Foresight Visual-First Cues */
+.stagger-banner {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 7px 11px;
+  border-radius: 10px;
+  background: linear-gradient(90deg, rgba(198, 156, 78, 0.16), rgba(34, 27, 16, 0.9) 50%, rgba(198, 156, 78, 0.16));
+  border: 1px solid var(--gold-border-strong);
+  box-shadow: inset 0 1px 0 rgba(242, 224, 184, 0.16), 0 0 16px rgba(198, 156, 78, 0.18);
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  color: var(--gold-pale);
+  animation: pmReveal 0.2s ease forwards, staggerGlow 2s ease-in-out infinite;
+}
+
+.stagger-sigil {
+  color: var(--gold-bright);
+  font-size: 0.78rem;
+  line-height: 1;
+}
+
+.stagger-badge {
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--gold-bright);
+}
+
+.stagger-sep {
+  opacity: 0.55;
+}
+
+.stagger-prompt {
+  color: var(--gold-pale);
+  font-weight: 500;
+}
+
+@keyframes staggerGlow {
+  0%, 100% {
+    border-color: var(--gold-border-strong);
+    box-shadow: inset 0 1px 0 rgba(242, 224, 184, 0.14), 0 0 12px rgba(198, 156, 78, 0.16);
+  }
+  50% {
+    border-color: var(--gold-bright);
+    box-shadow: inset 0 1px 0 rgba(242, 224, 184, 0.24), 0 0 20px rgba(232, 194, 118, 0.34);
+  }
+}
+
+.riposte-banner {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: linear-gradient(90deg, rgba(214, 170, 82, 0.24), rgba(48, 36, 16, 0.94) 50%, rgba(214, 170, 82, 0.24));
+  border: 1px solid var(--gold-bright);
+  box-shadow: inset 0 1px 0 rgba(255, 240, 200, 0.28), 0 0 22px rgba(232, 194, 118, 0.32);
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
+  color: var(--gold-pale);
+  animation: ripostePop 0.28s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.riposte-sigil {
+  color: var(--gold-bright);
+  font-size: 0.86rem;
+  line-height: 1;
+}
+
+.riposte-badge {
+  font-family: var(--font-serif);
+  font-size: 0.86rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  color: var(--gold-bright);
+}
+
+.riposte-sep {
+  opacity: 0.55;
+}
+
+.riposte-prompt {
+  color: var(--gold-pale);
+  font-size: 0.72rem;
+}
+
+@keyframes ripostePop {
+  0% {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.96);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.foresight-banner {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 9px 11px;
+  border-radius: 10px;
+  background: linear-gradient(180deg, rgba(122, 174, 214, 0.13), rgba(18, 21, 28, 0.95));
+  border: 1px solid rgba(132, 182, 220, 0.34);
+  border-left: 3px solid #96c8ec;
+  box-shadow: inset 0 1px 0 rgba(212, 234, 250, 0.12), 0 8px 22px rgba(0, 0, 0, 0.36);
+  animation: pmReveal 0.2s ease forwards;
+}
+
+.foresight-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.foresight-head-left {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+}
+
+.foresight-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.09em;
+  color: #a4d2f4;
+}
+
+.foresight-safe-pill {
+  font-family: var(--font-mono);
+  font-size: 0.58rem;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  color: rgba(196, 224, 244, 0.78);
+  background: rgba(122, 174, 214, 0.12);
+  border: 1px solid rgba(132, 182, 220, 0.24);
+  border-radius: 999px;
+  padding: 1px 6px;
+}
+
+.foresight-tag-icon {
+  width: 13px;
+  height: 13px;
+  flex-shrink: 0;
+}
+
+.foresight-close-btn {
+  border: none;
+  background: transparent;
+  color: #96c8ec;
+  opacity: 0.72;
+  font-size: 0.8rem;
+  cursor: pointer;
+  padding: 1px 4px;
+  line-height: 1;
+}
+
+.foresight-close-btn:hover {
+  opacity: 1;
+  color: #d8ecf9;
+}
+
+.foresight-text {
+  margin: 0;
+  font-family: var(--font-sans);
+  font-size: 0.81rem;
+  line-height: 1.38;
+  color: #dcebf7;
+}
+
 .missed-win-pill {
   display: flex;
   align-items: center;
@@ -1457,9 +1679,8 @@ button {
 .mw-text {
   flex: 1;
   min-width: 0;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  white-space: normal;
+  line-height: 1.32;
 }
 
 .mw-inspect-btn {
@@ -1624,6 +1845,9 @@ button {
   border-radius: 6px;
   padding: 3px 8px;
   cursor: pointer;
+  text-align: left;
+  white-space: normal;
+  line-height: 1.28;
   transition: background 0.15s ease, border-color 0.15s ease;
 }
 
@@ -2145,6 +2369,8 @@ button {
 .footer-actions {
   display: flex;
   align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
   gap: 6px;
 }
 
@@ -2216,7 +2442,39 @@ button {
   opacity: 0.5;
 }
 
-.app-shell:has(#matchModeTag.is-checkmate) .undo-hourglass-icon {
+/* Foresight Principle Hint Action Button (Spectral Moonlit-Blue — distinct from gold Hourglasses) */
+.btn-foresight {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  color: #cfe4f5;
+  border-color: rgba(132, 182, 220, 0.34);
+  background: rgba(122, 174, 214, 0.09);
+}
+
+.btn-foresight:hover:not(:disabled),
+.btn-foresight:focus-visible:not(:disabled) {
+  color: #e6f3fd;
+  border-color: rgba(154, 204, 240, 0.58);
+  background: rgba(122, 174, 214, 0.18);
+}
+
+.btn-foresight.is-revealed:not(:disabled) {
+  border-color: rgba(154, 204, 240, 0.54);
+  background: rgba(122, 174, 214, 0.16);
+}
+
+.foresight-btn-icon {
+  width: 13px;
+  height: 13px;
+  flex-shrink: 0;
+  color: #96c8ec;
+  opacity: 0.9;
+}
+
+.app-shell:has(#matchModeTag.is-checkmate) .undo-hourglass-icon,
+.app-shell:has(#matchModeTag.is-checkmate) .foresight-safe-pill {
   display: none;
 }
 
@@ -4020,8 +4278,8 @@ button {
     transition: opacity 0.25s ease;
   }
 
-  .rail-center-slot:has(#loadProgressWrap:not(.hidden), #missedWinBanner:not(.hidden), #toastBanner:not(.hidden)) .rail-lockup {
-    width: 136px;
+  .rail-center-slot:has(#loadProgressWrap:not(.hidden), #bossStaggerBanner:not(.hidden), #riposteBanner:not(.hidden), #foresightBanner:not(.hidden), #missedWinBanner:not(.hidden), #toastBanner:not(.hidden)) .rail-lockup {
+    width: 128px;
   }
 
   .rail-lockup {
@@ -4246,6 +4504,20 @@ button {
     background: var(--bg-elevated);
   }
 
+  .footer-actions .btn-foresight {
+    grid-column: 1 / -1;
+    background: linear-gradient(90deg, rgba(122, 174, 214, 0.14), rgba(20, 24, 32, 0.94) 50%, rgba(122, 174, 214, 0.14));
+    border-color: rgba(132, 182, 220, 0.36);
+    color: #cfe4f5;
+  }
+
+  .footer-actions .btn-foresight:hover:not(:disabled),
+  .footer-actions .btn-foresight:focus-visible:not(:disabled) {
+    background: linear-gradient(90deg, rgba(122, 174, 214, 0.24), rgba(24, 30, 40, 0.96) 50%, rgba(122, 174, 214, 0.24));
+    border-color: rgba(154, 204, 240, 0.6);
+    color: #e6f3fd;
+  }
+
   /* Full-Width Atmospheric Coffee Banner Below Arena */
   .coffee-banner {
     grid-area: coffee;
@@ -4466,8 +4738,22 @@ button {
   }
 
   .ghost-btn {
+    padding: 6px 8px;
+    font-size: 0.7rem;
+  }
+
+  .stagger-banner,
+  .riposte-banner {
     padding: 6px 9px;
-    font-size: 0.71rem;
+    font-size: 0.7rem;
+  }
+
+  .foresight-banner {
+    padding: 7px 9px;
+  }
+
+  .foresight-text {
+    font-size: 0.76rem;
   }
 
   .run-stats {
@@ -4701,6 +4987,11 @@ button {
   .flask-badge.spent,
   .modal-dialog[open] .modal-card,
   .vitality-hud.state-critical .vitality-fill,
+  .boss-bar.is-staggered .match-bar-btn,
+  .boss-bar.is-riposte .match-bar-btn,
+  .stagger-banner,
+  .riposte-banner,
+  .foresight-banner,
   .sb-sq.sb-rollback-pulse::after,
   .sb-sq.sb-capture-pulse::after {
     animation: none !important;

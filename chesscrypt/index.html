@@ -31,13 +31,13 @@
   <meta name="twitter:title" content="Chess Crypt — Human-Like Bosses, Zero Mercy">
   <meta name="twitter:description" content="Soulslike chess against local Maia-3 neural bosses with a Stockfish WASM blunder judge, Hourglass rewinds, procedural Web Audio, and no-hit runs.">
   <link rel="icon" href="logo.svg?v=3">
-  <link rel="stylesheet" href="style.css?v=20">
-  <link rel="modulepreload" href="app.js?v=23">
+  <link rel="stylesheet" href="style.css?v=23">
+  <link rel="modulepreload" href="app.js?v=32">
   <link rel="modulepreload" href="chess.js">
-  <link rel="modulepreload" href="board.js?v=20">
-  <link rel="modulepreload" href="i18n.js?v=17">
-  <link rel="modulepreload" href="explainer.js?v=17">
-  <link rel="modulepreload" href="audio.js?v=5">
+  <link rel="modulepreload" href="board.js?v=26">
+  <link rel="modulepreload" href="i18n.js?v=23">
+  <link rel="modulepreload" href="explainer.js?v=23">
+  <link rel="modulepreload" href="audio.js?v=6">
   <link rel="modulepreload" href="maia.js?v=8">
   <link rel="modulepreload" href="judge.js?v=6">
 </head>
@@ -105,7 +105,7 @@
 
     <!-- Compact Match Bar + Fight Badges -->
     <section class="fight-stage" aria-label="Chessboard" data-i18n-aria="stage.boardAria">
-      <div class="boss-bar">
+      <div id="bossBar" class="boss-bar">
         <div class="boss-identity">
           <button type="button" id="matchBarBtn" class="match-bar-btn" title="Change Boss Elo, Side, or Rules" data-i18n-title="stage.matchBarTitle">
             <span class="boss-name" id="bossTitle">Cathedral Bishop</span>
@@ -186,6 +186,40 @@
           <div class="load-track">
             <div id="loadProgressFill" class="load-fill"></div>
           </div>
+        </div>
+
+        <!-- Non-blocking Boss Stagger Cue (never draws arrows or spoils the move) -->
+        <div id="bossStaggerBanner" class="stagger-banner hidden" role="status" aria-live="polite" aria-label="Boss staggered — find the punishing move" data-i18n-aria="stagger.aria">
+          <span class="stagger-sigil" aria-hidden="true">✦</span>
+          <span class="stagger-badge" data-i18n="stagger.badge">STAGGERED</span>
+          <span class="stagger-sep" aria-hidden="true">·</span>
+          <span class="stagger-prompt" data-i18n="stagger.prompt">Find the punish!</span>
+        </div>
+
+        <!-- Brief Non-blocking Riposte Critical Hit Flash -->
+        <div id="riposteBanner" class="riposte-banner hidden" role="status" aria-live="polite" aria-label="Riposte landed" data-i18n-aria="riposte.aria">
+          <span class="riposte-sigil" aria-hidden="true">⚔</span>
+          <span class="riposte-badge" data-i18n="riposte.badge">RIPOSTE!</span>
+          <span class="riposte-sep" aria-hidden="true">·</span>
+          <span class="riposte-prompt" data-i18n="riposte.prompt">Punish landed</span>
+        </div>
+
+        <!-- Spoiler-Free Foresight Principle Banner (dismissible, clears on move) -->
+        <div id="foresightBanner" class="foresight-banner hidden" role="status" aria-live="polite" aria-label="Foresight strategic hint" data-i18n-aria="foresight.bannerAria">
+          <div class="foresight-head">
+            <span class="foresight-head-left">
+              <span class="foresight-tag">
+                <svg class="foresight-tag-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M2 12s3.8-7 10-7 10 7 10 7-3.8 7-10 7-10-7-10-7Z"/>
+                  <circle cx="12" cy="12" r="3"/>
+                </svg>
+                <span data-i18n="foresight.bannerTag">FORESIGHT</span>
+              </span>
+              <span class="foresight-safe-pill" data-i18n="foresight.safeBadge">NO-HIT SAFE</span>
+            </span>
+            <button type="button" id="btnDismissForesight" class="foresight-close-btn" aria-label="Dismiss Foresight hint" data-i18n-aria="foresight.dismissAria">✕</button>
+          </div>
+          <p class="foresight-text" id="foresightText"></p>
         </div>
 
         <!-- Non-blocking Missed Win Pill (Hint mode — never interrupts play) -->
@@ -286,6 +320,13 @@
       </div>
 
       <div class="footer-actions">
+        <button type="button" id="btnForesight" class="ghost-btn btn-foresight" title="Reveal a strategic principle hint for this turn (never spoils moves or breaks NO-HIT)">
+          <svg class="foresight-btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M2 12s3.8-7 10-7 10 7 10 7-3.8 7-10 7-10-7-10-7Z"/>
+            <circle cx="12" cy="12" r="3"/>
+          </svg>
+          <span id="btnForesightLabel">Foresight (3)</span>
+        </button>
         <button type="button" id="btnUndo" class="ghost-btn btn-undo" title="Spend an Hourglass to undo your last move (costs NO-HIT)">
           <svg class="undo-hourglass-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M5 3h14"/>
@@ -507,6 +548,31 @@
             </label>
           </div>
 
+          <!-- Boss Stagger Cues Toggle -->
+          <div class="setting-row">
+            <div class="setting-head">
+              <span class="setting-label" data-i18n="settings.bossStaggerLabel">Boss Stagger Cues (Souls Mode)</span>
+              <span class="setting-sub" data-i18n="settings.bossStaggerSub">Signals when the boss blunders a punishable advantage (never spoils the move)</span>
+            </div>
+            <label class="switch">
+              <input type="checkbox" id="toggleBossStagger" checked>
+              <span class="slider"></span>
+            </label>
+          </div>
+
+          <!-- Foresight Strategic Hints -->
+          <div class="setting-group">
+            <div class="setting-head">
+              <span class="setting-label" data-i18n="settings.foresightLabel">Foresight</span>
+              <span class="setting-sub" id="foresightCapHint">3 principle-only hints per fight · Never spoils squares or breaks NO-HIT</span>
+            </div>
+            <div class="segmented segmented-sm" id="foresightControl" role="radiogroup" aria-label="Foresight Strategic Hints" data-i18n-aria="settings.foresightAria">
+              <button type="button" class="seg-btn" data-foresight="0" role="radio" aria-checked="false" data-i18n="settings.foresightOff">Off</button>
+              <button type="button" class="seg-btn active" data-foresight="3" role="radio" aria-checked="true" data-i18n="settings.foresightRun3">3 / run</button>
+              <button type="button" class="seg-btn" data-foresight="-1" role="radio" aria-checked="false" data-i18n="settings.foresightUnlimited">Unlimited</button>
+            </div>
+          </div>
+
           <!-- Threat Telegraph Toggle -->
           <div class="setting-row">
             <div class="setting-head">
@@ -675,6 +741,22 @@
             </div>
             <p class="help-desc" data-i18n-html="help.descVitalityHtml">Full when even or winning (glows ember-gold when ahead); drains as your position worsens. Staying at <strong>Vitality: Critical (2 turns)</strong> triggers <strong>BLED OUT</strong> — spend an Hourglass to <strong>Rewind</strong> to a turning point, or <strong>Restart Fight</strong>. In Standard mode, tap the bar to toggle the numeric engine score.</p>
           </li>
+
+          <li class="help-item help-gold">
+            <div class="help-item-head">
+              <span class="help-tag" data-i18n="help.tagStagger">STAGGER</span>
+              <span class="help-title" data-i18n="help.titleStagger">Boss Stagger &amp; Riposte</span>
+            </div>
+            <p class="help-desc" data-i18n-html="help.descStaggerHtml">When the boss blunders into a punishable position, their plaque pulses <strong>STAGGERED</strong> without spoiling the move. Find the punish to land a golden <strong>RIPOSTE!</strong> (toggleable under Assists).</p>
+          </li>
+
+          <li class="help-item help-amber">
+            <div class="help-item-head">
+              <span class="help-tag" data-i18n="help.tagForesight">FORESIGHT</span>
+              <span class="help-title" data-i18n="help.titleForesight">Foresight → Principle Hints</span>
+            </div>
+            <p class="help-desc" data-i18n-html="help.descForesightHtml">Tap <strong>Foresight</strong> for a spoiler-free strategic principle (such as castling, claiming an open file, or spotting a fork) — never reveals squares and never breaks <strong>NO-HIT</strong>.</p>
+          </li>
         </ul>
 
         <p class="help-shortcuts" data-i18n-html="help.shortcutsHtml">
@@ -753,7 +835,7 @@
     </div>
   </dialog>
 
-  <script type="module" src="app.js?v=23"></script>
+  <script type="module" src="app.js?v=32"></script>
 </body>
 
 </html>

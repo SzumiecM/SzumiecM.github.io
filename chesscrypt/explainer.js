@@ -18,7 +18,7 @@ import {
   pieceGenderPl,
   yourPiecePl,
   withPieceInsPl
-} from './i18n.js?v=17';
+} from './i18n.js?v=23';
 
 const PIECE_VALUES = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
 
@@ -972,6 +972,271 @@ function isDangerousPassedPawnPush(afterChess, move, playerColor) {
 }
 
 /**
+ * Deterministic strategic principle classifier for any legal move on `fenBefore`.
+ * Reuses board attack/defense geometry and tactical detectors to return a concise
+ * `shortTag` (for `Best:` pills) and a spoiler-free `foresightHint` (for Foresight —
+ * never naming coordinates, squares, or exact moves).
+ */
+export function classifyMovePrinciple(fenBefore, moveUci, { evalCp = null, evalMate = null, locale = null } = {}) {
+  if (!fenBefore || !moveUci || moveUci.length < 4) return null;
+  let beforeChess;
+  let afterChess;
+  let move;
+  try {
+    beforeChess = new Chess(fenBefore);
+    afterChess = new Chess(fenBefore);
+    move = afterChess.moveUci(moveUci);
+  } catch {
+    return null;
+  }
+  if (!move) return null;
+
+  const loc = resolveLoc(locale);
+  const build = (key, isFallback = false) => ({
+    key,
+    isFallback,
+    shortTag: t(`principle.${key}.tag`, null, loc),
+    foresightHint: t(`principle.${key}.hint`, null, loc)
+  });
+
+  const moverColor = move.color;
+  const oppColor = oppositeColor(moverColor);
+  const movedType = move.promotion || move.piece;
+  const moverVal = PIECE_VALUES[move.piece] || 0;
+  const movedVal = PIECE_VALUES[movedType] || 0;
+  const attVal = (type) => (type === 'k' ? 10 : (PIECE_VALUES[type] || 0));
+
+  // 1. Forced checkmate on the spot
+  if (afterChess.isCheckmate() || (evalMate === 1 && afterChess.inCheck())) {
+    return build('deliver_mate');
+  }
+  // 2. Pawn promotion
+  if (move.promotion) {
+    return build('promote_pawn');
+  }
+  // 3. Castling for King safety & Rook activation
+  if (move.flags === 'k' || move.flags === 'q') {
+    return build('castle_safety');
+  }
+
+  const isCheck = afterChess.inCheck();
+  const afterAtt = attackersOf(afterChess, move.to, oppColor);
+  const afterDef = attackersOf(afterChess, move.to, moverColor);
+  const minAfterAttVal = afterAtt.length ? Math.min(...afterAtt.map((a) => attVal(a.type))) : 99;
+  const movedSafeOrCheck = isCheck || afterAtt.length === 0 || (afterDef.length > 0 && minAfterAttVal >= movedVal);
+
+  const capVal = move.captured ? (PIECE_VALUES[move.captured] || 0) : 0;
+  const isWinningCapture = Boolean(move.captured) && capVal >= 3 && (afterAtt.length === 0 || capVal > moverVal);
+
+  const isRealDiscoveredAttack = () => {
+    const disc = detectDiscoveredAttack(afterChess, move, oppColor);
+    if (!disc) return false;
+    if (disc.isCheck) return true;
+    const targetVal = PIECE_VALUES[disc.target.type] || 0;
+    const sliderVal = PIECE_VALUES[disc.slider.type] || 0;
+    if (targetVal > sliderVal) return true;
+    return attackersOf(afterChess, disc.target.sq, oppColor).length === 0;
+  };
+
+  // 4. Tactical motifs (fork, pin/skewer, discovered attack)
+  if (detectFork(afterChess, move, oppColor)) {
+    return build('win_fork');
+  }
+  const hasDiscovered = isRealDiscoveredAttack();
+  if (isWinningCapture && hasDiscovered) {
+    return build('capture_discovered');
+  }
+  if (movedSafeOrCheck) {
+    const ps = detectPinOrSkewer(afterChess, move, oppColor);
+    if (ps && !(isWinningCapture && capVal >= 5)) {
+      return build(ps.kind === 'skewer' ? 'tactical_skewer' : 'tactical_pin');
+    }
+    if (hasDiscovered) {
+      return build('discovered_attack');
+    }
+  }
+
+  // 5. Winning capture (even if it also gives check, e.g. Qxd8+)
+  if (isWinningCapture) {
+    return build('win_material');
+  }
+
+  // 6. Forcing check
+  if (isCheck) {
+    return build('forcing_check');
+  }
+
+  // 7. Other captures: simplifying while ahead, free pawn, or active trade
+  if (move.captured) {
+    const matBefore = materialBalance(beforeChess, moverColor);
+    const isAhead = (evalCp !== null && evalCp !== undefined && evalCp >= 180) || matBefore >= 2;
+    if (capVal >= 3 && capVal === moverVal && afterAtt.length > 0 && isAhead) {
+      return build('simplify_ahead');
+    }
+    if (capVal === 1 && afterAtt.length === 0) {
+      return build('win_pawn');
+    }
+    if (capVal >= 3) {
+      return build('trade_active');
+    }
+  }
+
+  // 7. Save a threatened piece or shore up defense of another loose piece
+  if (moverVal >= 3) {
+    const prevAtt = attackersOf(beforeChess, move.from, oppColor);
+    const prevDef = attackersOf(beforeChess, move.from, moverColor);
+    const minPrevAttVal = prevAtt.length ? Math.min(...prevAtt.map((a) => attVal(a.type))) : 99;
+    const wasHanging = prevAtt.length > 0 && (prevDef.length === 0 || minPrevAttVal < moverVal);
+    if (wasHanging && movedSafeOrCheck) {
+      return build('defend_piece');
+    }
+  }
+  for (let sq = 0; sq < 64; sq++) {
+    if (sq === move.from) continue;
+    const p = beforeChess.board[sq];
+    if (!p || p.color !== moverColor || p.type === 'k') continue;
+    const pVal = PIECE_VALUES[p.type] || 0;
+    if (pVal < 3) continue;
+    const bAtt = attackersOf(beforeChess, sq, oppColor);
+    if (!bAtt.length) continue;
+    const bDef = attackersOf(beforeChess, sq, moverColor);
+    const bMinAtt = Math.min(...bAtt.map((a) => attVal(a.type)));
+    if (bDef.length === 0 || bMinAtt < pVal) {
+      const aAtt = attackersOf(afterChess, sq, oppColor);
+      const aDef = attackersOf(afterChess, sq, moverColor);
+      if (aAtt.length === 0 || (bDef.length === 0 && aDef.length > 0 && bMinAtt >= pVal)) {
+        return build('defend_piece');
+      }
+    }
+  }
+
+  // 8. Quiet check evasion / block
+  if (beforeChess.inCheck()) {
+    return build('escape_check');
+  }
+
+  // 9. Advance a passed pawn
+  const toRow = move.to >> 3;
+  const toCol = move.to & 7;
+  if (move.piece === 'p') {
+    const advanced = moverColor === 'w' ? toRow <= 3 : toRow >= 4;
+    if (advanced) {
+      const dr = moverColor === 'w' ? -1 : 1;
+      let isPassed = true;
+      for (let r = toRow + dr; inBounds(r, 0) && isPassed; r += dr) {
+        for (let dc = -1; dc <= 1; dc++) {
+          const nc = toCol + dc;
+          if (!inBounds(r, nc)) continue;
+          const p = afterChess.board[r * 8 + nc];
+          if (p && p.color === oppColor && p.type === 'p') {
+            isPassed = false;
+            break;
+          }
+        }
+      }
+      if (isPassed) return build('advance_passed');
+    }
+  }
+
+  // 10. Develop an undeveloped minor piece off the back rank
+  const homeRank = moverColor === 'w' ? 7 : 0;
+  if ((move.piece === 'n' || move.piece === 'b') && (move.from >> 3) === homeRank && toRow !== homeRank) {
+    return build('develop_minor');
+  }
+
+  // 11. Claim an open or half-open file with a Rook / Queen
+  if (move.piece === 'r' || move.piece === 'q') {
+    let ownPawnOnFile = false;
+    for (let r = 0; r < 8; r++) {
+      const p = afterChess.board[r * 8 + toCol];
+      if (p && p.color === moverColor && p.type === 'p') {
+        ownPawnOnFile = true;
+        break;
+      }
+    }
+    const fromCol = move.from & 7;
+    const enteredSeventh = moverColor === 'w' ? toRow <= 1 : toRow >= 6;
+    if (move.piece === 'r' && !ownPawnOnFile && (fromCol !== toCol || enteredSeventh)) {
+      return build('claim_open_file');
+    }
+    if (detectOpenFilePressure(afterChess, move, oppColor)) {
+      return build('claim_open_file');
+    }
+  }
+
+  // 12. Direct forcing threat against an undefended or higher-value enemy piece
+  if (movedSafeOrCheck && move.piece !== 'k') {
+    const attacked = squaresAttackedByPiece(afterChess, move.to);
+    for (const sq of attacked) {
+      const target = afterChess.board[sq];
+      if (!target || target.color !== oppColor) continue;
+      const tVal = PIECE_VALUES[target.type] || 0;
+      if (tVal < 3) continue;
+      const targetDef = attackersOf(afterChess, sq, oppColor);
+      if (targetDef.length === 0 || tVal > movedVal) {
+        return build('create_threat');
+      }
+    }
+  }
+
+  // 13. Central pawn push
+  if (move.piece === 'p' && (toRow === 3 || toRow === 4) && toCol >= 2 && toCol <= 5) {
+    return build('control_center');
+  }
+
+  // 14. Piece centralization toward the inner 4x4 center
+  if (['n', 'b', 'q', 'k'].includes(move.piece)) {
+    const centerDist = (sq) => Math.abs((sq >> 3) - 3.5) + Math.abs((sq & 7) - 3.5);
+    if (toRow >= 2 && toRow <= 5 && toCol >= 2 && toCol <= 5 && centerDist(move.to) < centerDist(move.from)) {
+      return build('centralize_piece');
+    }
+  }
+
+  // 15. Graceful fallback
+  return build('improve_piece', true);
+}
+
+const TACTICAL_STAGGER_KEYS = new Set([
+  'deliver_mate',
+  'promote_pawn',
+  'win_fork',
+  'tactical_pin',
+  'tactical_skewer',
+  'capture_discovered',
+  'discovered_attack',
+  'win_material'
+]);
+
+/**
+ * True if the boss's mistake allows a concrete tactical punish (forced mate,
+ * move-1 tactical motif/hanging capture, or settled PV netting >= 2 material points),
+ * filtering out quiet positional/structural trades like ...Nxe3 fxe3.
+ */
+export function hasTacticalStaggerPayoff(fen, rawPv = [], playerColor, { evalCp = null, evalMate = null } = {}) {
+  if (evalMate !== null && evalMate !== undefined && evalMate > 0) return true;
+  if (!fen || !Array.isArray(rawPv) || rawPv.length === 0) return false;
+
+  const firstUci = rawPv[0];
+  const principle = classifyMovePrinciple(fen, firstUci, { evalCp, evalMate });
+  if (principle && TACTICAL_STAGGER_KEYS.has(principle.key)) {
+    return true;
+  }
+
+  try {
+    const settled = settleTacticalLine(fen, rawPv, playerColor, { expectMate: false });
+    if (settled.length > 0) {
+      const last = settled[settled.length - 1];
+      if (last.isMate || (last.matGain ?? 0) >= 2) {
+        return true;
+      }
+    }
+  } catch {
+    return false;
+  }
+  return false;
+}
+
+/**
  * Scan every ply in `settled` (`pv[0..N]`) to attach per-step tactical motifs,
  * local 1-ply refused-capture probes, retreat detection, and highlight targets.
  */
@@ -1229,7 +1494,16 @@ function classifyMultiMoveTactic(settled, playerColor) {
  * Step 0: Before move (gold arrow for best0)
  * Step 1..K: Each move in the settled winning sequence.
  */
-function buildBestLineSteps({ fenBefore, settledBest, playerColor, bestLabel, verdict, simple = false, locale = 'en' }) {
+function buildBestLineSteps({
+  fenBefore,
+  settledBest,
+  playerColor,
+  bestLabel,
+  bestPrincipleTag = null,
+  verdict,
+  simple = false,
+  locale = 'en'
+}) {
   const pl = locale === 'pl';
   const oppColor = oppositeColor(playerColor);
   const steps = [];
@@ -1243,17 +1517,28 @@ function buildBestLineSteps({ fenBefore, settledBest, playerColor, bestLabel, ve
   const prevEval = verdict && (verdict.prevCp !== undefined || verdict.prevMate !== undefined)
     ? { cp: verdict.prevCp ?? null, mate: verdict.prevMate ?? null }
     : null;
+  const bestWithTag = bestLabel
+    ? (bestPrincipleTag ? `${bestLabel} · ${bestPrincipleTag}` : bestLabel)
+    : null;
   steps.push({
     index: 0,
     kind: 'before',
     chipLabel: pl ? 'Przed' : 'Before',
     caption: simple
       ? (pl
-        ? (best0 ? 'Przed Twoim ruchem · Złota strzałka pokazuje wygrywający ruch' : 'Pozycja przed Twoim ruchem')
-        : (best0 ? 'Before your move · Gold arrow shows the winning move' : 'Position before your move'))
+        ? (best0
+          ? (bestPrincipleTag
+            ? `Przed Twoim ruchem · Złota strzałka: ${bestPrincipleTag}`
+            : 'Przed Twoim ruchem · Złota strzałka pokazuje wygrywający ruch')
+          : 'Pozycja przed Twoim ruchem')
+        : (best0
+          ? (bestPrincipleTag
+            ? `Before your move · Gold arrow: ${bestPrincipleTag}`
+            : 'Before your move · Gold arrow shows the winning move')
+          : 'Position before your move'))
       : (pl
-        ? (bestLabel ? `Przed Twoim ruchem · Wygrywający ruch: ${bestLabel}` : 'Pozycja przed Twoim ruchem')
-        : (bestLabel ? `Before your move · Winning move was ${bestLabel}` : 'Position before your move')),
+        ? (bestWithTag ? `Przed Twoim ruchem · Najlepszy: ${bestWithTag}` : 'Pozycja przed Twoim ruchem')
+        : (bestWithTag ? `Before your move · Best: ${bestWithTag}` : 'Position before your move')),
     fen: fenBefore,
     move: null,
     lastMove: null,
@@ -1357,6 +1642,7 @@ function buildPunishSteps({
   playerColor,
   bestUci,
   bestLabel,
+  bestPrincipleTag = null,
   defenderCue,
   totalMatSwing,
   verdict,
@@ -1386,17 +1672,28 @@ function buildPunishSteps({
     ? { cp: verdict.currCp ?? null, mate: verdict.currMate ?? null }
     : null;
 
+  const bestWithTag = bestLabel
+    ? (bestPrincipleTag ? `${bestLabel} · ${bestPrincipleTag}` : bestLabel)
+    : null;
   steps.push({
     index: 0,
     kind: 'before',
     chipLabel: pl ? 'Przed' : 'Before',
     caption: simple
       ? (pl
-        ? (step0Arrows.length ? 'Przed Twoim ruchem · Złota strzałka pokazuje lepszy ruch' : 'Pozycja przed Twoim ruchem')
-        : (step0Arrows.length ? 'Before your move · Gold arrow shows a better move' : 'Position before your move'))
+        ? (step0Arrows.length
+          ? (bestPrincipleTag
+            ? `Przed Twoim ruchem · Złota strzałka: ${bestPrincipleTag}`
+            : 'Przed Twoim ruchem · Złota strzałka pokazuje lepszy ruch')
+          : 'Pozycja przed Twoim ruchem')
+        : (step0Arrows.length
+          ? (bestPrincipleTag
+            ? `Before your move · Gold arrow: ${bestPrincipleTag}`
+            : 'Before your move · Gold arrow shows a better move')
+          : 'Position before your move'))
       : (pl
-        ? (bestLabel ? `Przed Twoim ruchem · Najlepszy: ${bestLabel}` : 'Pozycja przed Twoim ruchem')
-        : (bestLabel ? `Before your move · Best was ${bestLabel}` : 'Position before your move')),
+        ? (bestWithTag ? `Przed Twoim ruchem · Najlepszy: ${bestWithTag}` : 'Pozycja przed Twoim ruchem')
+        : (bestWithTag ? `Before your move · Best: ${bestWithTag}` : 'Position before your move')),
     fen: fenBefore,
     move: null,
     lastMove: null,
@@ -1816,6 +2113,14 @@ export function analyzeMissedWin({
   const bestSan = bestUci ? beforeChess.uciToSan(bestUci) : null;
   const moveLabel = formatMoveLabel(moveNumber, playerColor, playedMove.san);
   const bestLabel = bestSan ? formatMoveLabel(moveNumber, playerColor, bestSan) : null;
+  const bestPrinciple = bestUci
+    ? classifyMovePrinciple(fenBefore, bestUci, {
+      evalCp: verdict?.prevCp ?? null,
+      evalMate: verdict?.prevMate ?? null,
+      locale: loc
+    })
+    : null;
+  const bestPrincipleTag = bestPrinciple && !bestPrinciple.isFallback ? bestPrinciple.shortTag : null;
   const actor = movedPieceActor(playedMove, loc);
 
   const bestMatGain = settledBest.length ? settledBest[settledBest.length - 1].matGain : 0;
@@ -2009,6 +2314,7 @@ export function analyzeMissedWin({
     settledBest,
     playerColor,
     bestLabel,
+    bestPrincipleTag,
     verdict,
     simple,
     locale: loc
@@ -2022,6 +2328,7 @@ export function analyzeMissedWin({
     playerColor,
     bestUci,
     bestLabel,
+    bestPrincipleTag,
     defenderCue: null,
     totalMatSwing: 0,
     verdict,
@@ -2056,6 +2363,7 @@ export function analyzeMissedWin({
     badge: motif === 'missed_mate' ? t('pm.badgeMissedMate', null, loc) : t('pm.badgeMissedWin', null, loc),
     headline: simple ? simpleHeadline : headline,
     bestLabel,
+    bestPrincipleTag,
     evalBadge: simple ? '' : evalBadge,
     steps,
     startStepIndex: 0, // Start at Before (showing gold winning-move arrow) then autoplay winning sequence
@@ -2125,6 +2433,14 @@ export function analyzeBlunder({
 
   const moveLabel = formatMoveLabel(moveNumber, playerColor, playedMove.san);
   const bestLabel = bestSan ? formatMoveLabel(moveNumber, playerColor, bestSan) : null;
+  const bestPrinciple = bestUci && bestSan !== playedMove.san
+    ? classifyMovePrinciple(fenBefore, bestUci, {
+      evalCp: verdict?.prevCp ?? null,
+      evalMate: verdict?.prevMate ?? null,
+      locale: loc
+    })
+    : null;
+  const bestPrincipleTag = bestPrinciple && !bestPrinciple.isFallback ? bestPrinciple.shortTag : null;
   const pv0Label = pv0Step ? formatMoveLabel(pv0Step.moveNumber, oppColor, pv0.san) : null;
   const pv2Label = pv2Step ? formatMoveLabel(pv2Step.moveNumber, oppColor, pv2Step.move.san) : null;
   const comboLabel = (pv0Label && pv2Label && !pv0.captured) ? `${pv0Label}, ${pv2Label}` : pv0Label;
@@ -2654,6 +2970,7 @@ export function analyzeBlunder({
     playerColor,
     bestUci,
     bestLabel,
+    bestPrincipleTag,
     defenderCue,
     totalMatSwing,
     verdict,
@@ -2676,6 +2993,7 @@ export function analyzeBlunder({
         settledBest,
         playerColor,
         bestLabel,
+        bestPrincipleTag,
         verdict,
         simple,
         locale: loc
@@ -2725,6 +3043,7 @@ export function analyzeBlunder({
     badge: t('pm.badgeBlunder', null, loc),
     headline: simple ? simpleHeadline : headline,
     bestLabel: bestLabel && bestSan !== playedMove.san ? bestLabel : null,
+    bestPrincipleTag: bestLabel && bestSan !== playedMove.san ? bestPrincipleTag : null,
     evalBadge: simple ? '' : evalBadge,
     steps,
     startStepIndex: 1,
@@ -2952,6 +3271,14 @@ export function analyzeBleedOut({
     const compactPlayed = formatChipMove(lk.moveNumber, lk.played.color, lk.played.san);
     const compactBest = bestSan ? formatChipMove(lk.moveNumber, lk.played.color, bestSan) : null;
     const hasBestArrow = arrows.some((a) => a.kind === 'best');
+    const lkPrinciple = hasBestArrow && lk.missedBestUci
+      ? classifyMovePrinciple(lk.fenBefore, lk.missedBestUci, {
+        evalCp: lk.prevCp ?? null,
+        evalMate: lk.prevMate ?? null,
+        locale: loc
+      })
+      : null;
+    const lkTag = lkPrinciple && !lkPrinciple.isFallback ? lkPrinciple.shortTag : null;
     const prefixTag = pl
       ? (lk.isOrigin ? 'Punkt zwrotny · ' : 'Błąd · ')
       : (lk.isOrigin ? 'Turning point · ' : 'Mistake · ');
@@ -2963,22 +3290,22 @@ export function analyzeBleedOut({
     let captionTitle;
     if (simple) {
       caption = pl
-        ? `${simpleTag} w ruchu ${lk.moveNumber} (${pieceForm(lk.played.piece, 'nom', 'pl')})${hasBestArrow ? ' · Złota strzałka była lepsza' : ''}`
-        : `${simpleTag} on Move ${lk.moveNumber} (${pieceName(lk.played.piece, 'en')})${hasBestArrow ? ' · Gold arrow was better' : ''}`;
+        ? `${simpleTag} w ruchu ${lk.moveNumber} (${pieceForm(lk.played.piece, 'nom', 'pl')})${hasBestArrow ? (lkTag ? ` · Lepiej: ${lkTag}` : ' · Złota strzałka była lepsza') : ''}`
+        : `${simpleTag} on Move ${lk.moveNumber} (${pieceName(lk.played.piece, 'en')})${hasBestArrow ? (lkTag ? ` · Better: ${lkTag}` : ' · Gold arrow was better') : ''}`;
       captionTitle = caption;
     } else if (pl) {
       caption = compactBest
-        ? `Zagrano: ${compactPlayed} · Najlepszy: ${compactBest}`
+        ? `Zagrano: ${compactPlayed} · Najlepszy: ${compactBest}${lkTag ? ` · ${lkTag}` : ''}`
         : `${prefixTag}${moveText} (${prevStr} → ${currStr})`;
       captionTitle = bestText
-        ? `${prefixTag}${moveText} (${prevStr} → ${currStr}) · Najlepszy: ${bestText}`
+        ? `${prefixTag}${moveText} (${prevStr} → ${currStr}) · Najlepszy: ${bestText}${lkTag ? ` · ${lkTag}` : ''}`
         : `${prefixTag}${moveText} (${prevStr} → ${currStr})`;
     } else {
       caption = compactBest
-        ? `Played: ${compactPlayed} · Best: ${compactBest}`
+        ? `Played: ${compactPlayed} · Best: ${compactBest}${lkTag ? ` · ${lkTag}` : ''}`
         : `${prefixTag}${moveText} (${prevStr} → ${currStr})`;
       captionTitle = bestText
-        ? `${prefixTag}${moveText} (${prevStr} → ${currStr}) · Best: ${bestText}`
+        ? `${prefixTag}${moveText} (${prevStr} → ${currStr}) · Best: ${bestText}${lkTag ? ` · ${lkTag}` : ''}`
         : `${prefixTag}${moveText} (${prevStr} → ${currStr})`;
     }
 

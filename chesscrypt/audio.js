@@ -360,4 +360,116 @@ export class SoulsAudio {
       click.stop(t + 0.2);
     });
   }
+
+  /**
+   * Crisp metallic posture-break chime when the boss blunders into a stagger state.
+   */
+  playBossStagger() {
+    this._withContext((ctx, t) => {
+      // Short iron posture-break transient
+      const noise = ctx.createBufferSource();
+      noise.buffer = this._getNoiseBuffer(ctx);
+      const bp = ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(1900, t);
+      bp.Q.setValueAtTime(2.6, t);
+      const nGain = ctx.createGain();
+      nGain.gain.setValueAtTime(0.001, t);
+      nGain.gain.linearRampToValueAtTime(0.11, t + 0.006);
+      nGain.gain.exponentialRampToValueAtTime(0.0008, t + 0.075);
+      noise.connect(bp);
+      bp.connect(nGain);
+      nGain.connect(ctx.destination);
+      noise.start(t);
+      noise.stop(t + 0.085);
+
+      // Tarnished-gold metallic bell dyad (D4 + A4 + shimmer overtone)
+      const tones = [
+        { freq: 293.66, type: 'triangle', vol: 0.11, dur: 0.44, delay: 0 },
+        { freq: 440.0,  type: 'sine',     vol: 0.09, dur: 0.46, delay: 0.025 },
+        { freq: 880.0,  type: 'sine',     vol: 0.05, dur: 0.34, delay: 0.045 }
+      ];
+      for (const n of tones) {
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = n.type;
+        osc.frequency.setValueAtTime(n.freq, t + n.delay);
+        g.gain.setValueAtTime(0.001, t + n.delay);
+        g.gain.linearRampToValueAtTime(n.vol, t + n.delay + 0.01);
+        g.gain.exponentialRampToValueAtTime(0.0008, t + n.delay + n.dur);
+        osc.connect(g);
+        g.connect(ctx.destination);
+        osc.start(t + n.delay);
+        osc.stop(t + n.delay + n.dur + 0.02);
+      }
+    });
+  }
+
+  /**
+   * Sharp critical-hit steel ring when the player lands a Riposte punish.
+   */
+  playRiposte() {
+    this._withContext((ctx, t) => {
+      // Crisp steel parry impact
+      const noise = ctx.createBufferSource();
+      noise.buffer = this._getNoiseBuffer(ctx);
+      const hp = ctx.createBiquadFilter();
+      hp.type = 'highpass';
+      hp.frequency.setValueAtTime(2400, t);
+      const nGain = ctx.createGain();
+      nGain.gain.setValueAtTime(0.001, t);
+      nGain.gain.linearRampToValueAtTime(0.12, t + 0.004);
+      nGain.gain.exponentialRampToValueAtTime(0.0008, t + 0.06);
+      noise.connect(hp);
+      hp.connect(nGain);
+      nGain.connect(ctx.destination);
+      noise.start(t);
+      noise.stop(t + 0.07);
+
+      // Ascending golden critical chime (A4 -> E5 -> A5)
+      const notes = [
+        { freq: 440.0,  type: 'triangle', vol: 0.12, dur: 0.34, delay: 0 },
+        { freq: 659.25, type: 'sine',     vol: 0.10, dur: 0.36, delay: 0.045 },
+        { freq: 880.0,  type: 'sine',     vol: 0.08, dur: 0.40, delay: 0.09 }
+      ];
+      for (const n of notes) {
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = n.type;
+        osc.frequency.setValueAtTime(n.freq, t + n.delay);
+        g.gain.setValueAtTime(0.001, t + n.delay);
+        g.gain.linearRampToValueAtTime(n.vol, t + n.delay + 0.008);
+        g.gain.exponentialRampToValueAtTime(0.0008, t + n.delay + n.dur);
+        osc.connect(g);
+        g.connect(ctx.destination);
+        osc.start(t + n.delay);
+        osc.stop(t + n.delay + n.dur + 0.02);
+      }
+    });
+  }
+
+  /**
+   * Subtle reflective chime when revealing a Foresight strategic principle.
+   */
+  playForesight() {
+    this._withContext((ctx, t) => {
+      const notes = [
+        { freq: 587.33, vol: 0.065, delay: 0 },
+        { freq: 739.99, vol: 0.05,  delay: 0.055 }
+      ];
+      for (const n of notes) {
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(n.freq, t + n.delay);
+        g.gain.setValueAtTime(0.001, t + n.delay);
+        g.gain.linearRampToValueAtTime(n.vol, t + n.delay + 0.018);
+        g.gain.exponentialRampToValueAtTime(0.0008, t + n.delay + 0.30);
+        osc.connect(g);
+        g.connect(ctx.destination);
+        osc.start(t + n.delay);
+        osc.stop(t + n.delay + 0.32);
+      }
+    });
+  }
 }
