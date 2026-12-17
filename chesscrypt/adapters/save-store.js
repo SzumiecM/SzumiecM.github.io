@@ -1,0 +1,563 @@
+/**
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ * Chess Crypt — Versioned Save Store Adapter
+ *
+ * Manages the forward-compatible `chesscrypt_campaign_v1` schema (`schemaVersion: 1`)
+ * alongside existing Trainer localStorage keys (`chesscrypt_prefs_v1`,
+ * `chesscrypt_stats_v1`, `chesscrypt_active_run_v1`) with strict JSON backup
+ * export/import and safe rollback.
+ *
+ * Designed as a thin storage facade so Phase 4 (Tauri / Steam Cloud) can swap
+ * the backing storage without changing any frontend call sites.
+ */
+
+export const CAMPAIGN_SCHEMA_VERSION = 1;
+export const BACKUP_FORMAT = 'chesscrypt-save-backup';
+export const MAX_IMPORT_BYTES = 512 * 1024; // 512 KB safety cap
+
+export const STORAGE_KEYS = Object.freeze({
+  prefs: 'chesscrypt_prefs_v1',
+  stats: 'chesscrypt_stats_v1',
+  activeRun: 'chesscrypt_active_run_v1',
+  campaign: 'chesscrypt_campaign_v1'
+});
+
+const ALL_KEY_VALUES = Object.freeze(Object.values(STORAGE_KEYS));
+const VALID_MODES = new Set(['trainer', 'crypt']);
+const VALID_CREST_TIERS = new Set(['iron', 'gilded', 'ashen', 'abyssal']);
+const UNSAFE_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+const RELIC_SLOTS = 3;
+
+function isPlainObject(val) {
+  return Boolean(val) && typeof val === 'object' && !Array.isArray(val);
+}
+
+function isSafeKey(k) {
+  return typeof k === 'string' && k.length > 0 && !UNSAFE_KEYS.has(k);
+}
+
+function deepClone(val) {
+  if (val === null || typeof val !== 'object') return val;
+  if (Array.isArray(val)) return val.map(deepClone);
+  const out = {};
+  for (const [k, v] of Object.entries(val)) {
+    if (!isSafeKey(k)) continue;
+    out[k] = deepClone(v);
+  }
+  return out;
+}
+
+function sanitizeStringList(list, fallback = []) {
+  if (!Array.isArray(list)) return [...fallback];
+  const seen = new Set();
+  const out = [];
+  for (const item of list) {
+    if (typeof item !== 'string') continue;
+    const trimmed = item.trim();
+    if (!trimmed || seen.has(trimmed)) continue;
+    seen.add(trimmed);
+    out.push(trimmed);
+  }
+  return out;
+}
+
+function sanitizeCountRecord(obj, maxEntries = 32) {
+  if (!isPlainObject(obj)) return {};
+  const out = {};
+  let count = 0;
+  for (const [k, v] of Object.entries(obj)) {
+    if (count >= maxEntries) break;
+    if (!isSafeKey(k) || !k.trim()) continue;
+    const n = Number(v);
+    if (Number.isFinite(n) && n >= 0) {
+      out[k] = Math.floor(n);
+      count++;
+    }
+  }
+  return out;
+}
+
+function sanitizeNodeMastery(raw) {
+  if (!isPlainObject(raw)) return {};
+  const out = {};
+  for (const [bossId, entry] of Object.entries(raw)) {
+    if (!isSafeKey(bossId) || !bossId.trim() || !isPlainObject(entry)) continue;
+    const attempts = Number(entry.attempts);
+    const bestStreak = Number(entry.bestStreak);
+    out[bossId] = {
+      slain: Boolean(entry.slain),
+      shadow: Boolean(entry.shadow),
+      pure: Boolean(entry.pure),
+      attempts: Number.isFinite(attempts) && attempts > 0 ? Math.floor(attempts) : 0,
+      bestStreak: Number.isFinite(bestStreak) && bestStreak > 0 ? Math.floor(bestStreak) : 0
+    };
+  }
+  return out;
+}
+
+function sanitizeHabitProfile(raw) {
+  const src = isPlainObject(raw) ? raw : {};
+  const castleSrc = isPlainObject(src.castleSide) ? src.castleSide : {};
+  const nonNegInt = (n) => {
+    const v = Number(n);
+    return Number.isFinite(v) && v >= 0 ? Math.floor(v) : 0;
+  };
+  const nonNegNum = (n) => {
+    const v = Number(n);
+    return Number.isFinite(v) && v >= 0 ? v : 0;
+  };
+  const rate = Number(src.earlyQueenTradeRate);
+
+  const sanitized = {
+    games: nonNegInt(src.games),
+    openingsW: sanitizeCountRecord(src.openingsW, 24),
+    openingsB: sanitizeCountRecord(src.openingsB, 24),
+    castleSide: {
+      k: nonNegInt(castleSrc.k),
+      q: nonNegInt(castleSrc.q),
+      none: nonNegInt(castleSrc.none)
+    },
+    avgCastleMove: nonNegNum(src.avgCastleMove),
+    earlyQueenTradeRate: Number.isFinite(rate) ? Math.max(0, Math.min(1, rate)) : 0
+  };
+
+  // Forward-compatible rolling history window (used by Phase 2B-3 habit-profiler.js)
+  if (Array.isArray(src.recent)) {
+    sanitized.recent = src.recent
+      .filter((item) => isPlainObject(item))
+      .slice(-12)
+      .map((item) => deepClone(item));
+  }
+  const aggRate = Number(src.captureAggressionRate);
+  if (Number.isFinite(aggRate) && aggRate >= 0 && aggRate <= 1) {
+    sanitized.captureAggressionRate = aggRate;
+  }
+
+  return sanitized;
+}
+
+export function createDefaultCampaignState() {
+  return {
+    schemaVersion: CAMPAIGN_SCHEMA_VERSION,
+    activeMode: 'trainer',
+    lastSectorId: 'outer_nave',
+    unlockedNodes: ['hollow_pawn', 'crypt_knight'],
+    nodeMastery: {},
+    flaskMaxCharges: 1,
+    unlockedRelics: ['hourglass'],
+    equippedRelics: ['hourglass', null, null],
+    unlockedCosmetics: ['pieces_classic', 'board_obsidian'],
+    equippedCosmetics: {
+      pieces: 'pieces_classic',
+      board: 'board_obsidian',
+      vfx: 'default'
+    },
+    unlockedBadges: [],
+    equippedBadgeTier: 'iron',
+    habitProfile: {
+      games: 0,
+      openingsW: {},
+      openingsB: {},
+      castleSide: { k: 0, q: 0, none: 0 },
+      avgCastleMove: 0,
+      earlyQueenTradeRate: 0
+    },
+    activeCryptRun: null
+  };
+}
+
+export function sanitizeCampaignState(raw) {
+  const def = createDefaultCampaignState();
+  const src = isPlainObject(raw) ? raw : {};
+
+  const activeMode = VALID_MODES.has(src.activeMode) ? src.activeMode : def.activeMode;
+  const lastSectorId =
+    typeof src.lastSectorId === 'string' && src.lastSectorId.trim()
+      ? src.lastSectorId.trim()
+      : def.lastSectorId;
+
+  const unlockedNodes = Array.isArray(src.unlockedNodes)
+    ? sanitizeStringList(src.unlockedNodes, def.unlockedNodes)
+    : [...def.unlockedNodes];
+
+  const flaskRaw = Number(src.flaskMaxCharges);
+  const flaskMaxCharges =
+    Number.isFinite(flaskRaw) && flaskRaw >= 1 && flaskRaw <= 6
+      ? Math.floor(flaskRaw)
+      : def.flaskMaxCharges;
+
+  const unlockedRelics = Array.isArray(src.unlockedRelics)
+    ? sanitizeStringList(src.unlockedRelics, def.unlockedRelics)
+    : [...def.unlockedRelics];
+
+  let equippedRelics;
+  if (Array.isArray(src.equippedRelics)) {
+    equippedRelics = [];
+    for (let i = 0; i < RELIC_SLOTS; i++) {
+      const slot = src.equippedRelics[i];
+      equippedRelics.push(typeof slot === 'string' && slot.trim() ? slot.trim() : null);
+    }
+  } else {
+    equippedRelics = [...def.equippedRelics];
+  }
+
+  const unlockedCosmetics = Array.isArray(src.unlockedCosmetics)
+    ? sanitizeStringList(src.unlockedCosmetics, def.unlockedCosmetics)
+    : [...def.unlockedCosmetics];
+
+  const eqCos = isPlainObject(src.equippedCosmetics) ? src.equippedCosmetics : {};
+  const equippedCosmetics = {
+    pieces:
+      typeof eqCos.pieces === 'string' && eqCos.pieces.trim()
+        ? eqCos.pieces.trim()
+        : def.equippedCosmetics.pieces,
+    board:
+      typeof eqCos.board === 'string' && eqCos.board.trim()
+        ? eqCos.board.trim()
+        : def.equippedCosmetics.board,
+    vfx:
+      typeof eqCos.vfx === 'string' && eqCos.vfx.trim()
+        ? eqCos.vfx.trim()
+        : def.equippedCosmetics.vfx
+  };
+
+  const unlockedBadges = Array.isArray(src.unlockedBadges)
+    ? sanitizeStringList(src.unlockedBadges, [])
+    : [];
+
+  const equippedBadgeTier = VALID_CREST_TIERS.has(src.equippedBadgeTier)
+    ? src.equippedBadgeTier
+    : def.equippedBadgeTier;
+
+  const activeCryptRun = isPlainObject(src.activeCryptRun) ? deepClone(src.activeCryptRun) : null;
+
+  return {
+    schemaVersion: CAMPAIGN_SCHEMA_VERSION,
+    activeMode,
+    lastSectorId,
+    unlockedNodes,
+    nodeMastery: sanitizeNodeMastery(src.nodeMastery),
+    flaskMaxCharges,
+    unlockedRelics,
+    equippedRelics,
+    unlockedCosmetics,
+    equippedCosmetics,
+    unlockedBadges,
+    equippedBadgeTier,
+    habitProfile: sanitizeHabitProfile(src.habitProfile),
+    activeCryptRun
+  };
+}
+
+/**
+ * Strict validator for imported campaign payloads (rejects wrong types/versions
+ * before sanitizeCampaignState fills optional defaults).
+ */
+function validateStrictCampaignPayload(payload) {
+  if (!isPlainObject(payload)) {
+    return 'Campaign payload must be a JSON object';
+  }
+  if (payload.schemaVersion !== CAMPAIGN_SCHEMA_VERSION) {
+    return `Unsupported campaign schemaVersion: ${String(payload.schemaVersion)}`;
+  }
+  if (payload.activeMode !== undefined && !VALID_MODES.has(payload.activeMode)) {
+    return `Invalid activeMode: ${String(payload.activeMode)}`;
+  }
+  if (payload.lastSectorId !== undefined && (typeof payload.lastSectorId !== 'string' || !payload.lastSectorId.trim())) {
+    return 'Invalid lastSectorId';
+  }
+  if (payload.unlockedNodes !== undefined && (!Array.isArray(payload.unlockedNodes) || payload.unlockedNodes.some((x) => typeof x !== 'string'))) {
+    return 'Invalid unlockedNodes';
+  }
+  if (payload.nodeMastery !== undefined && !isPlainObject(payload.nodeMastery)) {
+    return 'Invalid nodeMastery';
+  }
+  if (payload.flaskMaxCharges !== undefined && (!Number.isInteger(payload.flaskMaxCharges) || payload.flaskMaxCharges < 1 || payload.flaskMaxCharges > 6)) {
+    return 'Invalid flaskMaxCharges';
+  }
+  if (payload.unlockedRelics !== undefined && (!Array.isArray(payload.unlockedRelics) || payload.unlockedRelics.some((x) => typeof x !== 'string'))) {
+    return 'Invalid unlockedRelics';
+  }
+  if (
+    payload.equippedRelics !== undefined &&
+    (!Array.isArray(payload.equippedRelics) ||
+      payload.equippedRelics.length > RELIC_SLOTS ||
+      payload.equippedRelics.some((x) => x !== null && typeof x !== 'string'))
+  ) {
+    return 'Invalid equippedRelics';
+  }
+  if (payload.unlockedCosmetics !== undefined && (!Array.isArray(payload.unlockedCosmetics) || payload.unlockedCosmetics.some((x) => typeof x !== 'string'))) {
+    return 'Invalid unlockedCosmetics';
+  }
+  if (payload.equippedCosmetics !== undefined && !isPlainObject(payload.equippedCosmetics)) {
+    return 'Invalid equippedCosmetics';
+  }
+  if (payload.unlockedBadges !== undefined && (!Array.isArray(payload.unlockedBadges) || payload.unlockedBadges.some((x) => typeof x !== 'string'))) {
+    return 'Invalid unlockedBadges';
+  }
+  if (payload.equippedBadgeTier !== undefined && !VALID_CREST_TIERS.has(payload.equippedBadgeTier)) {
+    return 'Invalid equippedBadgeTier';
+  }
+  if (payload.habitProfile !== undefined && !isPlainObject(payload.habitProfile)) {
+    return 'Invalid habitProfile';
+  }
+  if (payload.activeCryptRun !== undefined && payload.activeCryptRun !== null && !isPlainObject(payload.activeCryptRun)) {
+    return 'Invalid activeCryptRun';
+  }
+  return null;
+}
+
+function createMemoryStorage() {
+  const map = new Map();
+  return {
+    getItem: (k) => (map.has(k) ? map.get(k) : null),
+    setItem: (k, v) => {
+      map.set(k, String(v));
+    },
+    removeItem: (k) => {
+      map.delete(k);
+    }
+  };
+}
+
+function resolveDefaultStorage() {
+  try {
+    if (typeof globalThis !== 'undefined' && globalThis.localStorage) {
+      return globalThis.localStorage;
+    }
+  } catch {
+    // Restricted storage environment
+  }
+  return createMemoryStorage();
+}
+
+export class SaveStore {
+  constructor(storage = null) {
+    this._storage = storage || resolveDefaultStorage();
+  }
+
+  _readRaw(key) {
+    try {
+      return this._storage.getItem(key);
+    } catch {
+      return null;
+    }
+  }
+
+  _writeRaw(key, value) {
+    this._storage.setItem(key, value);
+  }
+
+  _removeRaw(key) {
+    this._storage.removeItem(key);
+  }
+
+  _readJsonObject(key) {
+    const raw = this._readRaw(key);
+    if (!raw) return null;
+    try {
+      const parsed = JSON.parse(raw);
+      return isPlainObject(parsed) ? parsed : null;
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * Load and sanitize `chesscrypt_campaign_v1`. Never mutates Trainer keys.
+   */
+  loadCampaignState() {
+    const parsed = this._readJsonObject(STORAGE_KEYS.campaign);
+    return sanitizeCampaignState(parsed);
+  }
+
+  /**
+   * Merge a partial patch (or updater function `(current) => next`) into
+   * `chesscrypt_campaign_v1` and persist it. Never mutates Trainer keys.
+   */
+  saveCampaignState(patch) {
+    const current = this.loadCampaignState();
+    let merged;
+    if (typeof patch === 'function') {
+      const produced = patch(deepClone(current));
+      merged = isPlainObject(produced) ? produced : current;
+    } else if (isPlainObject(patch)) {
+      merged = { ...current, ...patch };
+    } else {
+      merged = current;
+    }
+
+    const next = sanitizeCampaignState(merged);
+    try {
+      this._writeRaw(STORAGE_KEYS.campaign, JSON.stringify(next));
+    } catch {
+      // Ignore storage quota errors gracefully
+    }
+    return next;
+  }
+
+  /**
+   * Reset ONLY `chesscrypt_campaign_v1` back to schema defaults.
+   * Existing Trainer keys (`prefs`, `stats`, `activeRun`) are untouched.
+   */
+  resetCampaignState() {
+    const fresh = createDefaultCampaignState();
+    try {
+      this._writeRaw(STORAGE_KEYS.campaign, JSON.stringify(fresh));
+    } catch {
+      // Ignore storage quota errors gracefully
+    }
+    return fresh;
+  }
+
+  /**
+   * Export campaign + all existing Trainer save keys as a single versioned JSON string.
+   * Existing Trainer keys are serialized verbatim without mutation.
+   */
+  exportAllSavesJson() {
+    const payload = {
+      format: BACKUP_FORMAT,
+      schemaVersion: CAMPAIGN_SCHEMA_VERSION,
+      exportedAt: new Date().toISOString(),
+      keys: {
+        [STORAGE_KEYS.campaign]: this.loadCampaignState(),
+        [STORAGE_KEYS.prefs]: this._readJsonObject(STORAGE_KEYS.prefs),
+        [STORAGE_KEYS.stats]: this._readJsonObject(STORAGE_KEYS.stats),
+        [STORAGE_KEYS.activeRun]: this._readJsonObject(STORAGE_KEYS.activeRun)
+      }
+    };
+    return JSON.stringify(payload, null, 2);
+  }
+
+  /**
+   * Strictly validate and import a save backup JSON string.
+   * Performs atomic rollback of all keys if validation or storage writing fails.
+   * Never drops existing Trainer keys when a backup omits them.
+   */
+  importAllSavesJson(jsonStr) {
+    if (typeof jsonStr !== 'string' || !jsonStr.trim()) {
+      return { ok: false, errorCode: 'empty', error: 'Empty save backup payload' };
+    }
+    if (jsonStr.length > MAX_IMPORT_BYTES) {
+      return { ok: false, errorCode: 'tooLarge', error: 'Save backup exceeds maximum allowed size' };
+    }
+
+    let parsed;
+    try {
+      parsed = JSON.parse(jsonStr);
+    } catch {
+      return { ok: false, errorCode: 'malformedJson', error: 'Malformed JSON' };
+    }
+
+    if (!isPlainObject(parsed)) {
+      return { ok: false, errorCode: 'invalidFormat', error: 'Backup root must be a JSON object' };
+    }
+    if (parsed.format !== BACKUP_FORMAT) {
+      return { ok: false, errorCode: 'invalidFormat', error: 'Unrecognized backup format' };
+    }
+    if (parsed.schemaVersion !== CAMPAIGN_SCHEMA_VERSION) {
+      return { ok: false, errorCode: 'unsupportedVersion', error: `Unsupported backup schemaVersion: ${String(parsed.schemaVersion)}` };
+    }
+    if (!isPlainObject(parsed.keys)) {
+      return { ok: false, errorCode: 'invalidSchema', error: 'Backup is missing keys object' };
+    }
+
+    const allowedKeys = new Set(ALL_KEY_VALUES);
+    const presentKeys = Object.keys(parsed.keys);
+    if (presentKeys.length === 0) {
+      return { ok: false, errorCode: 'empty', error: 'Backup contains no save keys' };
+    }
+    for (const k of presentKeys) {
+      if (!allowedKeys.has(k)) {
+        return { ok: false, errorCode: 'invalidSchema', error: `Unexpected save key: ${k}` };
+      }
+    }
+
+    // Validate every provided key BEFORE mutating storage
+    const plannedWrites = [];
+
+    if (parsed.keys[STORAGE_KEYS.campaign] !== undefined && parsed.keys[STORAGE_KEYS.campaign] !== null) {
+      const err = validateStrictCampaignPayload(parsed.keys[STORAGE_KEYS.campaign]);
+      if (err) return { ok: false, errorCode: 'invalidSchema', error: err };
+      const sanitizedCampaign = sanitizeCampaignState(parsed.keys[STORAGE_KEYS.campaign]);
+      plannedWrites.push([STORAGE_KEYS.campaign, JSON.stringify(sanitizedCampaign)]);
+    }
+
+    for (const trainerKey of [STORAGE_KEYS.prefs, STORAGE_KEYS.stats, STORAGE_KEYS.activeRun]) {
+      const val = parsed.keys[trainerKey];
+      if (val === undefined || val === null) {
+        continue; // Preserve existing Trainer saves when absent/null in backup
+      }
+      if (!isPlainObject(val)) {
+        return { ok: false, errorCode: 'invalidSchema', error: `Invalid payload for ${trainerKey}` };
+      }
+      plannedWrites.push([trainerKey, JSON.stringify(deepClone(val))]);
+    }
+
+    if (plannedWrites.length === 0) {
+      return { ok: false, errorCode: 'empty', error: 'Backup contains no restorable data' };
+    }
+
+    // Snapshot previous raw values for guaranteed atomic rollback
+    const snapshot = new Map();
+    for (const key of ALL_KEY_VALUES) {
+      snapshot.set(key, this._readRaw(key));
+    }
+
+    try {
+      for (const [key, serialized] of plannedWrites) {
+        this._writeRaw(key, serialized);
+      }
+    } catch (err) {
+      // Roll back every key to exact pre-import state
+      for (const [key, prevVal] of snapshot.entries()) {
+        try {
+          if (prevVal === null || prevVal === undefined) {
+            this._removeRaw(key);
+          } else {
+            this._writeRaw(key, prevVal);
+          }
+        } catch {
+          // Best-effort rollback
+        }
+      }
+      return {
+        ok: false,
+        errorCode: 'storageWriteFailed',
+        error: err?.message ? `Storage write failed: ${err.message}` : 'Storage write failed'
+      };
+    }
+
+    return {
+      ok: true,
+      restoredKeys: plannedWrites.map(([k]) => k),
+      campaign: this.loadCampaignState()
+    };
+  }
+}
+
+export function createSaveStore(storage) {
+  return new SaveStore(storage);
+}
+
+export const defaultSaveStore = new SaveStore();
+
+export function loadCampaignState() {
+  return defaultSaveStore.loadCampaignState();
+}
+
+export function saveCampaignState(patch) {
+  return defaultSaveStore.saveCampaignState(patch);
+}
+
+export function resetCampaignState() {
+  return defaultSaveStore.resetCampaignState();
+}
+
+export function exportAllSavesJson() {
+  return defaultSaveStore.exportAllSavesJson();
+}
+
+export function importAllSavesJson(jsonStr) {
+  return defaultSaveStore.importAllSavesJson(jsonStr);
+}

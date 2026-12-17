@@ -1,0 +1,377 @@
+/**
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ * Chess Crypt — Unified Engine Adapter (Maia-3 + Stockfish Judge)
+ *
+ * Wraps `Maia3Engine` (`../maia.js`) and `StockfishJudge` (`../judge.js`) behind
+ * a clean async facade so Phase 4 (Tauri native ONNX + multithreaded Stockfish
+ * UCI sidecars) can swap transports without touching frontend gameplay logic.
+ *
+ * Features:
+ *  - Optional `openingBook` prefix matching (SAN or UCI lines, first 4-6 plies)
+ *    checked before neural inference.
+ *  - Optional `blunderFilterCp` hook (strict no-op when null/falsy; ready for
+ *    Phase 3 1700-2000 Elo pinnacle bosses).
+ *  - 100% identical move-sampling passthrough for Trainer mode when neither
+ *    `openingBook` nor `blunderFilterCp` is supplied.
+ */
+
+import { START_FEN } from '../chess.js';
+import { Maia3Engine, computeBossMoveTags } from '../maia.js?v=8';
+import { StockfishJudge, evalForColor } from '../judge.js?v=6';
+
+const DEFAULT_BOOK_MAX_PLIES = 6;
+const UCI_MOVE_RE = /^[a-h][1-8][a-h][1-8][qrbn]?$/i;
+
+function normalizeSanToken(token) {
+  return String(token || '')
+    .trim()
+    .replace(/0-0-0/g, 'O-O-O')
+    .replace(/0-0/g, 'O-O')
+    .replace(/[+#!?]+$/g, '');
+}
+
+/**
+ * Parse an opening line string (e.g. "1. e4 e5 2. Nf3" or "e2e4 e7e5 g1f3")
+ * or array of move tokens into a clean flat token list.
+ */
+function parseOpeningLineTokens(line) {
+  if (Array.isArray(line)) {
+    return line
+      .map((t) => String(t || '').trim())
+      .filter((t) => t && !/^\d+\.{1,3}$/.test(t));
+  }
+  if (typeof line !== 'string') return [];
+  return line
+    .trim()
+    .split(/\s+/)
+    .map((t) => t.replace(/^\d+\.{1,3}/, '').trim())
+    .filter(Boolean);
+}
+
+function historyMoveMatchesToken(histMove, token) {
+  if (!histMove || !token) return false;
+  if (UCI_MOVE_RE.test(token)) {
+    return histMove.uci.toLowerCase() === token.toLowerCase();
+  }
+  const cleanTok = normalizeSanToken(token);
+  const cleanSan = normalizeSanToken(histMove.san);
+  return Boolean(cleanTok) && cleanTok === cleanSan;
+}
+
+function resolveBookMoveUci(chess, token, legalMoves) {
+  if (!token || !legalMoves.length) return null;
+  if (UCI_MOVE_RE.test(token)) {
+    const lower = token.toLowerCase();
+    const hit = legalMoves.find((m) => m.uci === lower);
+    return hit ? hit.uci : null;
+  }
+  const cleanTok = normalizeSanToken(token);
+  if (!cleanTok) return null;
+  for (const m of legalMoves) {
+    const san = normalizeSanToken(chess.uciToSan(m.uci));
+    if (san === cleanTok) {
+      return m.uci;
+    }
+  }
+  return null;
+}
+
+/**
+ * Match the current `chess` history against an optional array of SAN/UCI opening
+ * book lines for the first `maxPlies` plies (default 6).
+ * Returns all distinct legal continuation UCIs, or `[]` when no line matches.
+ */
+export function matchOpeningBookCandidates(
+  chess,
+  openingBook,
+  maxPlies = DEFAULT_BOOK_MAX_PLIES,
+  { allowCustomStartFen = false } = {}
+) {
+  if (!chess || !Array.isArray(openingBook) || openingBook.length === 0) return [];
+  if (!allowCustomStartFen && chess.startFen && chess.startFen !== START_FEN) return [];
+  const history = Array.isArray(chess.history) ? chess.history : [];
+  const ply = history.length;
+  const cap = Number.isFinite(Number(maxPlies)) ? Math.max(0, Math.floor(Number(maxPlies))) : DEFAULT_BOOK_MAX_PLIES;
+  if (ply >= cap) return [];
+
+  const legal = chess.legalMoves();
+  if (!legal.length) return [];
+
+  const matched = [];
+  const seen = new Set();
+
+  for (const rawLine of openingBook) {
+    const tokens = parseOpeningLineTokens(rawLine);
+    if (tokens.length <= ply) continue;
+
+    let prefixMatches = true;
+    for (let i = 0; i < ply; i++) {
+      if (!historyMoveMatchesToken(history[i], tokens[i])) {
+        prefixMatches = false;
+        break;
+      }
+    }
+    if (!prefixMatches) continue;
+
+    const uci = resolveBookMoveUci(chess, tokens[ply], legal);
+    if (uci && !seen.has(uci)) {
+      seen.add(uci);
+      matched.push(uci);
+    }
+  }
+
+  return matched;
+}
+
+function effectiveScoreCp(ev) {
+  if (!ev) return 0;
+  if (ev.mate !== null && ev.mate !== undefined) {
+    return ev.mate >= 0 ? 10000 - Math.min(99, ev.mate) : -10000 + Math.min(99, Math.abs(ev.mate));
+  }
+  return Math.max(-2000, Math.min(2000, ev.cp ?? 0));
+}
+
+function sampleWeightedMove(entries, rng = Math.random) {
+  if (!entries.length) return null;
+  if (entries.length === 1) return entries[0];
+  const weights = entries.map((e) => Math.max(0, Number(e.prob) || 0));
+  const total = weights.reduce((a, b) => a + b, 0);
+  if (total <= 0) {
+    return entries[Math.floor(rng() * entries.length)];
+  }
+  let r = rng() * total;
+  for (let i = 0; i < entries.length; i++) {
+    r -= weights[i];
+    if (r <= 0) return entries[i];
+  }
+  return entries[entries.length - 1];
+}
+
+export class EngineAdapter {
+  constructor({ maia = null, judge = null } = {}) {
+    this.maia = maia || new Maia3Engine();
+    this.judge = judge || new StockfishJudge();
+  }
+
+  isMaiaReady() {
+    return Boolean(this.maia?.isReady?.());
+  }
+
+  isJudgeReady() {
+    return Boolean(this.judge?.isReady?.());
+  }
+
+  /**
+   * Initialize Stockfish Judge and Maia-3 engines concurrently.
+   * Returns `{ judgePromise, maiaPromise, allPromise }` so callers can progressively
+   * unlock gameplay as soon as each worker finishes booting.
+   */
+  init({
+    onMaiaProgress = () => {},
+    onMaiaStatusChange = null,
+    onJudgeStatusChange = null
+  } = {}) {
+    if (typeof onMaiaStatusChange === 'function') {
+      this.maia.onStatusChange = onMaiaStatusChange;
+    }
+    if (typeof onJudgeStatusChange === 'function') {
+      this.judge.onStatusChange = onJudgeStatusChange;
+    }
+
+    const judgePromise = Promise.resolve(this.judge.init());
+    const maiaPromise = Promise.resolve(this.maia.init(onMaiaProgress));
+    const allPromise = Promise.all([maiaPromise, judgePromise]).then(([maia, judge]) => ({
+      maia,
+      judge
+    }));
+
+    return { judgePromise, maiaPromise, allPromise };
+  }
+
+  /**
+   * Pick the boss's next move.
+   *
+   * Execution order:
+   *  1. Optional `openingBook` prefix check (first 4-6 plies).
+   *  2. `Maia3Engine.predictMove(...)` — exact Trainer passthrough when
+   *     `blunderFilterCp` is null/falsy; optional Stockfish candidate blunder
+   *     filtering when `blunderFilterCp > 0`.
+   *  3. `StockfishJudge.pickFallbackMove(...)` if Maia-3 is unavailable.
+   *  4. `{ uci: null, source: 'none' }` if neither engine is ready.
+   */
+  async pickBossMove(chess, opts = {}) {
+    const {
+      selfElo = 1000,
+      oppoElo = selfElo,
+      temperature = 1.0,
+      style = null,
+      moveTags = undefined,
+      openingBook = null,
+      openingBookMaxPlies = DEFAULT_BOOK_MAX_PLIES,
+      blunderFilterCp = null,
+      filterEvalNodes = 18000,
+      rng = Math.random
+    } = opts;
+
+    // 1. Optional curated opening book (checked before Maia for opening plies)
+    if (Array.isArray(openingBook) && openingBook.length > 0) {
+      const bookCandidates = matchOpeningBookCandidates(chess, openingBook, openingBookMaxPlies);
+      if (bookCandidates.length > 0) {
+        const chosenUci = bookCandidates[Math.floor(rng() * bookCandidates.length)];
+        const uniformProb = 1 / bookCandidates.length;
+        return {
+          uci: chosenUci,
+          source: 'book',
+          prob: uniformProb,
+          wdl: null,
+          topMoves: bookCandidates.map((uci) => ({ uci, prob: uniformProb }))
+        };
+      }
+    }
+
+    // 2. Neural Maia-3 move selection
+    if (this.isMaiaReady()) {
+      const resolvedMoveTags =
+        moveTags !== undefined ? moveTags : style ? computeBossMoveTags(chess) : null;
+      const useBlunderFilter =
+        Number.isFinite(Number(blunderFilterCp)) &&
+        Number(blunderFilterCp) > 0 &&
+        this.isJudgeReady();
+
+      const predictOpts = {
+        selfElo,
+        oppoElo,
+        temperature,
+        style,
+        moveTags: resolvedMoveTags
+      };
+      if (useBlunderFilter) {
+        predictOpts.returnDistribution = true;
+      }
+
+      const pred = await this.maia.predictMove(chess, predictOpts);
+      if (!pred) return null;
+
+      // Exact Trainer passthrough when blunderFilterCp is null/inactive
+      if (!useBlunderFilter) {
+        return {
+          uci: pred.uci || null,
+          source: 'maia',
+          prob: pred.prob ?? null,
+          wdl: pred.wdl ?? null,
+          topMoves: pred.topMoves ?? null
+        };
+      }
+
+      // Phase 3 hook: filter Maia top human candidates against Stockfish blunder threshold
+      // Use full `pred.distribution` when available (`pred.topMoves` is capped at 3 in maia-worker.js).
+      const rawPool = Array.isArray(pred.distribution) && pred.distribution.length > 0
+        ? pred.distribution
+        : pred.topMoves;
+      const candidates = Array.isArray(rawPool) ? rawPool.slice(0, 6) : [];
+      if (candidates.length <= 1 || typeof chess.clone !== 'function') {
+        return {
+          uci: pred.uci || null,
+          source: 'maia',
+          prob: pred.prob ?? null,
+          wdl: pred.wdl ?? null,
+          topMoves: pred.topMoves ?? null
+        };
+      }
+
+      const moverColor = chess.turn;
+      const scored = [];
+      for (const cand of candidates) {
+        const sim = chess.clone();
+        if (!sim.moveUci(cand.uci)) continue;
+        // Short-circuit terminal positions so immediate checkmates are never scored as mate 0 / blunders
+        if (typeof sim.isCheckmate === 'function' && sim.isCheckmate()) {
+          scored.push({ ...cand, cp: 10000 });
+          continue;
+        }
+        if (typeof sim.isDraw === 'function' && sim.isDraw()) {
+          scored.push({ ...cand, cp: 0 });
+          continue;
+        }
+        const rawEval = await this.evaluatePosition(sim.fen(), { nodes: filterEvalNodes });
+        if (!rawEval) return null; // Cancelled mid-filter
+        const moverEval = evalForColor(rawEval, sim.turn, moverColor);
+        scored.push({
+          ...cand,
+          cp: effectiveScoreCp(moverEval)
+        });
+      }
+
+      if (!scored.length) {
+        return {
+          uci: pred.uci || null,
+          source: 'maia',
+          prob: pred.prob ?? null,
+          wdl: pred.wdl ?? null,
+          topMoves: pred.topMoves ?? null
+        };
+      }
+
+      const bestCp = Math.max(...scored.map((s) => s.cp));
+      const threshold = Number(blunderFilterCp);
+      let surviving = scored.filter((s) => bestCp - s.cp <= threshold);
+      if (!surviving.length) {
+        surviving = [scored.reduce((a, b) => (b.cp > a.cp ? b : a))];
+      }
+
+      const picked = sampleWeightedMove(surviving, rng);
+      return {
+        uci: picked?.uci || pred.uci || null,
+        source: 'maia_sf_filter',
+        prob: picked?.prob ?? pred.prob ?? null,
+        wdl: pred.wdl ?? null,
+        topMoves: surviving
+      };
+    }
+
+    // 3. Stockfish fallback when Maia-3 is unavailable
+    if (this.isJudgeReady()) {
+      const uci = await this.judge.pickFallbackMove(chess.fen(), selfElo);
+      return {
+        uci: uci || null,
+        source: 'stockfish_fallback',
+        prob: null,
+        wdl: null,
+        topMoves: null
+      };
+    }
+
+    return {
+      uci: null,
+      source: 'none',
+      prob: null,
+      wdl: null,
+      topMoves: null
+    };
+  }
+
+  async evaluatePosition(fen, opts = {}) {
+    if (!this.isJudgeReady()) return null;
+    return this.judge.evaluate(fen, opts);
+  }
+
+  async refinePunishmentPv(fen, initialPv = [], opts = {}) {
+    if (!this.isJudgeReady()) return null;
+    return this.judge.refinePunishmentPv(fen, initialPv, opts);
+  }
+
+  cancelAll() {
+    this.judge?.cancelAll?.();
+    this.maia?.cancelPendingPredictions?.();
+  }
+
+  destroy() {
+    this.cancelAll();
+    this.judge?.destroy?.();
+    this.maia?.destroy?.();
+  }
+}
+
+export function createEngineAdapter(deps) {
+  return new EngineAdapter(deps);
+}

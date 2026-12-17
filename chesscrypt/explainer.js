@@ -18,7 +18,7 @@ import {
   pieceGenderPl,
   yourPiecePl,
   withPieceInsPl
-} from './i18n.js?v=23';
+} from './i18n.js?v=28';
 
 const PIECE_VALUES = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
 
@@ -499,6 +499,59 @@ function detectBackRankMate(settled, victimColor) {
   return ownPawnsBlocking >= 2;
 }
 
+/**
+ * Check whether `victimColor` can still legally recapture on `targetSq` if the
+ * forking piece at `attackerSq` captures `targetSq`. Simulating `attackerSq -> targetSq`
+ * first prevents a checking piece from falsely marking every defender on the board
+ * as "pinned / illegal" under `attackersOf(..., { respectPins: true })`.
+ */
+function canRecaptureForkTarget(afterMoveChess, attackerSq, targetSq, victimColor) {
+  const savedAtt = afterMoveChess.board[attackerSq];
+  const savedTarget = afterMoveChess.board[targetSq];
+  afterMoveChess.board[attackerSq] = null;
+  afterMoveChess.board[targetSq] = savedAtt;
+  let defenders = [];
+  try {
+    defenders = attackersOf(afterMoveChess, targetSq, victimColor, { respectPins: true });
+  } finally {
+    afterMoveChess.board[attackerSq] = savedAtt;
+    afterMoveChess.board[targetSq] = savedTarget;
+  }
+  if (defenders.length === 0) return false;
+
+  // If the victim is in check and the King is the ONLY defender of `targetSq`, verify
+  // whether any legal reply to the check keeps `targetSq` defended (or saves it).
+  if (
+    defenders.length === 1 &&
+    defenders[0].type === 'k' &&
+    afterMoveChess.inCheck(victimColor) &&
+    afterMoveChess.turn === victimColor
+  ) {
+    const legalReplies = afterMoveChess.legalMoves();
+    if (legalReplies.length > 0) {
+      for (const reply of legalReplies) {
+        if (reply.from === targetSq || reply.to === attackerSq) {
+          return true;
+        }
+        const simReply = afterMoveChess.clone();
+        if (!simReply.moveUci(reply.uci)) continue;
+        const a = simReply.board[attackerSq];
+        const t = simReply.board[targetSq];
+        if (!a || !t || t.color !== victimColor) return true;
+        simReply.board[attackerSq] = null;
+        simReply.board[targetSq] = a;
+        const stillDef = attackersOf(simReply, targetSq, victimColor, { respectPins: true }).length > 0;
+        simReply.board[attackerSq] = a;
+        simReply.board[targetSq] = t;
+        if (stillDef) return true;
+      }
+      return false;
+    }
+  }
+
+  return true;
+}
+
 function detectFork(afterMoveChess, move, victimColor) {
   const attackerColor = oppositeColor(victimColor);
   const movedType = move.promotion || move.piece;
@@ -511,7 +564,7 @@ function detectFork(afterMoveChess, move, victimColor) {
     if (!p || p.color !== victimColor) continue;
     const isKing = p.type === 'k';
     const targetVal = PIECE_VALUES[p.type] || 0;
-    const defended = attackersOf(afterMoveChess, sq, victimColor).length > 0;
+    const defended = isKing ? false : canRecaptureForkTarget(afterMoveChess, move.to, sq, victimColor);
     const isThreat =
       isKing ||
       (targetVal >= 3 && !defended) ||
@@ -977,7 +1030,11 @@ function isDangerousPassedPawnPush(afterChess, move, playerColor) {
  * `shortTag` (for `Best:` pills) and a spoiler-free `foresightHint` (for Foresight —
  * never naming coordinates, squares, or exact moves).
  */
-export function classifyMovePrinciple(fenBefore, moveUci, { evalCp = null, evalMate = null, locale = null } = {}) {
+export function classifyMovePrinciple(
+  fenBefore,
+  moveUci,
+  { evalCp = null, evalMate = null, isStaggered = false, locale = null } = {}
+) {
   if (!fenBefore || !moveUci || moveUci.length < 4) return null;
   let beforeChess;
   let afterChess;
@@ -1028,21 +1085,45 @@ export function classifyMovePrinciple(fenBefore, moveUci, { evalCp = null, evalM
   const capVal = move.captured ? (PIECE_VALUES[move.captured] || 0) : 0;
   const isWinningCapture = Boolean(move.captured) && capVal >= 3 && (afterAtt.length === 0 || capVal > moverVal);
 
-  const isRealDiscoveredAttack = () => {
-    const disc = detectDiscoveredAttack(afterChess, move, oppColor);
-    if (!disc) return false;
-    if (disc.isCheck) return true;
-    const targetVal = PIECE_VALUES[disc.target.type] || 0;
-    const sliderVal = PIECE_VALUES[disc.slider.type] || 0;
-    if (targetVal > sliderVal) return true;
-    return attackersOf(afterChess, disc.target.sq, oppColor).length === 0;
-  };
+  const disc = detectDiscoveredAttack(afterChess, move, oppColor);
+  const discTargetVal = disc ? (PIECE_VALUES[disc.target.type] || 0) : 0;
+  const discSliderVal = disc ? (PIECE_VALUES[disc.slider.type] || 0) : 0;
+  const discTargetPinned = (() => {
+    if (!disc || disc.isCheck) return false;
+    const dr = Math.sign((disc.target.sq >> 3) - (disc.slider.sq >> 3));
+    const dc = Math.sign((disc.target.sq & 7) - (disc.slider.sq & 7));
+    let nr = (disc.target.sq >> 3) + dr;
+    let nc = (disc.target.sq & 7) + dc;
+    while (inBounds(nr, nc)) {
+      const p = afterChess.board[nr * 8 + nc];
+      if (p) return p.color === oppColor && p.type === 'k';
+      nr += dr;
+      nc += dc;
+    }
+    return false;
+  })();
+  const hasDiscovered = Boolean(
+    disc && (
+      disc.isCheck ||
+      discTargetVal > discSliderVal ||
+      discTargetPinned ||
+      attackersOf(afterChess, disc.target.sq, oppColor).length === 0
+    )
+  );
+  const isStrongDiscovered = Boolean(
+    disc && (
+      disc.isCheck ||
+      discTargetVal > discSliderVal ||
+      discTargetPinned ||
+      (evalCp !== null && evalCp >= 180) ||
+      (evalMate !== null && evalMate > 0)
+    )
+  );
 
-  // 4. Tactical motifs (fork, pin/skewer, discovered attack)
+  // 4. Tactical motifs (fork, pin/skewer, discovered attack — including sacrificial discoveries)
   if (detectFork(afterChess, move, oppColor)) {
     return build('win_fork');
   }
-  const hasDiscovered = isRealDiscoveredAttack();
   if (isWinningCapture && hasDiscovered) {
     return build('capture_discovered');
   }
@@ -1051,9 +1132,9 @@ export function classifyMovePrinciple(fenBefore, moveUci, { evalCp = null, evalM
     if (ps && !(isWinningCapture && capVal >= 5)) {
       return build(ps.kind === 'skewer' ? 'tactical_skewer' : 'tactical_pin');
     }
-    if (hasDiscovered) {
-      return build('discovered_attack');
-    }
+  }
+  if (hasDiscovered && (movedSafeOrCheck || isStrongDiscovered)) {
+    return build('discovered_attack');
   }
 
   // 5. Winning capture (even if it also gives check, e.g. Qxd8+)
@@ -1192,7 +1273,15 @@ export function classifyMovePrinciple(fenBefore, moveUci, { evalCp = null, evalM
     }
   }
 
-  // 15. Graceful fallback
+  // 15. Graceful fallback — never mislead with "least active piece" during tactical punishes/captures
+  const isTacticalContext =
+    Boolean(isStaggered) ||
+    Boolean(move.captured) ||
+    (evalMate !== null && evalMate !== undefined && evalMate > 0) ||
+    (evalCp !== null && evalCp !== undefined && evalCp >= 220);
+  if (isTacticalContext) {
+    return build('tactical_strike', true);
+  }
   return build('improve_piece', true);
 }
 

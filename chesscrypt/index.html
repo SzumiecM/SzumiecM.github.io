@@ -31,15 +31,19 @@
   <meta name="twitter:title" content="Chess Crypt — Human-Like Bosses, Zero Mercy">
   <meta name="twitter:description" content="Soulslike chess against local Maia-3 neural bosses with a Stockfish WASM blunder judge, Hourglass rewinds, procedural Web Audio, and no-hit runs.">
   <link rel="icon" href="logo.svg?v=3">
-  <link rel="stylesheet" href="style.css?v=23">
-  <link rel="modulepreload" href="app.js?v=32">
+  <script src="boot.js?v=1"></script>
+  <link rel="stylesheet" href="style.css?v=27">
+  <link rel="modulepreload" href="app.js?v=39">
   <link rel="modulepreload" href="chess.js">
-  <link rel="modulepreload" href="board.js?v=26">
-  <link rel="modulepreload" href="i18n.js?v=23">
-  <link rel="modulepreload" href="explainer.js?v=23">
+  <link rel="modulepreload" href="board.js?v=31">
+  <link rel="modulepreload" href="i18n.js?v=28">
+  <link rel="modulepreload" href="explainer.js?v=28">
   <link rel="modulepreload" href="audio.js?v=6">
   <link rel="modulepreload" href="maia.js?v=8">
   <link rel="modulepreload" href="judge.js?v=6">
+  <link rel="modulepreload" href="adapters/save-store.js?v=2">
+  <link rel="modulepreload" href="adapters/achievement-bus.js?v=2">
+  <link rel="modulepreload" href="adapters/engine-adapter.js?v=2">
 </head>
 
 <body>
@@ -59,6 +63,11 @@
               <span id="engineSubtitle" class="sr-only" data-i18n="header.engineSubLocal">Maia-3 · Local</span>
             </button>
           </div>
+        </div>
+
+        <div class="mode-switcher" id="modeSwitcher" role="tablist" aria-label="Game Mode" data-i18n-aria="header.modeAria">
+          <button type="button" id="modeTabTrainer" class="mode-tab" data-mode="trainer" role="tab" aria-selected="true" aria-controls="trainerStage" data-i18n="header.modeTrainer">Trainer</button>
+          <button type="button" id="modeTabCrypt" class="mode-tab" data-mode="crypt" role="tab" aria-selected="false" aria-controls="cryptShell" data-i18n="header.modeCrypt">The Crypt</button>
         </div>
 
         <div class="header-icons">
@@ -100,11 +109,53 @@
       </div>
     </header>
 
+    <!-- The Crypt Campaign View Container (Phase 2A Entrance -> Phase 2B-1 Layered Map) -->
+    <main id="cryptShell" class="crypt-shell" aria-label="The Crypt" data-i18n-aria="crypt.shellAria">
+      <section class="crypt-entrance-card" aria-labelledby="cryptEntranceTitle">
+        <div class="crypt-entrance-crest" aria-hidden="true">
+          <svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M14 54V28a18 18 0 0 1 36 0v26"/>
+            <path d="M21 54V30a11 11 0 0 1 22 0v24"/>
+            <line x1="10" y1="54" x2="54" y2="54"/>
+            <path d="M32 10v8"/>
+            <path d="M28 14h8"/>
+            <path d="M32 30l4 6-4 6-4-6z"/>
+          </svg>
+        </div>
+
+        <p class="crypt-entrance-eyebrow" data-i18n="crypt.sectorEyebrow">Sector I · 700–1200 Elo</p>
+        <h2 id="cryptEntranceTitle" class="crypt-entrance-title" data-i18n="crypt.entranceTitle">The Outer Nave</h2>
+        <p class="crypt-entrance-sub" data-i18n="crypt.entranceSubtitle">Entering the Crypt</p>
+        <p class="crypt-entrance-copy" data-i18n="crypt.entranceCopy">
+          Beyond this gate lie curated bosses, Relics, Hourglass shards, and three-pip mastery — 100% real FIDE chess with zero gimmick rules. The branching map of the Outer Nave awakens next.
+        </p>
+
+        <div class="crypt-entrance-metrics" aria-label="Crypt Progress" data-i18n-aria="crypt.metricsAria">
+          <div class="crypt-metric-pill">
+            <span class="crypt-metric-label" data-i18n="crypt.metricHourglasses">Hourglasses</span>
+            <strong class="crypt-metric-val" id="cryptMetricFlasks">1</strong>
+          </div>
+          <div class="crypt-metric-pill">
+            <span class="crypt-metric-label" data-i18n="crypt.metricRelics">Relics</span>
+            <strong class="crypt-metric-val" id="cryptMetricRelics">1</strong>
+          </div>
+          <div class="crypt-metric-pill">
+            <span class="crypt-metric-label" data-i18n="crypt.metricCrest">Crest</span>
+            <strong class="crypt-metric-val" id="cryptMetricCrest" data-i18n="crypt.crestIron">Iron</strong>
+          </div>
+        </div>
+
+        <div class="crypt-entrance-actions">
+          <button type="button" id="btnCryptReturnTrainer" class="primary-btn" data-i18n="crypt.returnTrainer">Return to Trainer</button>
+        </div>
+      </section>
+    </main>
+
     <!-- Desktop Right Encounter Panel Card Surface -->
     <div class="rail-surface" aria-hidden="true"></div>
 
     <!-- Compact Match Bar + Fight Badges -->
-    <section class="fight-stage" aria-label="Chessboard" data-i18n-aria="stage.boardAria">
+    <section id="trainerStage" class="fight-stage" aria-label="Chessboard" data-i18n-aria="stage.boardAria">
       <div id="bossBar" class="boss-bar">
         <div class="boss-identity">
           <button type="button" id="matchBarBtn" class="match-bar-btn" title="Change Boss Elo, Side, or Rules" data-i18n-title="stage.matchBarTitle">
@@ -307,9 +358,6 @@
           </button>
         </div>
       </div>
-
-        <!-- Status Toast (mode changes, PGN copy, status alerts) -->
-        <div id="toastBanner" class="toast-banner hidden" role="status" aria-live="polite"></div>
       </div>
     </section>
 
@@ -382,6 +430,9 @@
     </nav>
   </div>
 
+  <!-- Shared Floating Status Toast (visible across both Trainer and The Crypt) -->
+  <div id="toastBanner" class="toast-banner hidden" role="status" aria-live="polite"></div>
+
   <!-- Dark-Fantasy Full-Width Splash Overlay (Phase 1: Click / Space to dismiss into unobstructed Post-Mortem) -->
   <div id="soulsOverlay" class="souls-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="overlayTitle">
     <div class="souls-band" id="soulsBand" aria-live="assertive">
@@ -401,8 +452,13 @@
       </div>
 
       <div class="modal-body">
-        <!-- Section 1: Match -->
-        <section class="settings-section" aria-labelledby="settingsSecMatch">
+        <!-- Crypt Mode Context Notice (shown when Settings is opened from The Crypt) -->
+        <div class="settings-crypt-note" data-settings-scope="crypt">
+          <p data-i18n="settings.cryptScopeNote">Crypt bosses, Hourglasses, and Relics are governed by your Crypt progression &amp; Loadout. Switch to Trainer to customize free-play rules.</p>
+        </div>
+
+        <!-- Section 1: Match (Trainer-only) -->
+        <section class="settings-section" data-settings-scope="trainer" aria-labelledby="settingsSecMatch">
           <h3 id="settingsSecMatch" class="settings-section-title" data-i18n="settings.secMatch">Match</h3>
 
           <!-- Boss Elo, Side, Mode -->
@@ -507,8 +563,8 @@
           </div>
         </section>
 
-        <!-- Section 2: Assists -->
-        <section class="settings-section" aria-labelledby="settingsSecAssists">
+        <!-- Section 2: Assists (Trainer-only) -->
+        <section class="settings-section" data-settings-scope="trainer" aria-labelledby="settingsSecAssists">
           <h3 id="settingsSecAssists" class="settings-section-title" data-i18n="settings.secAssists">Assists</h3>
 
           <!-- Judge Strictness (Blunder Detection Sensitivity) -->
@@ -652,13 +708,27 @@
             </p>
           </div>
 
-          <!-- Boss Kill Ledger -->
-          <div class="setting-group">
+          <!-- Boss Kill Ledger (Trainer-only) -->
+          <div class="setting-group" data-settings-scope="trainer">
             <div class="setting-head">
               <span class="setting-label" data-i18n="settings.ledgerLabel">Boss Kill Ledger</span>
               <span class="setting-sub" data-i18n="settings.ledgerSub">Kills, deaths &amp; best clean streaks stored locally</span>
             </div>
             <div class="ledger-grid" id="bossLedger"></div>
+          </div>
+
+          <!-- Save Backup (Export / Import JSON) -->
+          <div class="setting-group">
+            <div class="setting-head">
+              <span class="setting-label" data-i18n="settings.saveBackupLabel">Save Backup (JSON)</span>
+              <span class="setting-sub" data-i18n="settings.saveBackupSub">Export or restore all local Trainer &amp; Crypt progress</span>
+            </div>
+            <div class="save-backup-actions">
+              <button type="button" id="btnExportSave" class="ghost-btn" data-i18n="settings.exportSave">Export Save JSON</button>
+              <button type="button" id="btnImportSave" class="ghost-btn" data-i18n="settings.importSave">Import Save JSON</button>
+              <input type="file" id="inputImportSave" class="sr-only" accept="application/json,.json" aria-label="Import Save JSON file" data-i18n-aria="settings.importSaveAria">
+            </div>
+            <p class="setting-hint save-backup-status hidden" id="saveBackupStatus" aria-live="polite"></p>
           </div>
 
           <!-- Source & Open-Source Licenses (AGPL-3.0 Section 13) -->
@@ -680,7 +750,7 @@
       </div>
 
       <div class="modal-footer">
-        <button type="button" id="btnResetStats" class="ghost-btn ghost-danger" data-i18n="settings.resetLedger">Reset Ledger</button>
+        <button type="button" id="btnResetStats" class="ghost-btn ghost-danger" data-settings-scope="trainer" data-i18n="settings.resetLedger">Reset Ledger</button>
         <button type="button" id="btnCloseSettings" class="primary-btn" data-i18n="settings.done">Done</button>
       </div>
     </div>
@@ -835,7 +905,7 @@
     </div>
   </dialog>
 
-  <script type="module" src="app.js?v=32"></script>
+  <script type="module" src="app.js?v=39"></script>
 </body>
 
 </html>
