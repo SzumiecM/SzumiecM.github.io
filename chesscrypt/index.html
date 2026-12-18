@@ -32,25 +32,26 @@
   <meta name="twitter:description" content="Soulslike chess against local Maia-3 neural bosses with a Stockfish WASM blunder judge, Hourglass rewinds, procedural Web Audio, and no-hit runs.">
   <link rel="icon" href="logo.svg?v=3">
   <script src="boot.js?v=2"></script>
-  <link rel="stylesheet" href="style.css?v=31">
-  <link rel="modulepreload" href="app.js?v=45">
+  <link rel="stylesheet" href="style.css?v=42">
+  <link rel="modulepreload" href="app.js?v=60">
   <link rel="modulepreload" href="chess.js">
-  <link rel="modulepreload" href="board.js?v=36">
-  <link rel="modulepreload" href="i18n.js?v=33">
-  <link rel="modulepreload" href="explainer.js?v=33">
-  <link rel="modulepreload" href="audio.js?v=6">
+  <link rel="modulepreload" href="board.js?v=44">
+  <link rel="modulepreload" href="i18n.js?v=40">
+  <link rel="modulepreload" href="explainer.js?v=41">
+  <link rel="modulepreload" href="audio.js?v=8">
   <link rel="modulepreload" href="maia.js?v=8">
   <link rel="modulepreload" href="judge.js?v=6">
   <link rel="modulepreload" href="adapters/save-store.js?v=3">
   <link rel="modulepreload" href="adapters/achievement-bus.js?v=3">
-  <link rel="modulepreload" href="adapters/engine-adapter.js?v=2">
+  <link rel="modulepreload" href="adapters/engine-adapter.js?v=3">
   <link rel="modulepreload" href="data/loc.js?v=1">
   <link rel="modulepreload" href="data/sectors.js?v=1">
   <link rel="modulepreload" href="data/bosses.js?v=1">
-  <link rel="modulepreload" href="data/relics.js?v=2">
-  <link rel="modulepreload" href="data/badges.js?v=1">
+  <link rel="modulepreload" href="data/relics.js?v=3">
+  <link rel="modulepreload" href="data/badges.js?v=2">
   <link rel="modulepreload" href="data/cosmetics.js?v=1">
-  <link rel="modulepreload" href="campaign/map-view.js?v=6">
+  <link rel="modulepreload" href="campaign/loadout-ui.js?v=8">
+  <link rel="modulepreload" href="campaign/map-view.js?v=16">
 </head>
 
 <body>
@@ -138,7 +139,7 @@
             <span class="boss-name" id="bossTitle">Cathedral Bishop</span>
             <span class="match-sep" aria-hidden="true">·</span>
             <span class="boss-elo" id="bossEloTag">1000</span>
-            <span class="match-sep" aria-hidden="true">·</span>
+            <span class="match-sep" id="matchModeSep" aria-hidden="true">·</span>
             <span class="match-mode" id="matchModeTag">Souls</span>
             <svg class="match-chevron" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <polyline points="4 6 8 10 12 6"/>
@@ -147,6 +148,7 @@
           <button type="button" class="boss-style-pill boss-style-trigger hidden" id="bossStyleBadge" aria-expanded="false" aria-controls="bossStylePopover" aria-label="" title=""></button>
         </div>
         <div class="fight-badges">
+          <div id="battleRelicIcons" class="battle-relic-icons hidden" role="group" aria-label="Equipped Crypt Relics" data-i18n-aria="crypt.battleRelicsAria"></div>
           <button type="button" class="flask-badge" id="flaskBadge" title="Hourglasses remaining — spend one to rewind a mistake (costs NO-HIT). Click to configure.">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M5 3h14"/>
@@ -170,6 +172,21 @@
             <button type="button" id="btnCloseStylePopover" class="bsp-close" aria-label="Close boss styles" data-i18n-aria="bossStyle.closeAria">✕</button>
           </div>
           <ul class="bsp-list" id="bossStyleLegendList"></ul>
+        </div>
+
+        <div id="battleRelicPopover" class="boss-style-popover battle-relic-popover hidden" role="dialog" aria-labelledby="battleRelicPopoverName">
+          <div class="bsp-head">
+            <div class="brp-title-row">
+              <span class="brp-icon" id="battleRelicPopoverIcon" aria-hidden="true"></span>
+              <div class="bsp-active-summary">
+                <span class="bsp-kicker" data-i18n="crypt.dropKindRelic">Relic</span>
+                <span class="bsp-boss-full" id="battleRelicPopoverName"></span>
+              </div>
+            </div>
+            <button type="button" id="btnCloseRelicPopover" class="bsp-close" aria-label="Close relic details" data-i18n-aria="crypt.battleRelicCloseAria">✕</button>
+          </div>
+          <p class="brp-desc" id="battleRelicPopoverDesc"></p>
+          <p class="brp-status hidden" id="battleRelicPopoverStatus"></p>
         </div>
       </div>
 
@@ -242,7 +259,7 @@
                 </svg>
                 <span data-i18n="foresight.bannerTag">FORESIGHT</span>
               </span>
-              <span class="foresight-safe-pill" data-i18n="foresight.safeBadge">NO-HIT SAFE</span>
+              <span id="foresightSafePill" class="foresight-safe-pill" data-i18n="foresight.safeBadge">NO-HIT SAFE</span>
             </span>
             <button type="button" id="btnDismissForesight" class="foresight-close-btn" aria-label="Dismiss Foresight hint" data-i18n-aria="foresight.dismissAria">✕</button>
           </div>
@@ -267,10 +284,6 @@
               <button type="button" id="pmBestHint" class="pm-best-btn hidden" title="Show best move before blunder"></button>
               <button type="button" id="pmGameToggle" class="pm-view-btn hidden" title="Browse full played game moves"></button>
             </div>
-          </div>
-          <div class="pm-boss-row hidden" id="pmBossRow">
-            <span class="pm-boss-name" id="pmBossTitle"></span>
-            <button type="button" class="boss-style-pill boss-style-pill-labeled boss-style-trigger hidden" id="pmBossStyleBadge" aria-expanded="false" aria-controls="bossStylePopover" aria-label="" title=""></button>
           </div>
           <p class="pm-headline" id="pmHeadline"></p>
           <button type="button" id="btnPmToggleSteps" class="pm-steps-toggle hidden" aria-expanded="false" aria-controls="pmReplayCollapse">
@@ -889,7 +902,7 @@
     </div>
   </dialog>
 
-  <script type="module" src="app.js?v=45"></script>
+  <script type="module" src="app.js?v=60"></script>
 </body>
 
 </html>

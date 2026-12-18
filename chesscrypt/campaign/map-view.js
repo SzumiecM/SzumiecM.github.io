@@ -21,11 +21,16 @@ import {
   isNodeUnlocked
 } from '../data/sectors.js?v=1';
 import { BOSSES, getBoss } from '../data/bosses.js?v=1';
-import { getRelic } from '../data/relics.js?v=2';
-import { getBadge } from '../data/badges.js?v=1';
+import { getRelic } from '../data/relics.js?v=3';
+import { getBadge } from '../data/badges.js?v=2';
 import { getCosmetic } from '../data/cosmetics.js?v=1';
-import { computeCrestTier } from '../adapters/achievement-bus.js?v=3';
-import { t, getLocale, getBossStyleMeta, pluralEn } from '../i18n.js?v=33';
+import { t, getLocale, getBossStyleMeta, pluralEn } from '../i18n.js?v=40';
+import {
+  CryptLoadoutBar,
+  normalizeEquippedRelics,
+  hasEquippedRelic,
+  isPureCryptVictory
+} from './loadout-ui.js?v=8';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const MAP_W = 600;
@@ -84,10 +89,12 @@ export function buildCryptEncounterConfig(boss, campaignState = {}, opts = {}, r
     playerColor: opts.playerColor,
     shadowRematch: isShadowRematch
   }, rng);
-  const flaskCap = Math.max(1, Math.min(MAX_CRYPT_FLASKS, Number(campaignState?.flaskMaxCharges) || 1));
-  const loadout = Array.isArray(campaignState?.equippedRelics)
-    ? [...campaignState.equippedRelics]
-    : ['hourglass', null, null];
+  const loadout = normalizeEquippedRelics(
+    campaignState?.equippedRelics,
+    campaignState?.unlockedRelics
+  );
+  const maxFlasks = Math.max(1, Math.min(MAX_CRYPT_FLASKS, Number(campaignState?.flaskMaxCharges) || 1));
+  const flaskCap = hasEquippedRelic(loadout, 'hourglass') ? maxFlasks : 0;
 
   return {
     sectorId: boss.sectorId || 'outer_nave',
@@ -102,7 +109,7 @@ export function buildCryptEncounterConfig(boss, campaignState = {}, opts = {}, r
     deathMode: 'blunder',
     flaskCap,
     foresightCap: 1,
-    bossStagger: false,
+    bossStagger: hasEquippedRelic(loadout, 'seekers_lens'),
     showThreat: false,
     loadout,
     outcomeRecorded: false
@@ -122,6 +129,7 @@ export function applyCryptVictoryProgression(
     playerColor,
     noHitEligible = false,
     flasksSpent = 0,
+    relicsUsed = 0,
     cleanMoves = 0,
     judgeReady = true,
     isShadowRematch = false
@@ -154,7 +162,12 @@ export function applyCryptVictoryProgression(
       (!prev.firstClearColor && isShadowRematch)
     )
   );
-  const earnedPureNow = Boolean(judgeReady && noHitEligible && flasksSpent === 0);
+  const earnedPureNow = isPureCryptVictory({
+    judgeReady,
+    noHitEligible,
+    flasksSpent,
+    relicsUsed
+  });
 
   const nextEntry = {
     slain: true,
@@ -589,10 +602,10 @@ function buildEdgePathD(fromNode, toNode, isSidePath = false) {
 }
 
 export class CryptMapView {
-  constructor(rootEl, { onEnterFight, onReturnTrainer } = {}) {
+  constructor(rootEl, { onEnterFight, onChangeLoadout } = {}) {
     this.rootEl = rootEl;
     this.onEnterFight = onEnterFight || (() => {});
-    this.onReturnTrainer = onReturnTrainer || (() => {});
+    this.onChangeLoadout = onChangeLoadout || (() => {});
 
     this.sectorId = 'outer_nave';
     this.campaignState = null;
@@ -601,6 +614,7 @@ export class CryptMapView {
     this.selectedColor = 'random';    // 'random' | 'w' | 'b'
     this._mounted = false;
     this._dom = {};
+    this.loadoutBar = null;
   }
 
   _pickDefaultSelectedNode(sector, state) {
@@ -663,6 +677,7 @@ export class CryptMapView {
     }
 
     this._renderHeader();
+    this.loadoutBar?.render(this.campaignState);
     this._renderSectorTeaser();
     this._renderMapSvg();
     this._renderBriefingCard();
@@ -702,23 +717,22 @@ export class CryptMapView {
       return { pill, lbl, val };
     };
 
-    const mFlasks = makeMetric('cryptMetricFlasks');
-    const mRelics = makeMetric('cryptMetricRelics');
     const mPips = makeMetric('cryptMetricPips');
-    const mCrest = makeMetric('cryptMetricCrest');
-    metrics.append(mFlasks.pill, mRelics.pill, mPips.pill, mCrest.pill);
-
-    const returnBtn = document.createElement('button');
-    returnBtn.type = 'button';
-    returnBtn.id = 'btnCryptReturnTrainer';
-    returnBtn.className = 'ghost-btn crypt-return-trainer-btn';
-    returnBtn.addEventListener('click', () => this.onReturnTrainer());
+    metrics.append(mPips.pill);
 
     const rightControls = document.createElement('div');
     rightControls.className = 'crypt-header-right';
-    rightControls.append(metrics, returnBtn);
+    rightControls.append(metrics);
 
     header.append(titleGroup, rightControls);
+
+    // Compact 3-slot Relic Loadout Bar + collapsible Vault Tray
+    const loadoutBarEl = document.createElement('section');
+    loadoutBarEl.className = 'crypt-loadout-bar';
+    loadoutBarEl.id = 'cryptLoadoutBar';
+    this.loadoutBar = new CryptLoadoutBar(loadoutBarEl, {
+      onChangeLoadout: (nextEquipped) => this.onChangeLoadout(nextEquipped)
+    });
 
     // Main 2-column Workspace (Map Canvas + Briefing Rail)
     const workspace = document.createElement('div');
@@ -759,17 +773,14 @@ export class CryptMapView {
     briefingCard.id = 'cryptBriefingCard';
 
     workspace.append(mapStage, briefingCard);
-    wrap.append(header, workspace);
+    wrap.append(header, loadoutBarEl, workspace);
     this.rootEl.append(wrap);
 
     this._dom = {
       eyebrow,
       title,
-      mFlasks,
-      mRelics,
       mPips,
-      mCrest,
-      returnBtn,
+      loadoutBarEl,
       teaser,
       backdropImgEl,
       mapSvg,
@@ -794,25 +805,10 @@ export class CryptMapView {
       if (m.pure) earnedPips++;
     }
 
-    const tier = computeCrestTier(state.unlockedBadges?.length ?? 0);
-    const tierKeyMap = {
-      iron: 'crypt.crestIron',
-      gilded: 'crypt.crestGilded',
-      ashen: 'crypt.crestAshen',
-      abyssal: 'crypt.crestAbyssal'
-    };
-
     this._dom.eyebrow.textContent = t('crypt.sectorEyebrow');
     this._dom.title.textContent = loc(sector.name, locale);
-    this._dom.mFlasks.lbl.textContent = t('crypt.metricHourglasses');
-    this._dom.mFlasks.val.textContent = `${state.flaskMaxCharges ?? 1}/${MAX_CRYPT_FLASKS}`;
-    this._dom.mRelics.lbl.textContent = t('crypt.metricRelics');
-    this._dom.mRelics.val.textContent = String(state.unlockedRelics?.length ?? 1);
     this._dom.mPips.lbl.textContent = t('crypt.metricPips');
     this._dom.mPips.val.textContent = `${earnedPips}/${totalPips}`;
-    this._dom.mCrest.lbl.textContent = t('crypt.metricCrest');
-    this._dom.mCrest.val.textContent = t(tierKeyMap[tier] || 'crypt.crestIron');
-    this._dom.returnBtn.textContent = t('crypt.returnTrainer');
 
     // Bottom pip legend
     const leg = this._dom.legend;
@@ -1510,13 +1506,25 @@ export class CryptMapView {
     }
     actionSec.append(sideNote);
 
-    // Compact Crypt Rules Strip (Souls · Hourglasses · Foresight)
+    // Compact Crypt Rules Strip (reflects active top Relic Loadout without duplicating slots)
+    const equippedNow = normalizeEquippedRelics(state.equippedRelics, state.unlockedRelics);
+    const activeFlasks = hasEquippedRelic(equippedNow, 'hourglass') ? (state.flaskMaxCharges ?? 1) : 0;
     const rulesMeta = document.createElement('p');
     rulesMeta.className = 'cb-rules-strip';
-    rulesMeta.textContent = t('crypt.rulesSummary', {
-      flasks: state.flaskMaxCharges ?? 1,
+    const baseRules = t('crypt.rulesSummary', {
+      flasks: activeFlasks,
       foresight: 1
     });
+    const ruleExtras = [];
+    if (hasEquippedRelic(equippedNow, 'seekers_lens')) {
+      ruleExtras.push(t('crypt.rulesStaggerOn'));
+    }
+    if (hasEquippedRelic(equippedNow, 'ironclad_seal')) {
+      ruleExtras.push(t('crypt.rulesIroncladOn'));
+    }
+    rulesMeta.textContent = ruleExtras.length > 0
+      ? `${baseRules} · ${ruleExtras.join(' · ')}`
+      : baseRules;
     actionSec.append(rulesMeta);
 
     if (otherActiveNode) {

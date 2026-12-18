@@ -7,7 +7,7 @@
  */
 
 import { algebraicToSq, sqToAlgebraic } from './chess.js';
-import { t, pieceForm } from './i18n.js?v=33';
+import { t, pieceForm } from './i18n.js?v=40';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const FILES = 'abcdefgh';
@@ -118,8 +118,8 @@ export class SoulsBoard {
     this.selectedSq = -1;
     this.legalFromSelected = [];
     this.lastMove = null; // { from: sq, to: sq }
-    this.arrows = [];     // [{ from: 'e2', to: 'e4', kind: 'punish' | 'best' | 'threat' | 'blocked' }]
-    this.highlights = []; // [{ sq: 0..63 | 'e4', kind: 'blunder' | 'target' | 'defender' }]
+    this.arrows = [];     // [{ from: 'e2', to: 'e4', kind: 'punish' | 'best' | 'threat' | 'blocked' | 'omen' }]
+    this.highlights = []; // [{ sq: 0..63 | 'e4', kind: 'blunder' | 'target' | 'defender' | 'omen' }]
     this.dragState = null;
     this.pendingPromo = null;
     this._flashTimers = new Map();
@@ -451,6 +451,7 @@ export class SoulsBoard {
       sqEl.classList.toggle('sb-hl-blunder', Boolean(kinds?.has('blunder')));
       sqEl.classList.toggle('sb-hl-target', Boolean(kinds?.has('target')));
       sqEl.classList.toggle('sb-hl-defender', Boolean(kinds?.has('defender')));
+      sqEl.classList.toggle('sb-hl-omen', Boolean(kinds?.has('omen')));
     }
   }
 
@@ -488,7 +489,8 @@ export class SoulsBoard {
       played: { color: '#94a0b2', opacity: 0.66, shaftW: 10, headLen: 26, headHalfW: 15, dashed: false },
       playedMistake: { color: '#c84244', opacity: 0.76, shaftW: 11, headLen: 28, headHalfW: 16.5, dashed: false },
       threat: { color: '#cf4e4e', opacity: 0.66, shaftW: 10.5, headLen: 27, headHalfW: 15.5, dashed: false },
-      blocked: { color: '#dfc07a', opacity: 0.78, shaftW: 9, headLen: 25, headHalfW: 14.5, dashed: true }
+      blocked: { color: '#dfc07a', opacity: 0.78, shaftW: 9, headLen: 25, headHalfW: 14.5, dashed: true },
+      omen: { color: '#9dbce0', opacity: 0.84, shaftW: 11.5, headLen: 29, headHalfW: 17, dashed: false }
     };
 
     const fmt = (n) => n.toFixed(1);

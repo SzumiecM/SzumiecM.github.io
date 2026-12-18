@@ -18,7 +18,7 @@ import {
   pieceGenderPl,
   yourPiecePl,
   withPieceInsPl
-} from './i18n.js?v=33';
+} from './i18n.js?v=40';
 
 const PIECE_VALUES = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
 
@@ -1322,6 +1322,56 @@ export function hasTacticalStaggerPayoff(fen, rawPv = [], playerColor, { evalCp 
   } catch {
     return false;
   }
+  return false;
+}
+
+/**
+ * Pure Riposte evaluator shared identically by Trainer and Crypt (Seeker's Lens).
+ * Awards a Riposte when the player cleanly punishes a Staggered boss:
+ * - Always grants Riposte if the player played Stockfish's exact #1 bestMove (immune to horizon flicker)
+ * - Grants Riposte if the player maintained a forced mate
+ * - Grants Riposte if winDrop < 12% and the resulting eval stays >= +1.50
+ * - Grants Riposte for a pragmatic decisive punish (>= +3.00, winDrop < 18%) that genuinely
+ *   converts the boss's blunder (+16%+ win probability above pre-blunder baseline)
+ */
+export function evaluateRiposteEarned({
+  wasBossStaggered = false,
+  staggerEnabled = false,
+  playedUci = null,
+  prevEval = null,
+  currEval = null,
+  verdict = null,
+  preBlunderWin = null
+} = {}) {
+  if (!wasBossStaggered || !staggerEnabled || !currEval || !verdict) return false;
+  if (verdict.isBlunder || verdict.isMissedWin || verdict.missedWinDetected) return false;
+
+  const playedBestMove = Boolean(
+    playedUci &&
+    prevEval?.bestMove &&
+    String(playedUci).toLowerCase() === String(prevEval.bestMove).toLowerCase()
+  );
+  if (playedBestMove) return true;
+
+  const currMate = currEval.mate;
+  if (currMate !== null && currMate !== undefined && currMate > 0) return true;
+
+  const currCp = currEval.cp ?? 0;
+  const winDrop = verdict.winDrop ?? 0;
+  if (winDrop < 12 && currCp >= 150) return true;
+
+  if (
+    currCp >= 300 &&
+    winDrop < 18 &&
+    typeof preBlunderWin === 'number' &&
+    Number.isFinite(preBlunderWin) &&
+    typeof verdict.currWin === 'number' &&
+    Number.isFinite(verdict.currWin) &&
+    verdict.currWin - preBlunderWin >= 16
+  ) {
+    return true;
+  }
+
   return false;
 }
 

@@ -6,48 +6,103 @@
  * and the resonant "TRIUMPH" chord.
  */
 
+const RESUME_MAX_WAIT_MS = 350;
+const DEFAULT_IDLE_SUSPEND_MS = 20000;
+
 export class SoulsAudio {
-  constructor() {
+  constructor({ idleSuspendMs = DEFAULT_IDLE_SUSPEND_MS } = {}) {
     this.ctx = null;
     this.muted = false;
     this._noiseBuffer = null;
+    this._idleTimer = null;
+    this._idleSuspendMs = Number.isFinite(idleSuspendMs) && idleSuspendMs > 0
+      ? idleSuspendMs
+      : DEFAULT_IDLE_SUSPEND_MS;
+  }
+
+  _clearIdleTimer() {
+    if (this._idleTimer !== null) {
+      clearTimeout(this._idleTimer);
+      this._idleTimer = null;
+    }
+  }
+
+  _scheduleIdleSuspend() {
+    this._clearIdleTimer();
+    if (this.muted || !this.ctx || this.ctx.state === 'closed') return;
+    this._idleTimer = setTimeout(() => {
+      this._idleTimer = null;
+      this.suspend();
+    }, this._idleSuspendMs);
+    if (typeof this._idleTimer?.unref === 'function') {
+      this._idleTimer.unref();
+    }
+  }
+
+  /**
+   * Release the audio hardware/DSP immediately (on mute, tab background, or
+   * extended idle thinking) so mobile devices do not stream silent 48kHz buffers.
+   */
+  suspend() {
+    this._clearIdleTimer();
+    try {
+      if (this.ctx && this.ctx.state === 'running' && typeof this.ctx.suspend === 'function') {
+        const res = this.ctx.suspend();
+        if (res && typeof res.catch === 'function') {
+          res.catch(() => {});
+        }
+      }
+    } catch {
+      // Ignore suspend errors
+    }
   }
 
   setMuted(muted) {
     this.muted = Boolean(muted);
+    if (this.muted) {
+      this.suspend();
+    }
+  }
+
+  _createContext() {
+    const AudioCtx =
+      (typeof window !== 'undefined' && (window.AudioContext || window.webkitAudioContext)) ||
+      globalThis.AudioContext ||
+      globalThis.webkitAudioContext;
+    if (!AudioCtx) return null;
+    this.ctx = new AudioCtx();
+    this._noiseBuffer = null;
+    return this.ctx;
   }
 
   _ensureContext() {
     if (this.muted) return null;
-    if (!this.ctx) {
-      const AudioCtx = window.AudioContext || window.webkitAudioContext;
-      if (!AudioCtx) return null;
-      this.ctx = new AudioCtx();
-    }
-    if (this.ctx.state === 'suspended' || this.ctx.state === 'interrupted') {
-      const res = this.ctx.resume?.();
-      if (res && typeof res.catch === 'function') {
-        res.catch(() => {});
-      }
+    if (!this.ctx || this.ctx.state === 'closed') {
+      this._createContext();
     }
     return this.ctx;
   }
 
   /**
-   * User-gesture wake helper for iOS Safari, which moves AudioContext into
-   * 'interrupted' on backgrounding and only permits resuming inside a gesture.
+   * Eager user-gesture wake helper: creates the AudioContext on the first
+   * pointerdown/keydown (or recreates if closed after a device hot-swap) and
+   * calls resume() so the audio sink is already 'running' before Boss Move 1
+   * and recovers from iOS Safari 'interrupted' state on foreground return.
    */
   unlock() {
-    if (this.muted || !this.ctx) return;
-    if (this.ctx.state === 'suspended' || this.ctx.state === 'interrupted') {
-      try {
-        const res = this.ctx.resume?.();
+    if (this.muted) return;
+    try {
+      const ctx = this._ensureContext();
+      if (!ctx) return;
+      if (ctx.state === 'suspended' || ctx.state === 'interrupted') {
+        const res = ctx.resume?.();
         if (res && typeof res.catch === 'function') {
           res.catch(() => {});
         }
-      } catch {
-        // Ignore gesture/audio errors
       }
+      this._scheduleIdleSuspend();
+    } catch {
+      // Ignore gesture/audio errors
     }
   }
 
@@ -56,8 +111,33 @@ export class SoulsAudio {
       const ctx = this._ensureContext();
       // Never schedule oscillators while iOS Safari holds the context 'interrupted'
       // (avoids queued bursts on frozen currentTime when the user next taps)
-      if (!ctx || ctx.state === 'interrupted') return;
-      fn(ctx, ctx.currentTime);
+      if (!ctx || ctx.state === 'interrupted' || ctx.state === 'closed') return;
+      if (ctx.state === 'running') {
+        this._scheduleIdleSuspend();
+        fn(ctx, ctx.currentTime);
+        return;
+      }
+      if (ctx.state === 'suspended') {
+        const startedAt = Date.now();
+        const res = ctx.resume?.();
+        if (res && typeof res.then === 'function') {
+          res.then(() => {
+            if (
+              !this.muted &&
+              this.ctx === ctx &&
+              ctx.state === 'running' &&
+              Date.now() - startedAt < RESUME_MAX_WAIT_MS
+            ) {
+              try {
+                this._scheduleIdleSuspend();
+                fn(ctx, ctx.currentTime);
+              } catch {
+                // Never let Web Audio errors stall gameplay or UI flows
+              }
+            }
+          }).catch(() => {});
+        }
+      }
     } catch {
       // Never let Web Audio errors stall gameplay or UI flows
     }

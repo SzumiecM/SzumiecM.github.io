@@ -70,8 +70,8 @@ export const RELICS = Object.freeze({
       pl: 'Aktywuje sygnały Przełamania bossa i Riposty w Krypcie.'
     }),
     desc: Object.freeze({
-      en: 'Unlocks Boss Stagger & Riposte alerts during Crypt battles and spotlights the boss’s vulnerable target square.',
-      pl: 'Odblokowuje alerty Przełamania bossa i Riposty w Krypcie oraz podświetla odsłonięty cel przeciwnika.'
+      en: 'Awakens Boss Stagger & Riposte alerts during Crypt battles, signaling when the boss leaves a tactical opening without spoiling the move.',
+      pl: 'Aktywuje alerty Przełamania bossa i Riposty w Krypcie, sygnalizując taktyczny błąd przeciwnika bez zdradzania ruchu.'
     })
   }),
 

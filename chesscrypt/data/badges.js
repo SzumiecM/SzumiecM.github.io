@@ -58,7 +58,7 @@ export const BADGES = Object.freeze({
     }),
     desc: Object.freeze({
       en: 'Earn your first Shadow Rematch pip with the opposite color.',
-      pl: 'Zdobądź pierwszą pieczęć Rewanżu Cienia przeciwnym kolorem.'
+      pl: 'Zdobądź pierwszą pieczęć Odwetu przeciwnym kolorem.'
     })
   }),
 
@@ -72,8 +72,8 @@ export const BADGES = Object.freeze({
       pl: 'Bez Skazy'
     }),
     desc: Object.freeze({
-      en: 'Earn a Pure Victory with zero blunders and zero Hourglasses spent.',
-      pl: 'Zdobądź Czyste Zwycięstwo bez podstawek i bez użycia Klepsydr.'
+      en: 'Earn a Pure Victory with zero blunders and zero Relic uses.',
+      pl: 'Zdobądź pieczęć Bez skazy bez podstawek i bez użycia relikwii.'
     })
   }),
 

@@ -157,8 +157,50 @@ export class EngineAdapter {
     return Boolean(this.maia?.isReady?.());
   }
 
+  isMaiaBusy() {
+    return Boolean((this.maia?._pendingPredicts?.size ?? 0) > 0);
+  }
+
   isJudgeReady() {
     return Boolean(this.judge?.isReady?.());
+  }
+
+  /**
+   * Non-blocking human candidate move distribution lookup (e.g. Three Omens distractors).
+   * Always resolves safely to an array of `{ uci, prob }` (empty if Maia is unavailable,
+   * busy, rejects, or exceeds `timeoutMs`) with zero unhandled promise rejections.
+   */
+  async predictHumanCandidates(
+    chess,
+    { selfElo = 1000, oppoElo = selfElo, temperature = 1.0, timeoutMs = 400 } = {}
+  ) {
+    if (!this.isMaiaReady() || this.isMaiaBusy()) return [];
+    let timer = null;
+    try {
+      const maiaPromise = Promise.resolve()
+        .then(() => this.maia.predictMove(chess, {
+          selfElo,
+          oppoElo,
+          temperature,
+          returnDistribution: true
+        }))
+        .catch(() => null);
+
+      const timeoutPromise = new Promise((resolve) => {
+        timer = setTimeout(() => resolve(null), timeoutMs);
+      });
+
+      const pred = await Promise.race([maiaPromise, timeoutPromise]);
+      if (!pred) return [];
+      if (Array.isArray(pred.distribution) && pred.distribution.length > 0) {
+        return pred.distribution;
+      }
+      return Array.isArray(pred.topMoves) ? pred.topMoves : [];
+    } catch {
+      return [];
+    } finally {
+      if (timer !== null) clearTimeout(timer);
+    }
   }
 
   /**
