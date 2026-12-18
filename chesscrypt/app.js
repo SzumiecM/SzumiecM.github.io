@@ -7,7 +7,7 @@
  */
 
 import { Chess, START_FEN } from './chess.js';
-import { SoulsBoard } from './board.js?v=44';
+import { SoulsBoard } from './board.js?v=45';
 import { SoulsAudio } from './audio.js?v=8';
 import { computeBossMoveTags } from './maia.js?v=8';
 import { evalForColor, evalWinProb, detectBlunder } from './judge.js?v=6';
@@ -23,7 +23,7 @@ import {
   CryptMapView,
   buildCryptEncounterConfig,
   applyCryptVictoryProgression
-} from './campaign/map-view.js?v=16';
+} from './campaign/map-view.js?v=17';
 import {
   hasEquippedRelic,
   normalizeEquippedRelics,
@@ -31,7 +31,7 @@ import {
   generateThreeOmensCandidates,
   isPureCryptVictory,
   createRelicIconSvg
-} from './campaign/loadout-ui.js?v=8';
+} from './campaign/loadout-ui.js?v=9';
 import {
   analyzeBlunder,
   analyzeMissedWin,
@@ -42,7 +42,7 @@ import {
   evaluateRiposteEarned,
   hasImmediateTacticalRefutation,
   formatGameSummaryForClipboard
-} from './explainer.js?v=41';
+} from './explainer.js?v=42';
 import {
   BOSS_ROSTER,
   BOSS_STYLE_IDS,
@@ -58,7 +58,7 @@ import {
   pluralPl,
   pluralEn,
   applyDomTranslations
-} from './i18n.js?v=40';
+} from './i18n.js?v=41';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -348,6 +348,9 @@ class ChesscryptApp {
       btnMute: id('btnMute'),
       iconSoundOn: id('iconSoundOn'),
       iconSoundOff: id('iconSoundOff'),
+      btnFullscreen: id('btnFullscreen'),
+      iconFsEnter: id('iconFsEnter'),
+      iconFsExit: id('iconFsExit'),
       btnHelp: id('btnHelp'),
       btnSettings: id('btnSettings'),
       deathModeControl: id('deathModeControl'),
@@ -1288,6 +1291,7 @@ class ChesscryptApp {
     this.dom.iconSoundOn.classList.toggle('hidden', this.prefs.muted);
     this.dom.iconSoundOff.classList.toggle('hidden', !this.prefs.muted);
     this.dom.btnMute.setAttribute('aria-pressed', String(this.prefs.muted));
+    this._syncFullscreenUi();
     this.dom.toggleThreat.checked = Boolean(this.prefs.showThreat);
 
     for (const ctrl of [this.dom.languageControl, this.dom.helpLangControl]) {
@@ -1910,6 +1914,12 @@ class ChesscryptApp {
     }
 
     this.dom.btnMute.addEventListener('click', () => this._toggleMute());
+    if (this.dom.btnFullscreen) {
+      this.dom.btnFullscreen.addEventListener('click', () => this._toggleFullscreen());
+    }
+    const onFsChange = () => this._syncFullscreenUi();
+    document.addEventListener('fullscreenchange', onFsChange);
+    document.addEventListener('webkitfullscreenchange', onFsChange);
 
     const setDeathMode = (modeVal) => {
       const nextMode = modeVal === 'checkmate' ? 'checkmate' : 'blunder';
@@ -2760,6 +2770,83 @@ class ChesscryptApp {
     const unlockAudio = () => this.audio?.unlock?.();
     window.addEventListener('pointerdown', unlockAudio, { capture: true, passive: true });
     window.addEventListener('keydown', unlockAudio, { capture: true, passive: true });
+
+    // Prevent accidental pinch-to-zoom on iOS Safari touch devices (which ignore viewport
+    // user-scalable=no and can trap the user zoomed in on the touch-action:none board)
+    const isTouchDevice = Boolean(
+      window.matchMedia?.('(pointer: coarse)').matches ||
+      (typeof navigator !== 'undefined' && navigator.maxTouchPoints > 0)
+    );
+    if (isTouchDevice) {
+      const preventPinch = (e) => {
+        e.preventDefault();
+      };
+      document.addEventListener('gesturestart', preventPinch, { passive: false });
+      document.addEventListener('gesturechange', preventPinch, { passive: false });
+    }
+    if (this.dom.boardFrame) {
+      this.dom.boardFrame.addEventListener('touchmove', (e) => {
+        if (e.touches && e.touches.length > 1) {
+          e.preventDefault();
+        }
+      }, { passive: false });
+    }
+  }
+
+  _isFullscreenSupported() {
+    const root = document.documentElement;
+    return Boolean(
+      (document.fullscreenEnabled || document.webkitFullscreenEnabled) &&
+      (typeof root?.requestFullscreen === 'function' || typeof root?.webkitRequestFullscreen === 'function')
+    );
+  }
+
+  _isFullscreenActive() {
+    return Boolean(document.fullscreenElement || document.webkitFullscreenElement);
+  }
+
+  _syncFullscreenUi() {
+    const btn = this.dom.btnFullscreen;
+    if (!btn) return;
+    if (!this._isFullscreenSupported()) {
+      btn.classList.add('hidden');
+      return;
+    }
+    btn.classList.remove('hidden');
+    const active = this._isFullscreenActive();
+    document.documentElement.dataset.fullscreen = active ? 'true' : 'false';
+    btn.setAttribute('aria-pressed', String(active));
+    btn.title = t(active ? 'header.fullscreenExitTitle' : 'header.fullscreenEnterTitle');
+    btn.setAttribute('aria-label', t(active ? 'header.fullscreenExitAria' : 'header.fullscreenEnterAria'));
+    this.dom.iconFsEnter?.classList.toggle('hidden', active);
+    this.dom.iconFsExit?.classList.toggle('hidden', !active);
+  }
+
+  _toggleFullscreen() {
+    if (!this._isFullscreenSupported()) return;
+    try {
+      if (this._isFullscreenActive()) {
+        const exit = document.exitFullscreen || document.webkitExitFullscreen;
+        const res = exit?.call(document);
+        if (res && typeof res.catch === 'function') res.catch(() => {});
+      } else {
+        const root = document.documentElement;
+        const enter = root.requestFullscreen || root.webkitRequestFullscreen;
+        const res = enter?.call(root);
+        if (res && typeof res.catch === 'function') res.catch(() => {});
+      }
+    } catch {
+      // Ignore fullscreen gesture/policy rejections
+    }
+  }
+
+  _resetViewportScroll() {
+    try {
+      window.scrollTo?.(0, 0);
+      this.dom.appShell?.scrollTo?.(0, 0);
+    } catch {
+      // Ignore scroll reset errors in non-DOM environments
+    }
   }
 
   _clearPendingBossDelay() {
@@ -2947,6 +3034,7 @@ class ChesscryptApp {
     if (this.dom.appShell) {
       this.dom.appShell.classList.add('mode-crypt', 'crypt-battle');
     }
+    this._resetViewportScroll();
     if (this.dom.modeTabTrainer && this.dom.modeTabCrypt) {
       this.dom.modeTabTrainer.classList.remove('active');
       this.dom.modeTabTrainer.setAttribute('aria-selected', 'false');
@@ -3115,6 +3203,7 @@ class ChesscryptApp {
           if (this.dom.appShell) {
             this.dom.appShell.classList.add('mode-crypt', 'crypt-battle');
           }
+          this._resetViewportScroll();
           if (this.dom.modeTabTrainer && this.dom.modeTabCrypt) {
             this.dom.modeTabTrainer.classList.remove('active');
             this.dom.modeTabTrainer.setAttribute('aria-selected', 'false');
@@ -3151,6 +3240,7 @@ class ChesscryptApp {
       if (this.dom.appShell) {
         this.dom.appShell.classList.add('mode-crypt', 'crypt-battle');
       }
+      this._resetViewportScroll();
       if (this.dom.modeTabTrainer && this.dom.modeTabCrypt) {
         this.dom.modeTabTrainer.classList.remove('active');
         this.dom.modeTabTrainer.setAttribute('aria-selected', 'false');
@@ -3391,6 +3481,9 @@ class ChesscryptApp {
     if (this.dom.appShell) {
       this.dom.appShell.classList.toggle('mode-crypt', isCrypt);
       this.dom.appShell.classList.toggle('crypt-battle', inCryptBattle);
+    }
+    if (!isCrypt || inCryptBattle) {
+      this._resetViewportScroll();
     }
     if (this.dom.modeTabTrainer && this.dom.modeTabCrypt) {
       this.dom.modeTabTrainer.classList.toggle('active', !isCrypt);
@@ -7485,10 +7578,12 @@ class ChesscryptApp {
     const bestWithTag = pm.bestLabel
       ? (pm.bestPrincipleTag ? `${pm.bestLabel} · ${pm.bestPrincipleTag}` : pm.bestLabel)
       : null;
+    let isBackToPunishBtn = false;
     if (hasAlt) {
       if (pm.viewingAlt) {
         this.dom.pmBestHint.textContent = `◂ ${pm.primaryLabel || t('pm.back')}`;
         this.dom.pmBestHint.title = t('pm.switchPrimaryTitle');
+        isBackToPunishBtn = Boolean(pm.isBlunder);
       } else if (pm.isMissedWin) {
         this.dom.pmBestHint.textContent = pm.altLabel || (isSimple ? t('pm.yourMove') : t('pm.compareMove'));
         this.dom.pmBestHint.title = t('pm.compareTitle');
@@ -7501,10 +7596,11 @@ class ChesscryptApp {
       this.dom.pmBestHint.classList.remove('hidden');
     } else if (!pm.viewingGame && pm.bestLabel && !pm.isMissedWin) {
       if (isSimple) {
-        this.dom.pmBestHint.textContent = pm.stepIndex === 0
+        isBackToPunishBtn = pm.stepIndex === 0;
+        this.dom.pmBestHint.textContent = isBackToPunishBtn
           ? t('pm.backToPunish')
           : (pm.bestPrincipleTag ? t('pm.showBetterWithTag', { tag: pm.bestPrincipleTag }) : t('pm.showBetterMove'));
-        this.dom.pmBestHint.title = pm.stepIndex === 0 ? t('pm.showPunishTitle') : t('pm.showBetterTitle');
+        this.dom.pmBestHint.title = isBackToPunishBtn ? t('pm.showPunishTitle') : t('pm.showBetterTitle');
       } else {
         this.dom.pmBestHint.textContent = t('pm.bestStaticBtn', { best: bestWithTag });
         this.dom.pmBestHint.title = t('pm.bestStaticTitle');
@@ -7513,6 +7609,7 @@ class ChesscryptApp {
     } else {
       this.dom.pmBestHint.classList.add('hidden');
     }
+    this.dom.pmBestHint.classList.toggle('is-back-punish', isBackToPunishBtn);
 
     this._syncReplayVisualState();
 
@@ -7671,12 +7768,14 @@ class ChesscryptApp {
       pm.bestLabel &&
       !(pm.altSteps && pm.altSteps.length > 1)
     ) {
-      this.dom.pmBestHint.textContent = pm.stepIndex === 0
+      const isBack = pm.stepIndex === 0;
+      this.dom.pmBestHint.textContent = isBack
         ? t('pm.backToPunish')
         : (pm.bestPrincipleTag ? t('pm.showBetterWithTag', { tag: pm.bestPrincipleTag }) : t('pm.showBetterMove'));
-      this.dom.pmBestHint.title = pm.stepIndex === 0
+      this.dom.pmBestHint.title = isBack
         ? t('pm.showPunishTitle')
         : t('pm.showBetterTitle');
+      this.dom.pmBestHint.classList.toggle('is-back-punish', isBack);
     }
 
     this.dom.iconPmPlay.classList.toggle('hidden', pm.playing);

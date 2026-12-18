@@ -13,7 +13,7 @@
 
 import { loc } from '../data/loc.js?v=1';
 import { RELICS, RELIC_ORDER, getRelic } from '../data/relics.js?v=3';
-import { t, getLocale } from '../i18n.js?v=40';
+import { t, getLocale } from '../i18n.js?v=41';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 export const RELIC_SLOT_COUNT = 3;

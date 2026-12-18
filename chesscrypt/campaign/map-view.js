@@ -24,13 +24,13 @@ import { BOSSES, getBoss } from '../data/bosses.js?v=1';
 import { getRelic } from '../data/relics.js?v=3';
 import { getBadge } from '../data/badges.js?v=2';
 import { getCosmetic } from '../data/cosmetics.js?v=1';
-import { t, getLocale, getBossStyleMeta, pluralEn } from '../i18n.js?v=40';
+import { t, getLocale, getBossStyleMeta, pluralEn } from '../i18n.js?v=41';
 import {
   CryptLoadoutBar,
   normalizeEquippedRelics,
   hasEquippedRelic,
   isPureCryptVictory
-} from './loadout-ui.js?v=8';
+} from './loadout-ui.js?v=9';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const MAP_W = 600;

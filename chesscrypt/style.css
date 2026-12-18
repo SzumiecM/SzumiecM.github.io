@@ -98,6 +98,7 @@ body {
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
   overflow-x: hidden;
 }
 
@@ -3348,60 +3349,70 @@ html[data-mode="crypt"] #settingsModal .modal-footer {
 .pm-title-row {
   display: flex;
   align-items: center;
-  gap: 6px;
+  justify-content: space-between;
+  column-gap: 8px;
+  row-gap: 5px;
   flex-wrap: wrap;
 }
 
 .pm-badge {
   font-family: var(--font-mono);
-  font-size: 0.66rem;
-  font-weight: 700;
+  font-size: 0.7rem;
+  font-weight: 800;
   letter-spacing: 0.12em;
   text-transform: uppercase;
-  padding: 3px 8px;
-  border-radius: 5px;
-  background: var(--crimson-soft-strong);
-  border: 1px solid var(--crimson-border);
-  color: var(--crimson-pale);
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--crimson-bright);
+  white-space: nowrap;
 }
 
 .postmortem-panel.state-victory .pm-badge,
 .postmortem-panel.state-missed .pm-badge {
-  background: var(--gold-soft);
-  border-color: var(--gold-border);
-  color: var(--gold-pale);
+  background: transparent;
+  border: none;
+  color: var(--gold-bright);
 }
 
 .postmortem-panel.state-draw .pm-badge {
-  background: var(--slate-soft);
-  border-color: var(--slate-border);
+  background: transparent;
+  border: none;
   color: var(--slate-bright);
 }
 
 .pm-eval {
   font-family: var(--font-mono);
-  font-size: 0.7rem;
+  font-size: 0.72rem;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   color: var(--crimson-pale);
-  background: var(--crimson-soft);
-  border: 1px solid var(--crimson-border);
-  border-radius: 5px;
-  padding: 2px 7px;
+  opacity: 0.86;
+  background: transparent;
+  border: none;
+  padding: 0;
+  margin-right: auto;
+  white-space: nowrap;
+}
+
+.pm-eval::before {
+  content: '·';
+  margin-right: 6px;
+  opacity: 0.45;
 }
 
 .postmortem-panel.state-missed .pm-eval {
   color: var(--gold-pale);
-  background: var(--gold-soft);
-  border-color: var(--gold-border);
+  background: transparent;
+  border: none;
 }
 
 .pm-title-tools {
-  margin-left: auto;
   display: inline-flex;
   align-items: center;
   gap: 5px;
   flex-wrap: wrap;
+  min-width: 0;
 }
 
 .pm-best-btn {
@@ -3411,12 +3422,13 @@ html[data-mode="crypt"] #settingsModal .modal-footer {
   color: var(--gold-pale);
   background: var(--gold-soft);
   border: 1px solid var(--gold-border);
-  border-radius: 6px;
+  border-radius: 7px;
   padding: 3px 8px;
   cursor: pointer;
   text-align: left;
   white-space: normal;
   line-height: 1.28;
+  box-shadow: inset 0 1px 0 rgba(255, 240, 200, 0.1);
   transition: background 0.15s ease, border-color 0.15s ease;
 }
 
@@ -3425,16 +3437,30 @@ html[data-mode="crypt"] #settingsModal .modal-footer {
   border-color: var(--gold-border-strong);
 }
 
+.pm-best-btn.is-back-punish {
+  color: var(--crimson-pale);
+  background: var(--crimson-soft);
+  border-color: var(--crimson-border);
+  box-shadow: inset 0 1px 0 rgba(255, 196, 196, 0.1);
+}
+
+.pm-best-btn.is-back-punish:hover {
+  background: var(--crimson-soft-strong);
+  border-color: var(--crimson-border-strong);
+}
+
 .pm-view-btn {
   font-family: var(--font-mono);
   font-size: 0.7rem;
   font-weight: 600;
-  color: var(--text-sub);
+  color: var(--text-main);
   background: var(--bg-elevated);
-  border: 1px solid var(--border-subtle);
-  border-radius: 6px;
+  border: 1px solid var(--border-strong);
+  border-radius: 7px;
   padding: 3px 8px;
   cursor: pointer;
+  white-space: nowrap;
+  box-shadow: inset 0 1px 0 var(--border-hairline);
   transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
 }
 
@@ -4143,6 +4169,8 @@ html[data-mode="crypt"] #settingsModal .modal-footer {
 }
 
 .legal-strip {
+  position: relative;
+  z-index: 2;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -4151,7 +4179,7 @@ html[data-mode="crypt"] #settingsModal .modal-footer {
   font-family: var(--font-mono);
   font-size: 0.68rem;
   color: var(--text-dim);
-  padding-top: 2px;
+  padding-top: 4px;
 }
 
 .legal-strip a {
@@ -5627,8 +5655,9 @@ html[data-mode="crypt"] #settingsModal .modal-footer {
     height: 17px;
   }
 
-  /* Promote Fight Stage & Footer Children Directly Into Unified Grid */
-  .fight-stage {
+  /* Promote Fight Stage, Board Slot & Footer Children Directly Into Unified Grid */
+  .fight-stage,
+  .board-slot {
     display: contents;
   }
 
@@ -6204,21 +6233,109 @@ html[data-mode="crypt"] #settingsModal .modal-footer {
 
 /* =========================================================
    MOBILE & COMPACT VIEWPORTS (< 960px)
-   Replay height-shrinking strictly scoped below 960px
+   Exact container-query flex layout: sizes the board to the exact
+   remaining height in both Trainer and Crypt (live & replay) while
+   keeping html/body natively scrollable for pull-to-refresh and
+   browser address-bar reveal.
    ========================================================= */
-@media (max-width: 959px) and (orientation: landscape) and (max-height: 760px) {
-  .board-frame {
-    width: min(100%, calc(100dvh - 196px), 540px);
-  }
-}
-
 @media (max-width: 959px) {
+  .app-shell:not(.mode-crypt),
+  .app-shell.crypt-battle {
+    height: 100dvh;
+    min-height: 100dvh;
+  }
+
+  /* Internal Crypt Map scrolling on mobile so browsing the Map never collapses
+     the browser's URL bar before entering a fight (no surprise fullscreen jump). */
+  .app-shell.mode-crypt:not(.crypt-battle) {
+    height: 100dvh;
+    overflow-y: auto;
+    overflow-x: hidden;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .app-shell.mode-crypt:not(.crypt-battle) > .hud-header,
+  .app-shell.mode-crypt:not(.crypt-battle) > .crypt-shell,
+  .app-shell.mode-crypt:not(.crypt-battle) > .legal-strip {
+    flex: 0 0 auto;
+  }
+
+  /* Clear front-camera cutouts, rounded top corners, and bottom gesture bar in mobile fullscreen */
+  html[data-fullscreen="true"] .app-shell,
+  :fullscreen .app-shell {
+    padding-top: max(36px, calc(env(safe-area-inset-top, 0px) + 12px));
+    padding-bottom: max(22px, calc(env(safe-area-inset-bottom, 0px) + 10px));
+    padding-left: max(12px, env(safe-area-inset-left, 0px));
+    padding-right: max(12px, env(safe-area-inset-right, 0px));
+  }
+
+  .app-shell:not(.mode-crypt) .hud-header,
+  .app-shell.crypt-battle .hud-header,
+  .app-shell:not(.mode-crypt) .status-footer,
+  .app-shell.crypt-battle .status-footer,
+  .app-shell:not(.mode-crypt) .coffee-banner,
+  .app-shell.crypt-battle .coffee-banner,
+  .app-shell:not(.mode-crypt) .legal-strip,
+  .app-shell.crypt-battle .legal-strip {
+    flex: 0 0 auto;
+  }
+
+  .app-shell:not(.mode-crypt) .fight-stage,
+  .app-shell.crypt-battle .fight-stage {
+    flex: 1 1 0;
+    min-height: 0;
+  }
+
+  .fight-stage > .boss-bar,
+  .rail-center-slot > * {
+    flex: 0 0 auto;
+  }
+
+  /* During mobile Replay, the top header pill already shows live Maia-3 loading % —
+     hide the duplicate progress bar so neither Trainer nor Crypt shifts or resizes on load. */
+  .app-shell.replay-mode #loadProgressWrap {
+    display: none;
+  }
+
+  .board-slot {
+    flex: 1 1 0;
+    min-height: 224px;
+    width: 100%;
+    container-type: size;
+    display: grid;
+    place-items: center;
+  }
+
+  .app-shell.replay-mode .board-slot {
+    min-height: 214px;
+  }
+
+  @media (max-height: 559px) {
+    .app-shell:not(.mode-crypt),
+    .app-shell.crypt-battle {
+      height: auto;
+    }
+
+    .board-slot {
+      min-height: 280px;
+    }
+  }
+
   .board-frame {
-    width: min(100%, calc(100dvh - 216px - env(safe-area-inset-bottom, 0px)), 588px);
+    width: min(100cqw, calc(100cqh - 36px), 588px);
+    margin: 0;
+  }
+
+  .board-frame:has(#vitalityHud.hidden) {
+    width: min(100cqw, calc(100cqh - 4px), 588px);
   }
 
   .board-frame.replay-active {
-    width: min(100%, max(220px, calc(100dvh - 422px - env(safe-area-inset-bottom, 0px))));
+    width: min(100cqw, calc(100cqh - 56px), 588px);
+  }
+
+  .board-frame.replay-active:has(#vitalityHud.hidden) {
+    width: min(100cqw, calc(100cqh - 28px), 588px);
   }
 
   /* Mobile Crypt Battle HUD: clean 2-row Boss vs. Player separation (zero name truncation,
@@ -6293,32 +6410,106 @@ html[data-mode="crypt"] #settingsModal .modal-footer {
     margin-left: auto;
   }
 
-  .app-shell.crypt-battle .board-frame {
-    width: min(100%, calc(100dvh - 246px - env(safe-area-inset-bottom, 0px)), 588px);
+  /* Mobile Post-Mortem: grounded shadow + balanced symmetric action grid (zero orphan buttons) */
+  .postmortem-panel {
+    box-shadow: inset 0 1px 0 var(--border-hairline), 0 6px 18px rgba(0, 0, 0, 0.34);
   }
 
-  .app-shell.crypt-battle .board-frame.replay-active {
-    width: min(100%, max(188px, calc(100dvh - 476px - env(safe-area-inset-bottom, 0px))));
-  }
-}
-
-/* Below 680px, the Mode Switcher occupies a compact 32px second row in .hud-header:
-   reserve +38px in mobile board height budgets so Trainer & Replay fit 100dvh with zero minimal scroll. */
-@media (max-width: 679px) {
-  .board-frame {
-    width: min(100%, calc(100dvh - 254px - env(safe-area-inset-bottom, 0px)), 588px);
+  .pm-actions {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 6px;
+    padding-top: 4px;
   }
 
-  .board-frame.replay-active {
-    width: min(100%, max(216px, calc(100dvh - 466px - env(safe-area-inset-bottom, 0px))));
+  .pm-actions .pm-btn {
+    width: 100%;
+    min-width: 0;
+    margin-left: 0;
+    white-space: nowrap;
+    overflow: hidden;
   }
 
-  .app-shell.crypt-battle .board-frame {
-    width: min(100%, calc(100dvh - 284px - env(safe-area-inset-bottom, 0px)), 588px);
+  .pm-actions .pm-btn > span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
-  .app-shell.crypt-battle .board-frame.replay-active {
-    width: min(100%, max(180px, calc(100dvh - 514px - env(safe-area-inset-bottom, 0px))));
+  .pm-actions #btnPmResume { order: 1; grid-column: span 3; }
+  .pm-actions #btnPmRollback { order: 2; grid-column: span 3; }
+  .pm-actions #btnPmRestart { order: 3; grid-column: span 3; }
+  .pm-actions #btnPmCryptMap { order: 4; grid-column: span 3; }
+  .pm-actions #btnPmCopy { order: 5; grid-column: span 3; }
+
+  /* 5-button Crypt Heavy Hit: 2 survival decisions on Row 1, 3 utilities on Row 2
+     (4-button Crypt Missed Win has #btnPmRestart.hidden and falls into the clean 2x2 default) */
+  .pm-actions:has(#btnPmResume:not(.hidden)):has(#btnPmRestart:not(.hidden)):has(#btnPmCryptMap:not(.hidden)) #btnPmRestart,
+  .pm-actions:has(#btnPmResume:not(.hidden)):has(#btnPmRestart:not(.hidden)):has(#btnPmCryptMap:not(.hidden)) #btnPmCryptMap,
+  .pm-actions:has(#btnPmResume:not(.hidden)):has(#btnPmRestart:not(.hidden)):has(#btnPmCryptMap:not(.hidden)) #btnPmCopy {
+    grid-column: span 2;
+    padding-left: 6px;
+    padding-right: 6px;
+  }
+
+  /* 3-button Crypt Victory / Draw: single balanced 3-column row */
+  .pm-actions:has(#btnPmResume.hidden):has(#btnPmRollback.hidden):has(#btnPmCryptMap:not(.hidden)) #btnPmCryptMap {
+    order: 1;
+    grid-column: span 2;
+    padding-left: 6px;
+    padding-right: 6px;
+  }
+  .pm-actions:has(#btnPmResume.hidden):has(#btnPmRollback.hidden):has(#btnPmCryptMap:not(.hidden)) #btnPmRestart {
+    order: 2;
+    grid-column: span 2;
+    padding-left: 6px;
+    padding-right: 6px;
+  }
+  .pm-actions:has(#btnPmResume.hidden):has(#btnPmRollback.hidden):has(#btnPmCryptMap:not(.hidden)) #btnPmCopy {
+    order: 3;
+    grid-column: span 2;
+    padding-left: 6px;
+    padding-right: 6px;
+  }
+
+  /* 3-button Trainer Missed Win: single balanced 3-column row (Resume, Rollback, Copy) */
+  .pm-actions:has(#btnPmResume:not(.hidden)):has(#btnPmRollback:not(.hidden)):has(#btnPmRestart.hidden):has(#btnPmCryptMap.hidden) #btnPmResume {
+    order: 1;
+    grid-column: span 2;
+    padding-left: 6px;
+    padding-right: 6px;
+  }
+  .pm-actions:has(#btnPmResume:not(.hidden)):has(#btnPmRollback:not(.hidden)):has(#btnPmRestart.hidden):has(#btnPmCryptMap.hidden) #btnPmRollback {
+    order: 2;
+    grid-column: span 2;
+    padding-left: 6px;
+    padding-right: 6px;
+  }
+  .pm-actions:has(#btnPmResume:not(.hidden)):has(#btnPmRollback:not(.hidden)):has(#btnPmRestart.hidden):has(#btnPmCryptMap.hidden) #btnPmCopy {
+    order: 3;
+    grid-column: span 2;
+    padding-left: 6px;
+    padding-right: 6px;
+  }
+
+  /* 3-button Trainer Blunder / Bled Out: single balanced 3-column row */
+  .pm-actions:has(#btnPmResume.hidden):has(#btnPmRollback:not(.hidden)):has(#btnPmCryptMap.hidden) #btnPmRollback {
+    order: 1;
+    grid-column: span 2;
+    padding-left: 6px;
+    padding-right: 6px;
+  }
+  .pm-actions:has(#btnPmResume.hidden):has(#btnPmRollback:not(.hidden)):has(#btnPmCryptMap.hidden) #btnPmCopy {
+    order: 2;
+    grid-column: span 2;
+    padding-left: 6px;
+    padding-right: 6px;
+  }
+  .pm-actions:has(#btnPmResume.hidden):has(#btnPmRollback:not(.hidden)):has(#btnPmCryptMap.hidden) #btnPmRestart {
+    order: 3;
+    grid-column: span 2;
+    padding-left: 6px;
+    padding-right: 6px;
   }
 }
 
@@ -6329,6 +6520,7 @@ html[data-mode="crypt"] #settingsModal .modal-footer {
   }
 
   .app-shell.replay-mode {
+    padding-bottom: calc(6px + env(safe-area-inset-bottom, 0px));
     gap: 5px;
   }
 
@@ -6371,16 +6563,21 @@ html[data-mode="crypt"] #settingsModal .modal-footer {
   }
 
   html[data-mode="crypt"][data-crypt-view="battle"] .hud-top-row {
-    column-gap: 6px;
+    column-gap: 5px;
   }
 
   html[data-mode="crypt"][data-crypt-view="battle"] .header-icons {
-    gap: 4px;
+    gap: 3px;
   }
 
   html[data-mode="crypt"][data-crypt-view="battle"] .icon-btn {
-    width: 32px;
-    height: 32px;
+    width: 30px;
+    height: 30px;
+  }
+
+  html[data-mode="crypt"][data-crypt-view="battle"] .icon-btn svg {
+    width: 15px;
+    height: 15px;
   }
 
   .boss-bar {
@@ -6486,23 +6683,42 @@ html[data-mode="crypt"] #settingsModal .modal-footer {
   }
 
   .board-frame {
+    width: min(100cqw, calc(100cqh - 30px), 588px);
     padding: 5px;
     border-radius: 11px;
     gap: 4px;
   }
 
+  .board-frame:has(#vitalityHud.hidden) {
+    width: min(100cqw, calc(100cqh - 4px), 588px);
+  }
+
   .board-frame.replay-active {
-    width: min(100%, max(216px, calc(100dvh - 468px - env(safe-area-inset-bottom, 0px))));
+    width: min(100cqw, calc(100cqh - 50px), 588px);
     padding: 0 4px 4px;
   }
 
-  .app-shell.crypt-battle .board-frame.replay-active {
-    width: min(100%, max(176px, calc(100dvh - 520px - env(safe-area-inset-bottom, 0px))));
+  .board-frame.replay-active:has(#vitalityHud.hidden) {
+    width: min(100cqw, calc(100cqh - 24px), 588px);
+  }
+
+  .app-shell.crypt-battle.replay-mode .boss-bar {
+    gap: 3px;
   }
 
   .app-shell.replay-mode .postmortem-panel {
+    padding: 9px 11px;
+    gap: 6px;
+  }
+
+  .app-shell.crypt-battle.replay-mode .postmortem-panel {
     padding: 8px 10px;
     gap: 5px;
+  }
+
+  .app-shell.crypt-battle.replay-mode .pm-btn {
+    padding-top: 6px;
+    padding-bottom: 6px;
   }
 
   .replay-banner {
@@ -6540,31 +6756,80 @@ html[data-mode="crypt"] #settingsModal .modal-footer {
   }
 
   .postmortem-panel {
-    padding: 9px 10px;
+    padding: 10px 11px;
     gap: 7px;
     border-radius: 10px;
   }
 
   .pm-head {
-    gap: 4px;
+    gap: 5px;
+  }
+
+  .pm-title-row {
+    display: grid;
+    grid-template-columns: minmax(0, auto) minmax(0, 1fr) auto;
+    align-items: center;
+    column-gap: 6px;
+    row-gap: 5px;
+  }
+
+  .pm-title-tools {
+    display: contents;
+  }
+
+  .pm-badge {
+    grid-column: 1;
+    grid-row: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .pm-eval {
+    grid-column: 2;
+    grid-row: 1;
+    margin-right: 0;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .pm-view-btn {
+    grid-column: 3;
+    grid-row: 1;
+    justify-self: end;
+    margin-left: 0;
+  }
+
+  .pm-best-btn {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    justify-self: start;
+    max-width: 100%;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   .pm-badge,
-  .pm-eval,
+  .pm-eval {
+    font-size: 0.68rem;
+  }
+
   .pm-best-btn,
   .pm-view-btn {
-    font-size: 0.64rem;
-    padding: 2px 6px;
+    font-size: 0.67rem;
+    padding: 3px 7px;
   }
 
   .pm-headline {
-    font-size: 0.78rem;
+    font-size: 0.84rem;
     line-height: 1.34;
   }
 
   .pm-steps-toggle {
-    font-size: 0.65rem;
-    padding: 3px 7px;
+    font-size: 0.7rem;
+    padding: 4px 8px;
   }
 
   .pm-replay-collapse.is-collapsed {
@@ -6572,27 +6837,27 @@ html[data-mode="crypt"] #settingsModal .modal-footer {
   }
 
   .pm-replay {
-    gap: 4px;
+    gap: 5px;
     padding-top: 5px;
   }
 
   .pm-replay-bar {
-    gap: 4px;
+    gap: 5px;
   }
 
   .pm-caption {
-    font-size: 0.67rem;
+    font-size: 0.73rem;
     line-height: 1.28;
     min-height: 2.56em;
   }
 
   .pm-ctrl-btn {
-    width: 28px;
-    height: 25px;
+    width: 30px;
+    height: 27px;
   }
 
   .pm-ctrl-play {
-    width: 32px;
+    width: 34px;
   }
 
   .pm-compact-beat {
@@ -6601,28 +6866,40 @@ html[data-mode="crypt"] #settingsModal .modal-footer {
   }
 
   .pm-compact-beat .pm-compact-play {
-    width: 30px;
-    height: 25px;
+    width: 32px;
+    height: 27px;
   }
 
   .pm-compact-counter {
-    font-size: 0.64rem;
+    font-size: 0.68rem;
   }
 
   .pm-chip {
-    font-size: 0.67rem;
-    padding: 3px 6px;
+    font-size: 0.73rem;
+    padding: 3px 7px;
   }
 
   .pm-actions {
-    gap: 5px;
-    padding-top: 2px;
+    gap: 6px;
+    padding-top: 3px;
   }
 
   .pm-btn {
-    padding: 5px 9px;
-    font-size: 0.69rem;
+    padding: 7px 9px;
+    font-size: 0.74rem;
+    gap: 5px;
+  }
+
+  .pm-actions:has(#btnPmResume:not(.hidden)):has(#btnPmRestart:not(.hidden)):has(#btnPmCryptMap:not(.hidden)) #btnPmRestart,
+  .pm-actions:has(#btnPmResume:not(.hidden)):has(#btnPmRestart:not(.hidden)):has(#btnPmCryptMap:not(.hidden)) #btnPmCryptMap,
+  .pm-actions:has(#btnPmResume:not(.hidden)):has(#btnPmRestart:not(.hidden)):has(#btnPmCryptMap:not(.hidden)) #btnPmCopy,
+  .pm-actions:has(#btnPmResume.hidden):has(#btnPmRollback.hidden):has(#btnPmCryptMap:not(.hidden)) .pm-btn,
+  .pm-actions:has(#btnPmResume.hidden):has(#btnPmRollback:not(.hidden)):has(#btnPmCryptMap.hidden) .pm-btn,
+  .pm-actions:has(#btnPmResume:not(.hidden)):has(#btnPmRollback:not(.hidden)):has(#btnPmRestart.hidden):has(#btnPmCryptMap.hidden) .pm-btn {
+    font-size: 0.7rem;
     gap: 4px;
+    padding-left: 5px;
+    padding-right: 5px;
   }
 
   .coffee-banner {
@@ -6636,10 +6913,10 @@ html[data-mode="crypt"] #settingsModal .modal-footer {
   }
 
   .legal-strip {
-    font-size: 0.6rem;
-    line-height: 1.25;
+    font-size: 0.62rem;
+    line-height: 1.3;
     gap: 4px;
-    padding-top: 0;
+    padding-top: 4px;
   }
 
   .boss-roster-grid,
