@@ -15,9 +15,9 @@
  *    `openingBook` nor `blunderFilterCp` is supplied.
  */
 
-import { START_FEN } from '../chess.js';
+import { START_FEN } from '../chess.js?v=1';
 import { Maia3Engine, computeBossMoveTags } from '../maia.js?v=8';
-import { StockfishJudge, evalForColor } from '../judge.js?v=6';
+import { StockfishJudge, evalForColor } from '../judge.js?v=7';
 
 const DEFAULT_BOOK_MAX_PLIES = 6;
 const UCI_MOVE_RE = /^[a-h][1-8][a-h][1-8][qrbn]?$/i;

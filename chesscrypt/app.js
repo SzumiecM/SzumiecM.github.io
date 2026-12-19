@@ -6,14 +6,14 @@
  * (blunder | checkmate), No-Hit streaks, and localStorage autosave/ledger.
  */
 
-import { Chess, START_FEN } from './chess.js';
-import { SoulsBoard } from './board.js?v=45';
+import { Chess, START_FEN } from './chess.js?v=1';
+import { SoulsBoard } from './board.js?v=46';
 import { SoulsAudio } from './audio.js?v=8';
 import { computeBossMoveTags } from './maia.js?v=8';
-import { evalForColor, evalWinProb, detectBlunder } from './judge.js?v=6';
+import { evalForColor, evalWinProb, detectBlunder } from './judge.js?v=7';
 import { SaveStore, STORAGE_KEYS, MAX_IMPORT_BYTES } from './adapters/save-store.js?v=3';
 import { AchievementBus, computeCrestTier } from './adapters/achievement-bus.js?v=3';
-import { EngineAdapter } from './adapters/engine-adapter.js?v=3';
+import { EngineAdapter } from './adapters/engine-adapter.js?v=4';
 import { loc } from './data/loc.js?v=1';
 import { isNodeUnlocked } from './data/sectors.js?v=1';
 import { getBoss } from './data/bosses.js?v=1';
@@ -42,7 +42,7 @@ import {
   evaluateRiposteEarned,
   hasImmediateTacticalRefutation,
   formatGameSummaryForClipboard
-} from './explainer.js?v=42';
+} from './explainer.js?v=43';
 import {
   BOSS_ROSTER,
   BOSS_STYLE_IDS,
@@ -327,6 +327,17 @@ class ChesscryptApp {
       this._flushPendingCoffeeThanks();
     }
     this._bootEngines();
+    this._registerServiceWorker();
+  }
+
+  _registerServiceWorker() {
+    if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return;
+    if (typeof location === 'undefined' || location.protocol === 'file:') return;
+    try {
+      navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).catch(() => {});
+    } catch {
+      // Ignore restricted contexts where Service Workers are unavailable
+    }
   }
 
   _cacheDom() {

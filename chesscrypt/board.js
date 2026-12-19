@@ -6,7 +6,7 @@
  * inline promotion picker, and crisp SVG arrows (punishment, best, threat).
  */
 
-import { algebraicToSq, sqToAlgebraic } from './chess.js';
+import { algebraicToSq, sqToAlgebraic } from './chess.js?v=1';
 import { t, pieceForm } from './i18n.js?v=41';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';

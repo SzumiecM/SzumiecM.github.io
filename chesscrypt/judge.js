@@ -10,7 +10,7 @@
  * compiled into ./vendor/ (clearly indicated in UI).
  */
 
-import { Chess } from './chess.js';
+import { Chess } from './chess.js?v=1';
 
 const STOCKFISH_WORKER_URL = './stockfish-worker.js?v=2';
 const STOCKFISH_WASM_URL = './vendor/stockfish-19-lite-single.wasm';

@@ -7,7 +7,7 @@
  * + AI-ready clipboard export.
  */
 
-import { Chess, sqToAlgebraic, oppositeColor } from './chess.js';
+import { Chess, sqToAlgebraic, oppositeColor } from './chess.js?v=1';
 import {
   getLocale,
   normalizeLocale,
