@@ -6,9 +6,9 @@
  *   ../chess.js, ../maia.js (+ maia-worker.js), ../judge.js (+ stockfish-worker.js).
  */
 
-import { Chess, START_FEN } from '../chess.js';
+import { Chess, START_FEN } from '../chess.js?v=1';
 import { Maia3Engine, MOVE_TAG, computeBossMoveTags } from '../maia.js?v=8';
-import { StockfishJudge, evalForColor } from '../judge.js?v=6';
+import { StockfishJudge, evalForColor } from '../judge.js?v=9';
 
 const ELO_TIERS = [800, 1200, 1800];
 const MODES = ['neutral', 'relentless', 'trickster', 'steadfast', 'schemer'];

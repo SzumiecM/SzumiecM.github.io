@@ -15,7 +15,7 @@ const CACHE_NAME = 'chesscrypt-maia3-v1';
 const STOCKFISH_WASM_VERSION = 'ee4f115bdb2d32ca';
 
 (function installStockfishWasmCache() {
-  if (typeof self.fetch !== 'function' || typeof caches === 'undefined') return;
+  if (typeof self.fetch !== 'function') return;
 
   const origFetch = self.fetch.bind(self);
   const hashTarget = decodeURIComponent((self.location.hash || '').slice(1).split(',')[0] || '');
@@ -62,14 +62,16 @@ const STOCKFISH_WASM_VERSION = 'ee4f115bdb2d32ca';
     }
 
     let cache = null;
-    try {
-      cache = await caches.open(CACHE_NAME);
-      const cached = await cache.match(wasmCacheKey);
-      if (cached && cached.ok) {
-        return ensureWasmContentType(cached);
+    if (typeof caches !== 'undefined') {
+      try {
+        cache = await caches.open(CACHE_NAME);
+        const cached = await cache.match(wasmCacheKey);
+        if (cached && cached.ok) {
+          return ensureWasmContentType(cached);
+        }
+      } catch {
+        cache = null;
       }
-    } catch {
-      cache = null;
     }
 
     const res = await origFetch(wasmUrl.href, init);

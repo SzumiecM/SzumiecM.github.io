@@ -133,27 +133,40 @@ async function collectActiveAppUrls(cache) {
   return active;
 }
 
-async function pruneAppCache(cache) {
-  try {
-    const keys = await cache.keys();
-    if (keys.length <= MAX_APP_CACHE_ENTRIES) return;
-    const activeUrls = await collectActiveAppUrls(cache);
-    // Avoid blind FIFO eviction if the cached HTML asset list is unavailable
-    if (!activeUrls) return;
-    let excess = keys.length - MAX_APP_CACHE_ENTRIES;
-    for (const req of keys) {
-      if (excess <= 0) break;
-      if (isProtectedAppKey(req.url) || activeUrls.has(req.url)) continue;
-      await cache.delete(req);
-      excess -= 1;
+let activePrunePromise = null;
+
+function pruneAppCache(cache) {
+  if (activePrunePromise) return activePrunePromise;
+  activePrunePromise = (async () => {
+    try {
+      const keys = await cache.keys();
+      if (keys.length <= MAX_APP_CACHE_ENTRIES) return;
+      const activeUrls = await collectActiveAppUrls(cache);
+      // Avoid blind FIFO eviction if the cached HTML asset list is unavailable
+      if (!activeUrls) return;
+      let excess = keys.length - MAX_APP_CACHE_ENTRIES;
+      for (const req of keys) {
+        if (excess <= 0) break;
+        if (isProtectedAppKey(req.url) || activeUrls.has(req.url)) continue;
+        await cache.delete(req);
+        excess -= 1;
+      }
+    } catch {
+      // Best-effort cache bound
+    } finally {
+      activePrunePromise = null;
     }
-  } catch {
-    // Best-effort cache bound
-  }
+  })();
+  return activePrunePromise;
 }
 
 function isCacheableResponse(res) {
-  return Boolean(res && res.ok && (res.type === 'basic' || res.type === 'default'));
+  return Boolean(
+    res &&
+    res.status === 200 &&
+    !res.redirected &&
+    (res.type === 'basic' || res.type === 'default')
+  );
 }
 
 async function safeCacheFetch(cache, urlHref, fetchOpts) {
@@ -280,7 +293,7 @@ async function networkFirst(request, cacheName, cacheKey, fallbackKeys = []) {
   }
 }
 
-async function cacheFirst(request, cacheName, cacheKey, shouldPrune = false) {
+async function cacheFirst(request, cacheName, cacheKey, onPut = null) {
   const cache = await caches.open(cacheName);
   const cached = await cache.match(cacheKey);
   if (cached) return cached;
@@ -288,8 +301,8 @@ async function cacheFirst(request, cacheName, cacheKey, shouldPrune = false) {
   const res = await fetch(request);
   if (isCacheableResponse(res)) {
     await cache.put(cacheKey, res.clone());
-    if (shouldPrune) {
-      await pruneAppCache(cache);
+    if (typeof onPut === 'function') {
+      onPut(cache);
     }
   }
   return res;
@@ -317,8 +330,10 @@ self.addEventListener('fetch', (event) => {
   // continue owning them exclusively inside `chesscrypt-maia3-v1` (zero 27 MB x2 duplication)
   if (LARGE_BINARY_RE.test(relPath)) return;
 
-  // 1. Navigation / index.html (`./`) — Network-first with offline fallback
-  if (request.mode === 'navigate' || relPath === '' || relPath === 'index.html') {
+  // 1. Entrypoint HTML (`./` / `index.html`) — Network-first with offline fallback
+  // Strictly scoped to root/index.html so navigating to other in-scope files (e.g. tools/ or LICENSE)
+  // never overwrites the cached app shell.
+  if (relPath === '' || relPath === 'index.html') {
     const rootHref = new URL('./', SCOPE_URL).href;
     const indexHref = new URL('./index.html', SCOPE_URL).href;
     event.respondWith(networkFirst(request, APP_CACHE, rootHref, [indexHref]));
@@ -340,18 +355,23 @@ self.addEventListener('fetch', (event) => {
 
   // 4. Lightweight vendor glue scripts (.js / .mjs) — Cache-first in VENDOR_CACHE
   if (relPath.startsWith('vendor/') && VENDOR_SCRIPT_RE.test(relPath)) {
-    event.respondWith(cacheFirst(request, VENDOR_CACHE, url.href, false));
+    event.respondWith(cacheFirst(request, VENDOR_CACHE, url.href));
     return;
   }
 
   // 5. Same-origin ?v= versioned app assets (.js / .css / .svg) — Cache-first by exact full URL
   if (!relPath.startsWith('vendor/') && url.searchParams.has('v') && VERSIONED_APP_EXT_RE.test(relPath)) {
-    event.respondWith(cacheFirst(request, APP_CACHE, url.href, true));
+    let pruneTask = Promise.resolve();
+    const responsePromise = cacheFirst(request, APP_CACHE, url.href, (cache) => {
+      pruneTask = pruneAppCache(cache);
+    });
+    event.respondWith(responsePromise);
+    event.waitUntil(responsePromise.then(() => pruneTask, () => {}));
     return;
   }
 
   // 6. PWA raster icons (./icons/*.png) — Cache-first in APP_CACHE
   if (ICON_PNG_RE.test(relPath)) {
-    event.respondWith(cacheFirst(request, APP_CACHE, url.href, false));
+    event.respondWith(cacheFirst(request, APP_CACHE, url.href));
   }
 });

@@ -12,7 +12,7 @@
 
 import { Chess } from './chess.js?v=1';
 
-const STOCKFISH_WORKER_URL = './stockfish-worker.js?v=3';
+const STOCKFISH_WORKER_URL = './stockfish-worker.js?v=4';
 const STOCKFISH_WASM_URL = './vendor/stockfish-19-lite-single.wasm';
 
 function parseUciInfo(line) {
