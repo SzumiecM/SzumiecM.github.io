@@ -10,10 +10,10 @@ import { Chess, START_FEN } from './chess.js?v=1';
 import { SoulsBoard } from './board.js?v=46';
 import { SoulsAudio } from './audio.js?v=8';
 import { computeBossMoveTags } from './maia.js?v=8';
-import { evalForColor, evalWinProb, detectBlunder } from './judge.js?v=7';
+import { evalForColor, evalWinProb, detectBlunder } from './judge.js?v=8';
 import { SaveStore, STORAGE_KEYS, MAX_IMPORT_BYTES } from './adapters/save-store.js?v=3';
 import { AchievementBus, computeCrestTier } from './adapters/achievement-bus.js?v=3';
-import { EngineAdapter } from './adapters/engine-adapter.js?v=4';
+import { EngineAdapter } from './adapters/engine-adapter.js?v=5';
 import { loc } from './data/loc.js?v=1';
 import { isNodeUnlocked } from './data/sectors.js?v=1';
 import { getBoss } from './data/bosses.js?v=1';
@@ -327,12 +327,13 @@ class ChesscryptApp {
       this._flushPendingCoffeeThanks();
     }
     this._bootEngines();
-    this._registerServiceWorker();
   }
 
   _registerServiceWorker() {
+    if (this._swRegistered) return;
     if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return;
     if (typeof location === 'undefined' || location.protocol === 'file:') return;
+    this._swRegistered = true;
     try {
       navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).catch(() => {});
     } catch {
@@ -3773,10 +3774,11 @@ class ChesscryptApp {
     this.judgeBootPromise = judgeP;
     this.maiaBootPromise = maiaP;
 
-    Promise.all([maiaP, judgeP]).then(() => {
+    Promise.allSettled([maiaP, judgeP]).then(() => {
       this.enginesBooted = true;
       this._updateEngineDiagnostics();
       this._syncFooterButtons();
+      this._registerServiceWorker();
     });
 
     // Progressive unlock: never block Move 1 as White (or any player-to-move turn)

@@ -25,6 +25,9 @@ const STOCKFISH_WASM_VERSION = 'ee4f115bdb2d32ca';
   );
   const wasmBaseUrl = `${wasmUrl.origin}${wasmUrl.pathname}`;
   const wasmCacheKey = `${wasmBaseUrl}?v=${STOCKFISH_WASM_VERSION}`;
+  // Chromium strips #hash from self.location.href when serving a Worker from SW Cache,
+  // causing unmodified stockfish-19-lite-single.js to fall back to <worker>.wasm.
+  const fallbackWasmPath = self.location.pathname.replace(/\.js$/i, '.wasm');
 
   function ensureWasmContentType(res) {
     const ct = res.headers.get('content-type') || '';
@@ -51,7 +54,10 @@ const STOCKFISH_WASM_VERSION = 'ee4f115bdb2d32ca';
       return origFetch(input, init);
     }
 
-    if (reqUrl.origin !== wasmUrl.origin || reqUrl.pathname !== wasmUrl.pathname) {
+    const isTargetWasm =
+      reqUrl.origin === wasmUrl.origin &&
+      (reqUrl.pathname === wasmUrl.pathname || reqUrl.pathname === fallbackWasmPath);
+    if (!isTargetWasm) {
       return origFetch(input, init);
     }
 
@@ -66,7 +72,7 @@ const STOCKFISH_WASM_VERSION = 'ee4f115bdb2d32ca';
       cache = null;
     }
 
-    const res = await origFetch(input, init);
+    const res = await origFetch(wasmUrl.href, init);
     if (res.ok && cache) {
       const clone = res.clone();
       clone.arrayBuffer()
