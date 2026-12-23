@@ -1,0 +1,12 @@
+{
+  "name": "chesscrypt-e2e",
+  "private": true,
+  "type": "module",
+  "description": "Isolated Playwright browser E2E harness for Chess Crypt (kept strictly outside chesscrypt/).",
+  "scripts": {
+    "test": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.51.1"
+  }
+}

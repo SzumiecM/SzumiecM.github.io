@@ -1,0 +1,132 @@
+{
+  "format": "chesscrypt-save-backup",
+  "schemaVersion": 1,
+  "exportedAt": "2026-01-01T00:00:00.000Z",
+  "keys": {
+    "chesscrypt_campaign_v1": {
+      "schemaVersion": 1,
+      "activeMode": "crypt",
+      "lastSectorId": "outer_nave",
+      "unlockedNodes": [
+        "hollow_pawn",
+        "crypt_knight",
+        "ashen_ambush",
+        "cathedral_bishop",
+        "iron_rook",
+        "choir_inquisitor",
+        "mirror_wraith"
+      ],
+      "nodeMastery": {
+        "hollow_pawn": {
+          "slain": true,
+          "shadow": true,
+          "pure": true,
+          "firstClearColor": "w",
+          "attempts": 2,
+          "bestStreak": 20
+        },
+        "crypt_knight": {
+          "slain": true,
+          "shadow": false,
+          "pure": true,
+          "firstClearColor": "w",
+          "attempts": 2,
+          "bestStreak": 17
+        },
+        "ashen_ambush": {
+          "slain": true,
+          "shadow": false,
+          "pure": false,
+          "firstClearColor": "b",
+          "attempts": 3,
+          "bestStreak": 15
+        },
+        "cathedral_bishop": {
+          "slain": true,
+          "shadow": false,
+          "pure": false,
+          "firstClearColor": "w",
+          "attempts": 2,
+          "bestStreak": 19
+        },
+        "iron_rook": {
+          "slain": true,
+          "shadow": false,
+          "pure": false,
+          "firstClearColor": "b",
+          "attempts": 3,
+          "bestStreak": 21
+        },
+        "choir_inquisitor": {
+          "slain": true,
+          "shadow": false,
+          "pure": false,
+          "firstClearColor": "w",
+          "attempts": 4,
+          "bestStreak": 24
+        }
+      },
+      "flaskMaxCharges": 2,
+      "unlockedRelics": [
+        "hourglass",
+        "piece_omen",
+        "seekers_lens",
+        "ironclad_seal",
+        "three_omens"
+      ],
+      "equippedRelics": [
+        "hourglass",
+        "three_omens",
+        "seekers_lens"
+      ],
+      "unlockedCosmetics": [
+        "pieces_classic",
+        "board_obsidian",
+        "pieces_ashen_iron"
+      ],
+      "equippedCosmetics": {
+        "pieces": "pieces_classic",
+        "board": "board_obsidian",
+        "aura": "none",
+        "vfx": "default"
+      },
+      "unlockedBadges": [
+        "first_slay",
+        "side_crypt_cleared",
+        "first_shadow",
+        "first_pure"
+      ],
+      "equippedBadgeTier": "gilded",
+      "habitProfile": {
+        "games": 6,
+        "openingsW": {
+          "e4 e5 Nf3 Nc6": 3
+        },
+        "openingsB": {
+          "e4 c5 Nf3 d6": 2,
+          "d4 d5 c4 e6": 1
+        },
+        "castleSide": {
+          "k": 5,
+          "q": 0,
+          "none": 1
+        },
+        "avgCastleMove": 6,
+        "earlyQueenTradeRate": 0,
+        "captureAggressionRate": 0.21,
+        "recent": [
+          { "c": "w", "o": "e4 e5 Nf3 Nc6", "k": "k", "km": 5, "eq": 0, "ca": 0.2 },
+          { "c": "w", "o": "e4 e5 Nf3 Nc6", "k": "k", "km": 6, "eq": 0, "ca": 0.18 },
+          { "c": "b", "o": "e4 c5 Nf3 d6", "k": "k", "km": 6, "eq": 0, "ca": 0.24 },
+          { "c": "b", "o": "e4 c5 Nf3 d6", "k": "k", "km": 7, "eq": 0, "ca": 0.22 },
+          { "c": "w", "o": "e4 e5 Nf3 Nc6", "k": "k", "km": 6, "eq": 0, "ca": 0.21 },
+          { "c": "b", "o": "d4 d5 c4 e6", "k": "n", "km": 0, "eq": 0, "ca": 0.21 }
+        ]
+      },
+      "activeCryptRun": null
+    },
+    "chesscrypt_prefs_v1": null,
+    "chesscrypt_stats_v1": null,
+    "chesscrypt_active_run_v1": null
+  }
+}

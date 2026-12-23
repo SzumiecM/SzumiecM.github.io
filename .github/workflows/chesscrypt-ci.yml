@@ -1,0 +1,90 @@
+name: Chess Crypt CI
+
+on:
+  push:
+    paths:
+      - 'chesscrypt/**'
+      - 'tests/chesscrypt/**'
+      - 'e2e/**'
+      - '.github/workflows/chesscrypt-ci.yml'
+  pull_request:
+    paths:
+      - 'chesscrypt/**'
+      - 'tests/chesscrypt/**'
+      - 'e2e/**'
+      - '.github/workflows/chesscrypt-ci.yml'
+
+concurrency:
+  group: chesscrypt-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  tier1-node-logic:
+    name: Tier 1 — Node Logic Gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+
+      - name: Verify chesscrypt/ stays package.json-free
+        run: |
+          if [ -f chesscrypt/package.json ]; then
+            echo "ERROR: chesscrypt/package.json must not exist"
+            exit 1
+          fi
+
+      - name: Run Tier 1 Node logic suites
+        run: node tests/chesscrypt/run-all.mjs
+
+  tier2-playwright-e2e:
+    name: Tier 2 — Playwright Desktop & Mobile E2E
+    runs-on: ubuntu-latest
+    needs: tier1-node-logic
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: 'npm'
+          cache-dependency-path: e2e/package-lock.json
+
+      - name: Install E2E dependencies
+        working-directory: e2e
+        run: |
+          if [ -f package-lock.json ]; then
+            npm ci
+          else
+            npm install --no-audit --no-fund
+          fi
+
+      - name: Install Playwright Chromium
+        working-directory: e2e
+        run: npx playwright install --with-deps chromium
+
+      - name: Run Playwright E2E suite (Desktop + Mobile)
+        working-directory: e2e
+        run: npx playwright test
+
+      - name: Upload Playwright screenshots & traces on failure
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: chesscrypt-playwright-artifacts
+          path: |
+            e2e/test-results/
+            e2e/playwright-report/
+          if-no-files-found: ignore
+          retention-days: 7
