@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Chesscrypt — Adaptive Mimic Boss Validation Harness</title>
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="
+    default-src 'self';
+    script-src 'self' 'wasm-unsafe-eval';
+    worker-src 'self';
+    style-src 'self';
+    img-src 'self';
+    connect-src 'self';
+    form-action 'none';
+    media-src 'none';
+    object-src 'none';
+    base-uri 'none';
+  ">
+  <meta name="theme-color" content="#07090e">
+  <link rel="icon" href="../logo.svg">
+  <link rel="stylesheet" href="validate_styles.css?v=1">
+</head>
+
+<body>
+  <div class="bg-canvas" aria-hidden="true">
+    <div class="bg-grid"></div>
+  </div>
+
+  <main class="shell">
+    <header class="top-header">
+      <div class="title-block">
+        <span class="eyebrow">Internal Validation Tool · Unlinked · Zero Production Bloat</span>
+        <h1>Adaptive Mimic Boss — Maia-3 Policy &amp; Stockfish CPL Audit</h1>
+        <p class="subtitle">
+          Evaluates real <code>maia3-5m.fp16.onnx</code> distributions at <strong>1200 Elo</strong>
+          (Mirror Wraith) + <code>judge.js</code> Stockfish 19 WASM centipawn loss on flipped moves
+          across curated positions comparing <strong>Baseline</strong> against
+          <code>habit-profiler.js</code> counter-plans &amp; <code>engine-adapter.js</code> move weights.
+        </p>
+      </div>
+      <div class="engine-badges">
+        <div class="engine-pill" id="maiaBadge">
+          <span class="dot loading" id="maiaDot"></span>
+          <span id="maiaStatus">Maia-3: idle</span>
+        </div>
+        <div class="engine-pill" id="sfBadge">
+          <span class="dot loading" id="sfDot"></span>
+          <span id="sfStatus">Stockfish 19: idle</span>
+        </div>
+      </div>
+    </header>
+
+    <section class="control-panel">
+      <div class="control-group">
+        <h2>Mimic Counter-Plan Evaluation (1200 Elo · Mirror Wraith)</h2>
+        <p class="hint">
+          Audits <strong>Early-Queen-Trader Counter</strong> (incl. <code>baseProb &gt;= 0.75</code> forced-move bypass),
+          <strong>Kingside-Castler Counter</strong> (non-Sicilian 1200 <code>O-O</code> middlegames + sharp lines),
+          <strong>Capture-Aggressor Counter</strong>, <strong>Borderline Risky Flank-Push Guard</strong>,
+          <strong>Stockfish CPL</strong> on flipped top moves, and <strong>White/Black Opening Counter-Books</strong>.
+        </p>
+        <div class="control-row">
+          <button type="button" id="btnRunMimicEval" class="btn primary">Run Mimic Eval</button>
+          <button type="button" id="btnCopyReport" class="btn" disabled>Copy Markdown Report</button>
+          <span id="evalProgress" class="hint">Ready</span>
+        </div>
+      </div>
+    </section>
+
+    <section class="results-section">
+      <h2>Summary Report</h2>
+      <pre id="reportOutput" class="report-pre">Click "Run Mimic Eval" to boot Maia-3 + Stockfish 19 and run the Mimic audit.</pre>
+    </section>
+  </main>
+
+  <script type="module" src="validate_mimic.js?v=6"></script>
+</body>
+
+</html>

@@ -7029,3 +7029,786 @@ html[data-mode="crypt"] #settingsModal .modal-footer {
     opacity: 0.86;
   }
 }
+
+
+/* =========================================================
+   Phase 2B-3 — Appearance Cosmetics, Configurable Board Aura
+   Backlight, Adaptive Mimic Callout & Tabbed Settings UI
+   (Strictly Append-Only · Zero Geometry Changes on Live Board)
+   ========================================================= */
+
+/* 1. Board Stone Themes (CSS Custom Properties Only) */
+html[data-board-theme="board_cathedral_slate"] {
+  --sq-light: #495466;
+  --sq-dark: #242b36;
+  --sq-last-light: #5c6a7d;
+  --sq-last-dark: #384457;
+  --sq-selected: rgba(154, 185, 222, 0.34);
+  --sq-blunder-light: #642f39;
+  --sq-blunder-dark: #441c24;
+}
+
+/* 2. Piece Finishes (Color / Stroke / Shadow Only) */
+html[data-piece-finish="pieces_ashen_iron"] {
+  --piece-w-fill: #d4dce6;
+  --piece-w-stroke: #171d26;
+  --piece-w-detail: #2a3342;
+  --piece-b-fill: #252c36;
+  --piece-b-stroke: #bcc8d6;
+  --piece-b-detail: #8e9db0;
+  --piece-w-shadow: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.72));
+  --piece-b-shadow: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.82));
+}
+
+html[data-piece-finish="pieces_ashen_iron"] .sb-piece[data-color="w"] .piece-svg,
+html[data-piece-finish="pieces_ashen_iron"] .sb-drag-ghost[data-color="w"] .piece-svg,
+html[data-piece-finish="pieces_ashen_iron"] .sb-promo-btn[data-color="w"] .piece-svg {
+  filter: var(--piece-w-shadow);
+}
+
+html[data-piece-finish="pieces_ashen_iron"] .sb-piece[data-color="w"] .piece-svg > g,
+html[data-piece-finish="pieces_ashen_iron"] .sb-piece[data-color="w"] .piece-svg > path,
+html[data-piece-finish="pieces_ashen_iron"] .sb-drag-ghost[data-color="w"] .piece-svg > g,
+html[data-piece-finish="pieces_ashen_iron"] .sb-drag-ghost[data-color="w"] .piece-svg > path,
+html[data-piece-finish="pieces_ashen_iron"] .sb-promo-btn[data-color="w"] .piece-svg > g,
+html[data-piece-finish="pieces_ashen_iron"] .sb-promo-btn[data-color="w"] .piece-svg > path {
+  fill: var(--piece-w-fill);
+  stroke: var(--piece-w-stroke);
+}
+
+html[data-piece-finish="pieces_ashen_iron"] .sb-piece[data-color="w"] .piece-svg [stroke="#1b1a22"],
+html[data-piece-finish="pieces_ashen_iron"] .sb-drag-ghost[data-color="w"] .piece-svg [stroke="#1b1a22"],
+html[data-piece-finish="pieces_ashen_iron"] .sb-promo-btn[data-color="w"] .piece-svg [stroke="#1b1a22"] {
+  stroke: var(--piece-w-detail);
+}
+
+html[data-piece-finish="pieces_ashen_iron"] .sb-piece[data-color="w"] .piece-svg [fill="#1b1a22"],
+html[data-piece-finish="pieces_ashen_iron"] .sb-drag-ghost[data-color="w"] .piece-svg [fill="#1b1a22"],
+html[data-piece-finish="pieces_ashen_iron"] .sb-promo-btn[data-color="w"] .piece-svg [fill="#1b1a22"] {
+  fill: var(--piece-w-detail);
+}
+
+html[data-piece-finish="pieces_ashen_iron"] .sb-piece[data-color="b"] .piece-svg,
+html[data-piece-finish="pieces_ashen_iron"] .sb-drag-ghost[data-color="b"] .piece-svg,
+html[data-piece-finish="pieces_ashen_iron"] .sb-promo-btn[data-color="b"] .piece-svg {
+  filter: var(--piece-b-shadow);
+}
+
+html[data-piece-finish="pieces_ashen_iron"] .sb-piece[data-color="b"] .piece-svg > g,
+html[data-piece-finish="pieces_ashen_iron"] .sb-piece[data-color="b"] .piece-svg > path,
+html[data-piece-finish="pieces_ashen_iron"] .sb-drag-ghost[data-color="b"] .piece-svg > g,
+html[data-piece-finish="pieces_ashen_iron"] .sb-drag-ghost[data-color="b"] .piece-svg > path,
+html[data-piece-finish="pieces_ashen_iron"] .sb-promo-btn[data-color="b"] .piece-svg > g,
+html[data-piece-finish="pieces_ashen_iron"] .sb-promo-btn[data-color="b"] .piece-svg > path {
+  fill: var(--piece-b-fill);
+  stroke: var(--piece-b-stroke);
+}
+
+html[data-piece-finish="pieces_ashen_iron"] .sb-piece[data-color="b"] .piece-svg [stroke="#a8a29e"],
+html[data-piece-finish="pieces_ashen_iron"] .sb-drag-ghost[data-color="b"] .piece-svg [stroke="#a8a29e"],
+html[data-piece-finish="pieces_ashen_iron"] .sb-promo-btn[data-color="b"] .piece-svg [stroke="#a8a29e"] {
+  stroke: var(--piece-b-detail);
+}
+
+html[data-piece-finish="pieces_ashen_iron"] .sb-piece[data-color="b"] .piece-svg [fill="#a8a29e"],
+html[data-piece-finish="pieces_ashen_iron"] .sb-drag-ghost[data-color="b"] .piece-svg [fill="#a8a29e"],
+html[data-piece-finish="pieces_ashen_iron"] .sb-promo-btn[data-color="b"] .piece-svg [fill="#a8a29e"] {
+  fill: var(--piece-b-detail);
+}
+
+/* 3. Configurable Board Backlight (Static Ambient Halo · Zero Animation · Yields to .replay-active) */
+html[data-crest-tier="gilded"] .board-frame:not(.replay-active) {
+  border-color: rgba(212, 170, 92, 0.56);
+  box-shadow:
+    inset 0 1px 0 rgba(240, 221, 176, 0.22),
+    0 22px 54px rgba(0, 0, 0, 0.66),
+    0 0 18px rgba(198, 156, 78, 0.28),
+    0 0 46px 4px rgba(198, 156, 78, 0.22),
+    0 0 82px rgba(143, 107, 44, 0.16);
+}
+
+html[data-crest-tier="ashen"] .board-frame:not(.replay-active) {
+  border-color: rgba(164, 198, 236, 0.58);
+  box-shadow:
+    inset 0 1px 0 rgba(212, 230, 248, 0.24),
+    0 22px 54px rgba(0, 0, 0, 0.66),
+    0 0 18px rgba(154, 185, 222, 0.3),
+    0 0 48px 4px rgba(126, 168, 216, 0.22),
+    0 0 84px rgba(96, 139, 191, 0.16);
+}
+
+html[data-crest-tier="abyssal"] .board-frame:not(.replay-active) {
+  border-color: rgba(198, 156, 78, 0.64);
+  box-shadow:
+    inset 0 1px 0 rgba(240, 221, 176, 0.26),
+    0 22px 56px rgba(0, 0, 0, 0.7),
+    0 0 20px rgba(182, 158, 232, 0.3),
+    0 0 52px 5px rgba(139, 108, 204, 0.24),
+    0 0 86px rgba(198, 156, 78, 0.16);
+}
+
+@media (max-width: 959px) {
+  html[data-crest-tier="gilded"] .board-frame:not(.replay-active) {
+    box-shadow:
+      inset 0 1px 0 rgba(240, 221, 176, 0.2),
+      0 18px 40px rgba(0, 0, 0, 0.66),
+      0 0 14px rgba(198, 156, 78, 0.26),
+      0 0 32px 2px rgba(198, 156, 78, 0.2);
+  }
+
+  html[data-crest-tier="ashen"] .board-frame:not(.replay-active) {
+    box-shadow:
+      inset 0 1px 0 rgba(212, 230, 248, 0.22),
+      0 18px 40px rgba(0, 0, 0, 0.66),
+      0 0 14px rgba(154, 185, 222, 0.28),
+      0 0 34px 2px rgba(126, 168, 216, 0.2);
+  }
+
+  html[data-crest-tier="abyssal"] .board-frame:not(.replay-active) {
+    box-shadow:
+      inset 0 1px 0 rgba(240, 221, 176, 0.24),
+      0 18px 42px rgba(0, 0, 0, 0.7),
+      0 0 16px rgba(182, 158, 232, 0.28),
+      0 0 36px 2px rgba(139, 108, 204, 0.22);
+  }
+}
+
+/* 4. Tarnished-Gold Achievement & Mimic Toast Variants */
+.toast-banner.toast-badge {
+  border-color: var(--gold-border-strong);
+  background: linear-gradient(180deg, rgba(46, 36, 18, 0.96), var(--bg-elevated));
+  color: var(--gold-pale);
+  box-shadow:
+    0 10px 30px rgba(0, 0, 0, 0.7),
+    0 0 20px rgba(198, 156, 78, 0.22);
+}
+
+.toast-banner.toast-mimic {
+  border-color: var(--amethyst-border);
+  background: linear-gradient(180deg, rgba(33, 25, 48, 0.96), var(--bg-elevated));
+  color: #e6dcf7;
+  box-shadow:
+    0 10px 30px rgba(0, 0, 0, 0.7),
+    0 0 18px rgba(139, 108, 204, 0.2);
+}
+
+/* 5. Adaptive Mimic Pre-Fight Callout Inside Encounter Briefing Card */
+.crypt-briefing-card .cb-mimic-callout {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 9px 11px;
+  border-radius: 9px;
+  background: rgba(139, 108, 204, 0.1);
+  border: 1px solid var(--amethyst-border);
+}
+
+.crypt-briefing-card .cb-mimic-callout.is-adapted {
+  background: linear-gradient(180deg, rgba(139, 108, 204, 0.16), rgba(20, 20, 26, 0.88));
+  border-color: rgba(182, 158, 232, 0.56);
+}
+
+.crypt-briefing-card .cb-mimic-callout-tag {
+  font-family: var(--font-mono);
+  font-size: 0.65rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--amethyst);
+}
+
+.crypt-briefing-card .cb-mimic-callout-text {
+  font-size: 0.8rem;
+  line-height: 1.42;
+  color: var(--text-main);
+}
+
+/* 6. Tabbed Settings Modal Bar & Panels */
+.settings-tabs {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 18px;
+  border-bottom: 1px solid var(--border-subtle);
+  background: rgba(13, 13, 16, 0.72);
+  flex-shrink: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.settings-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.settings-tab-btn {
+  flex: 1 0 auto;
+  padding: 7px 11px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--text-sub);
+  text-align: center;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color 0.15s ease, background 0.15s ease, border-color 0.15s ease;
+}
+
+.settings-tab-btn:hover {
+  color: var(--text-main);
+  background: rgba(237, 233, 223, 0.05);
+}
+
+.settings-tab-btn:focus-visible {
+  outline: 2px solid var(--gold-bright);
+  outline-offset: -1px;
+}
+
+.settings-tab-btn.active {
+  color: var(--gold-pale);
+  background: var(--gold-soft);
+  border-color: var(--gold-border);
+}
+
+.settings-tabpanel {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+/* 7. Compact 3-Card Appearance Row & Picker Sub-Popup */
+.appearance-mount {
+  display: block;
+}
+
+.appearance-slot-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.appearance-slot-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-width: 0;
+  padding: 10px 6px 9px;
+  border-radius: 10px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-inset);
+  text-align: center;
+  cursor: pointer;
+  transition: border-color 0.16s ease, background 0.16s ease;
+}
+
+.appearance-slot-card:hover {
+  border-color: var(--gold-border);
+  background: var(--bg-elevated);
+}
+
+.appearance-slot-card:focus-visible {
+  outline: 2px solid var(--gold-bright);
+  outline-offset: 2px;
+}
+
+.appearance-slot-kicker {
+  font-family: var(--font-mono);
+  font-size: 0.63rem;
+  font-weight: 600;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--text-sub);
+  line-height: 1.1;
+}
+
+.appearance-slot-value {
+  max-width: 100%;
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: var(--text-main);
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.appearance-subpopup {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+.appearance-subpopup-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(7, 7, 10, 0.78);
+}
+
+.appearance-subpopup-card {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  max-width: 390px;
+  max-height: 100%;
+  display: flex;
+  flex-direction: column;
+  border-radius: 13px;
+  border: 1px solid var(--gold-border);
+  background: var(--bg-surface);
+  box-shadow:
+    inset 0 1px 0 var(--border-hairline),
+    0 20px 56px rgba(0, 0, 0, 0.85);
+  overflow: hidden;
+}
+
+.appearance-subpopup-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 12px 15px;
+  border-bottom: 1px solid var(--border-subtle);
+  background: linear-gradient(180deg, rgba(198, 156, 78, 0.08), transparent);
+}
+
+.appearance-subpopup-title {
+  font-family: var(--font-serif);
+  font-size: 0.98rem;
+  font-weight: 500;
+  letter-spacing: 0.03em;
+  color: var(--gold-pale);
+}
+
+.appearance-subpopup-body {
+  padding: 12px 14px 14px;
+  overflow-y: auto;
+}
+
+.appearance-picker-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.appearance-picker-option {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  width: 100%;
+  padding: 10px 11px;
+  border-radius: 10px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-inset);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.16s ease, background 0.16s ease;
+}
+
+.appearance-picker-option:hover:not(:disabled) {
+  border-color: var(--gold-border);
+  background: var(--bg-elevated);
+}
+
+.appearance-picker-option:focus-visible {
+  outline: 2px solid var(--gold-bright);
+  outline-offset: 2px;
+}
+
+.appearance-picker-option.is-equipped {
+  border-color: var(--gold-border-strong);
+  background: linear-gradient(180deg, rgba(198, 156, 78, 0.14), var(--bg-elevated));
+}
+
+.appearance-picker-option.is-locked {
+  opacity: 0.58;
+  cursor: not-allowed;
+}
+
+.appearance-picker-copy {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.appearance-picker-name-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.appearance-picker-name {
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--text-main);
+  line-height: 1.25;
+}
+
+.appearance-picker-desc {
+  font-size: 0.73rem;
+  line-height: 1.36;
+  color: var(--text-sub);
+}
+
+.app-swatch {
+  width: 30px;
+  height: 30px;
+  border-radius: 7px;
+  border: 1px solid var(--border-strong);
+  overflow: hidden;
+  flex-shrink: 0;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  grid-template-rows: 1fr 1fr;
+}
+
+.app-swatch--board_obsidian .app-sq-light {
+  background: #3b3940;
+}
+
+.app-swatch--board_obsidian .app-sq-dark {
+  background: #212026;
+}
+
+.app-swatch--board_cathedral_slate .app-sq-light {
+  background: #495466;
+}
+
+.app-swatch--board_cathedral_slate .app-sq-dark {
+  background: #242b36;
+}
+
+.app-swatch--pieces_classic,
+.app-swatch--pieces_ashen_iron,
+.app-swatch--none,
+.app-swatch--gilded,
+.app-swatch--ashen {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  background: var(--bg-surface);
+}
+
+.app-piece-w,
+.app-piece-b {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+
+.app-swatch--pieces_classic .app-piece-w {
+  background: #ede9df;
+  border: 1.5px solid #1b1a22;
+}
+
+.app-swatch--pieces_classic .app-piece-b {
+  background: #18181f;
+  border: 1.5px solid #d6d3d1;
+}
+
+.app-swatch--pieces_ashen_iron .app-piece-w {
+  background: #d4dce6;
+  border: 1.5px solid #171d26;
+}
+
+.app-swatch--pieces_ashen_iron .app-piece-b {
+  background: #252c36;
+  border: 1.5px solid #bcc8d6;
+}
+
+.app-aura-core {
+  width: 18px;
+  height: 18px;
+  border-radius: 4px;
+  background: var(--bg-inset);
+  border: 1.5px solid var(--border-subtle);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.68rem;
+  color: var(--text-sub);
+}
+
+.app-swatch--none {
+  border-color: var(--border-subtle);
+}
+
+.app-swatch--gilded {
+  border-color: rgba(198, 156, 78, 0.65);
+  box-shadow: inset 0 0 10px rgba(198, 156, 78, 0.34);
+}
+
+.app-swatch--gilded .app-aura-core {
+  border-color: var(--gold-bright);
+  box-shadow: 0 0 8px rgba(198, 156, 78, 0.45);
+}
+
+.app-swatch--ashen {
+  border-color: rgba(154, 185, 222, 0.68);
+  box-shadow: inset 0 0 10px rgba(154, 185, 222, 0.34);
+}
+
+.app-swatch--ashen .app-aura-core {
+  border-color: #c8dcf2;
+  box-shadow: 0 0 8px rgba(154, 185, 222, 0.48);
+}
+
+.app-tile-mark {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.app-tile-mark.is-equipped {
+  background: var(--gold-soft);
+  border: 1px solid var(--gold-border);
+  color: var(--gold-pale);
+}
+
+.app-tile-mark.is-locked {
+  color: var(--text-dim);
+}
+
+.app-tile-mark-svg {
+  width: 12px;
+  height: 12px;
+}
+
+/* 8. Achievements Tab Inside #settingsModal */
+.achievements-mount {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.ach-summary-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 11px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border-subtle);
+  background: linear-gradient(180deg, rgba(198, 156, 78, 0.08), var(--bg-inset));
+}
+
+.ach-summary-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.ach-summary-title {
+  font-size: 0.86rem;
+  font-weight: 700;
+  color: var(--text-main);
+}
+
+.ach-summary-count {
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--gold-border);
+  background: var(--gold-soft);
+  color: var(--gold-pale);
+}
+
+.ach-progress {
+  width: 100%;
+  height: 6px;
+  appearance: none;
+  -webkit-appearance: none;
+  border: none;
+  border-radius: 999px;
+  overflow: hidden;
+  background: rgba(237, 233, 223, 0.09);
+}
+
+.ach-progress::-webkit-progress-bar {
+  background: rgba(237, 233, 223, 0.09);
+  border-radius: 999px;
+}
+
+.ach-progress::-webkit-progress-value {
+  background: linear-gradient(90deg, var(--gold-deep), var(--gold-bright));
+  border-radius: 999px;
+}
+
+.ach-progress::-moz-progress-bar {
+  background: linear-gradient(90deg, var(--gold-deep), var(--gold-bright));
+  border-radius: 999px;
+}
+
+.ach-summary-hint {
+  font-size: 0.74rem;
+  line-height: 1.35;
+  color: var(--text-sub);
+}
+
+.ach-badge-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 8px;
+}
+
+.ach-badge-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 9px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-inset);
+}
+
+.ach-badge-card.is-earned {
+  border-color: var(--gold-border);
+  background: linear-gradient(180deg, rgba(198, 156, 78, 0.11), var(--bg-inset));
+}
+
+.ach-badge-card.is-locked {
+  opacity: 0.62;
+}
+
+.ach-badge-icon {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+  color: var(--text-dim);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.ach-badge-card.is-earned .ach-badge-icon {
+  border-color: var(--gold-border);
+  background: var(--gold-soft);
+  color: var(--gold-bright);
+}
+
+.ach-badge-svg {
+  width: 18px;
+  height: 18px;
+}
+
+.ach-badge-info {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.ach-badge-name-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.ach-badge-name {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--text-main);
+  line-height: 1.25;
+}
+
+.ach-badge-status {
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  padding: 1px 6px;
+  border-radius: 999px;
+  border: 1px solid var(--border-subtle);
+  color: var(--text-dim);
+  flex-shrink: 0;
+}
+
+.ach-badge-status.is-earned {
+  border-color: var(--gold-border);
+  background: var(--gold-soft);
+  color: var(--gold-pale);
+}
+
+.ach-badge-desc {
+  font-size: 0.73rem;
+  line-height: 1.36;
+  color: var(--text-sub);
+}
+
+@media (max-width: 480px) {
+  .settings-tabs {
+    padding: 7px 12px;
+    gap: 3px;
+  }
+
+  .settings-tab-btn {
+    padding: 6px 8px;
+    font-size: 0.74rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .settings-tab-btn,
+  .appearance-slot-card,
+  .appearance-picker-option {
+    transition: none !important;
+  }
+}
+
+/* 9. Mobile Header Single-Row Lock (Prevents 6-Icon Crypt Battle Wrap During Maia Load) */
+@media (max-width: 679px) {
+  .hud-top-row .brand-cluster {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+
+  .hud-top-row .brand-text {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+
+  .hud-top-row .engine-inline-btn {
+    max-width: 100%;
+    overflow: hidden;
+  }
+
+  .hud-top-row .engine-inline-btn .status-dot {
+    flex-shrink: 0;
+  }
+
+  #enginePillText {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  html[data-mode="crypt"][data-crypt-view="battle"] .hud-top-row .brand-cluster {
+    gap: 7px;
+  }
+
+  html[data-mode="crypt"][data-crypt-view="battle"] .hud-top-row .brand-mark {
+    height: 34px;
+  }
+}

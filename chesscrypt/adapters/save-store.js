@@ -25,6 +25,8 @@ export const STORAGE_KEYS = Object.freeze({
 const ALL_KEY_VALUES = Object.freeze(Object.values(STORAGE_KEYS));
 const VALID_MODES = new Set(['trainer', 'crypt']);
 const VALID_CREST_TIERS = new Set(['iron', 'gilded', 'ashen', 'abyssal']);
+const VALID_BOARD_AURAS = new Set(['none', 'gilded', 'ashen', 'abyssal']);
+const IMPORT_BOARD_AURAS = new Set(['none', 'auto', 'gilded', 'ashen', 'abyssal']);
 const UNSAFE_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 const RELIC_SLOTS = 3;
 
@@ -153,6 +155,7 @@ export function createDefaultCampaignState() {
     equippedCosmetics: {
       pieces: 'pieces_classic',
       board: 'board_obsidian',
+      aura: 'none',
       vfx: 'default'
     },
     unlockedBadges: [],
@@ -218,6 +221,10 @@ export function sanitizeCampaignState(raw) {
       typeof eqCos.board === 'string' && eqCos.board.trim()
         ? eqCos.board.trim()
         : def.equippedCosmetics.board,
+    aura:
+      typeof eqCos.aura === 'string' && VALID_BOARD_AURAS.has(eqCos.aura.trim())
+        ? eqCos.aura.trim()
+        : def.equippedCosmetics.aura,
     vfx:
       typeof eqCos.vfx === 'string' && eqCos.vfx.trim()
         ? eqCos.vfx.trim()
@@ -292,8 +299,23 @@ function validateStrictCampaignPayload(payload) {
   if (payload.unlockedCosmetics !== undefined && (!Array.isArray(payload.unlockedCosmetics) || payload.unlockedCosmetics.some((x) => typeof x !== 'string'))) {
     return 'Invalid unlockedCosmetics';
   }
-  if (payload.equippedCosmetics !== undefined && !isPlainObject(payload.equippedCosmetics)) {
-    return 'Invalid equippedCosmetics';
+  if (payload.equippedCosmetics !== undefined) {
+    if (!isPlainObject(payload.equippedCosmetics)) {
+      return 'Invalid equippedCosmetics';
+    }
+    if (
+      payload.equippedCosmetics.aura !== undefined &&
+      (typeof payload.equippedCosmetics.aura !== 'string' || !IMPORT_BOARD_AURAS.has(payload.equippedCosmetics.aura))
+    ) {
+      return 'Invalid equippedCosmetics.aura';
+    }
+    if (
+      payload.equippedCosmetics.epithet !== undefined &&
+      payload.equippedCosmetics.epithet !== null &&
+      typeof payload.equippedCosmetics.epithet !== 'string'
+    ) {
+      return 'Invalid equippedCosmetics.epithet';
+    }
   }
   if (payload.unlockedBadges !== undefined && (!Array.isArray(payload.unlockedBadges) || payload.unlockedBadges.some((x) => typeof x !== 'string'))) {
     return 'Invalid unlockedBadges';

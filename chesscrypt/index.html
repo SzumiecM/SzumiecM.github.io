@@ -36,27 +36,29 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" type="image/svg+xml" href="logo.svg?v=3">
   <link rel="apple-touch-icon" sizes="180x180" href="icons/icon-180.png">
-  <link rel="stylesheet" href="style.css?v=57">
-  <link rel="modulepreload" href="app.js?v=69">
+  <link rel="stylesheet" href="style.css?v=63">
+  <link rel="modulepreload" href="app.js?v=77">
   <link rel="modulepreload" href="chess.js?v=1">
-  <link rel="modulepreload" href="board.js?v=46">
-  <link rel="modulepreload" href="i18n.js?v=41">
-  <link rel="modulepreload" href="explainer.js?v=43">
+  <link rel="modulepreload" href="board.js?v=51">
+  <link rel="modulepreload" href="i18n.js?v=46">
+  <link rel="modulepreload" href="explainer.js?v=48">
   <link rel="modulepreload" href="audio.js?v=8">
   <link rel="modulepreload" href="maia.js?v=8">
   <link rel="modulepreload" href="judge.js?v=9">
-  <link rel="modulepreload" href="adapters/save-store.js?v=3">
-  <link rel="modulepreload" href="adapters/achievement-bus.js?v=3">
-  <link rel="modulepreload" href="adapters/engine-adapter.js?v=6">
+  <link rel="modulepreload" href="adapters/save-store.js?v=6">
+  <link rel="modulepreload" href="adapters/achievement-bus.js?v=6">
+  <link rel="modulepreload" href="adapters/engine-adapter.js?v=11">
   <link rel="modulepreload" href="data/loc.js?v=1">
   <link rel="modulepreload" href="data/sectors.js?v=1">
-  <link rel="modulepreload" href="data/bosses.js?v=1">
+  <link rel="modulepreload" href="data/bosses.js?v=2">
   <link rel="modulepreload" href="data/relics.js?v=3">
   <link rel="modulepreload" href="data/badges.js?v=2">
-  <link rel="modulepreload" href="data/cosmetics.js?v=1">
-  <link rel="modulepreload" href="campaign/loadout-ui.js?v=9">
-  <link rel="modulepreload" href="campaign/map-view.js?v=17">
-  <script src="boot.js?v=2"></script>
+  <link rel="modulepreload" href="data/cosmetics.js?v=3">
+  <link rel="modulepreload" href="campaign/loadout-ui.js?v=14">
+  <link rel="modulepreload" href="campaign/habit-profiler.js?v=4">
+  <link rel="modulepreload" href="campaign/trophies-ui.js?v=5">
+  <link rel="modulepreload" href="campaign/map-view.js?v=25">
+  <script src="boot.js?v=5"></script>
 </head>
 
 <body>
@@ -470,12 +472,16 @@
         <button type="button" id="btnCloseSettingsX" class="modal-close" aria-label="Close" data-i18n-aria="settings.closeAria">✕</button>
       </div>
 
-      <div class="modal-body">
-        <!-- Crypt Mode Context Notice (shown when Settings is opened from The Crypt) -->
-        <div class="settings-crypt-note" data-settings-scope="crypt">
-          <p data-i18n="settings.cryptScopeNote">Crypt bosses, Hourglasses, and Relics are governed by your Crypt progression &amp; Loadout. Switch to Trainer to customize free-play rules.</p>
-        </div>
+      <div id="settingsTabs" class="settings-tabs" role="tablist" aria-label="Settings Sections" data-i18n-aria="settings.tabsAria">
+        <button type="button" id="settingsTabMatch" class="settings-tab-btn active" role="tab" aria-selected="true" aria-controls="settingsPanelMatch" data-settings-tab="match" data-settings-scope="trainer" data-i18n="settings.tabMatch">Match</button>
+        <button type="button" id="settingsTabAppearance" class="settings-tab-btn" role="tab" aria-selected="false" aria-controls="settingsPanelAppearance" data-settings-tab="appearance" data-i18n="settings.tabAppearance">Appearance</button>
+        <button type="button" id="settingsTabAchievements" class="settings-tab-btn" role="tab" aria-selected="false" aria-controls="settingsPanelAchievements" data-settings-tab="achievements" data-i18n="settings.tabAchievements">Achievements</button>
+        <button type="button" id="settingsTabSystem" class="settings-tab-btn" role="tab" aria-selected="false" aria-controls="settingsPanelSystem" data-settings-tab="system" data-i18n="settings.tabSystem">System</button>
+      </div>
 
+      <div class="modal-body">
+        <!-- Tab 1: Match & Assists (Trainer-only) -->
+        <div id="settingsPanelMatch" class="settings-tabpanel" role="tabpanel" aria-labelledby="settingsTabMatch" data-settings-panel="match" data-settings-scope="trainer">
         <!-- Section 1: Match (Trainer-only) -->
         <section class="settings-section" data-settings-scope="trainer" aria-labelledby="settingsSecMatch">
           <h3 id="settingsSecMatch" class="settings-section-title" data-i18n="settings.secMatch">Match</h3>
@@ -660,6 +666,14 @@
             </label>
           </div>
         </section>
+        </div>
+
+        <!-- Tab 2: Appearance (Board Stone, Piece Finish, Board Aura + Display & Audio) -->
+        <div id="settingsPanelAppearance" class="settings-tabpanel hidden" role="tabpanel" aria-labelledby="settingsTabAppearance" data-settings-panel="appearance">
+        <section id="settingsSecAppearance" class="settings-section" aria-labelledby="settingsSecAppearanceTitle">
+          <h3 id="settingsSecAppearanceTitle" class="settings-section-title" data-i18n="settings.secAppearance">Board &amp; Pieces</h3>
+          <div id="appearanceMount" class="appearance-mount"></div>
+        </section>
 
         <!-- Section 3: Display -->
         <section class="settings-section" aria-labelledby="settingsSecDisplay">
@@ -701,7 +715,18 @@
             </label>
           </div>
         </section>
+        </div>
 
+        <!-- Tab 3: Achievements (Crypt & Trainer, All Viewports) -->
+        <div id="settingsPanelAchievements" class="settings-tabpanel hidden" role="tabpanel" aria-labelledby="settingsTabAchievements" data-settings-panel="achievements">
+        <section id="settingsSecAchievements" class="settings-section" aria-labelledby="settingsSecAchievementsTitle">
+          <h3 id="settingsSecAchievementsTitle" class="settings-section-title" data-i18n="settings.secAchievements">Achievements</h3>
+          <div id="achievementsMount" class="achievements-mount"></div>
+        </section>
+        </div>
+
+        <!-- Tab 4: System (Local Engines, Boss Ledger, Save Backup, Licenses) -->
+        <div id="settingsPanelSystem" class="settings-tabpanel hidden" role="tabpanel" aria-labelledby="settingsTabSystem" data-settings-panel="system">
         <!-- Section 4: Engines, Ledger & Licenses -->
         <section class="settings-section" aria-labelledby="settingsSecLedger">
           <h3 id="settingsSecLedger" class="settings-section-title" data-i18n="settings.secLedger">Ledger &amp; Local Engines</h3>
@@ -766,11 +791,24 @@
             </div>
           </div>
         </section>
+        </div>
       </div>
 
       <div class="modal-footer">
         <button type="button" id="btnResetStats" class="ghost-btn ghost-danger" data-settings-scope="trainer" data-i18n="settings.resetLedger">Reset Ledger</button>
         <button type="button" id="btnCloseSettings" class="primary-btn" data-i18n="settings.done">Done</button>
+      </div>
+
+      <!-- Appearance Slot Sub-Popup Overlay (Board / Pieces / Backlight) -->
+      <div id="appearanceSubPopup" class="appearance-subpopup hidden" role="dialog" aria-modal="true" aria-labelledby="appearanceSubPopupTitle">
+        <div class="appearance-subpopup-backdrop" data-close-subpopup="true"></div>
+        <div class="appearance-subpopup-card">
+          <div class="appearance-subpopup-head">
+            <h3 id="appearanceSubPopupTitle" class="appearance-subpopup-title"></h3>
+            <button type="button" id="btnCloseAppearanceSubPopup" class="modal-close" aria-label="Close" data-i18n-aria="settings.closeAria">✕</button>
+          </div>
+          <div id="appearanceSubPopupBody" class="appearance-subpopup-body"></div>
+        </div>
       </div>
     </div>
   </dialog>
@@ -924,7 +962,7 @@
     </div>
   </dialog>
 
-  <script type="module" src="app.js?v=69"></script>
+  <script type="module" src="app.js?v=77"></script>
 </body>
 
 </html>

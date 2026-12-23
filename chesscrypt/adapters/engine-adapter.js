@@ -16,11 +16,13 @@
  */
 
 import { START_FEN } from '../chess.js?v=1';
-import { Maia3Engine, computeBossMoveTags } from '../maia.js?v=8';
+import { Maia3Engine, computeBossMoveTags, MOVE_TAG } from '../maia.js?v=8';
 import { StockfishJudge, evalForColor } from '../judge.js?v=9';
 
 const DEFAULT_BOOK_MAX_PLIES = 6;
 const UCI_MOVE_RE = /^[a-h][1-8][a-h][1-8][qrbn]?$/i;
+const MIMIC_MIN_BASE_PROB = 0.025;
+const MIMIC_FORCED_MOVE_BYPASS_PROB = 0.75;
 
 function normalizeSanToken(token) {
   return String(token || '')
@@ -147,6 +149,135 @@ function sampleWeightedMove(entries, rng = Math.random) {
   return entries[entries.length - 1];
 }
 
+function hasActiveStyleOverrides(styleOverrides) {
+  if (!styleOverrides || typeof styleOverrides !== 'object') return false;
+  return Boolean(
+    styleOverrides.avoidQueenTrades ||
+    styleOverrides.castleStormSide === 'k' ||
+    styleOverrides.castleStormSide === 'q' ||
+    styleOverrides.punishOverextension
+  );
+}
+
+/**
+ * Apply Mimic Boss counter-plan move weighting onto Maia-3's raw human probability
+ * distribution.
+ *  - Forced-move bypass: when any single move has `baseProb >= 0.75` (free queen,
+ *    forced recapture, mate-in-1), returns the raw baseline distribution untouched
+ *    (`0.0 pp` shift) so probabilistic sampling never refuses an obvious tactic.
+ *  - Base-probability floor (`MIMIC_MIN_BASE_PROB = 0.025`) guards all upward
+ *    boosts so the Mimic stays human and never hallucinates hanging blunders.
+ */
+export function applyMimicStyleOverridesToCandidates(chess, candidates, styleOverrides, moveTags = null) {
+  if (!chess || !Array.isArray(candidates) || candidates.length <= 1 || !hasActiveStyleOverrides(styleOverrides)) {
+    return candidates;
+  }
+
+  const maxBaseProb = candidates.reduce((best, c) => {
+    const bp = Number.isFinite(Number(c?.baseProb)) ? Number(c.baseProb) : Number(c?.prob);
+    return Math.max(best, Math.max(0, bp || 0));
+  }, 0);
+  if (maxBaseProb >= MIMIC_FORCED_MOVE_BYPASS_PROB) {
+    // Restore raw baseline probabilities verbatim if upstream carried baseProb
+    const hasBaseProb = candidates.every((c) => Number.isFinite(Number(c?.baseProb)));
+    if (!hasBaseProb) return candidates;
+    const rawTotal = candidates.reduce((acc, c) => acc + Math.max(0, Number(c.baseProb) || 0), 0);
+    if (rawTotal <= 0) return candidates;
+    return candidates
+      .map((c) => ({ ...c, prob: Math.max(0, Number(c.baseProb) || 0) / rawTotal }))
+      .sort((a, b) => b.prob - a.prob);
+  }
+
+  const legal = typeof chess.legalMoves === 'function' ? chess.legalMoves() : [];
+  const legalByUci = new Map(legal.map((m) => [m.uci, m]));
+  const tags = moveTags || computeBossMoveTags(chess) || {};
+  const moverColor = chess.turn;
+  const derivedPly = Math.max(0, ((chess.fullMoves || 1) - 1) * 2 + (moverColor === 'b' ? 1 : 0));
+  const ply = Math.max(Array.isArray(chess.history) ? chess.history.length : 0, derivedPly);
+  const bossStyle = styleOverrides.bossStyle || null;
+
+  const adjusted = candidates.map((cand) => {
+    const rawProb = Number.isFinite(Number(cand?.baseProb)) ? Number(cand.baseProb) : Number(cand?.prob);
+    const baseProb = Math.max(0, rawProb || 0);
+    const uci = String(cand?.uci || '').toLowerCase();
+    const m = legalByUci.get(uci);
+    const mask = Number(tags[uci]) || 0;
+    let mult = 1.0;
+
+    // Archetype style weights (applied here instead of maia-worker so forced-move bypass is exact)
+    if (baseProb >= MIMIC_MIN_BASE_PROB) {
+      if (bossStyle === 'relentless') {
+        if (mask & MOVE_TAG.CHECK) mult *= 1.35;
+        if (mask & MOVE_TAG.CAPTURE) mult *= 1.25;
+        if (mask & MOVE_TAG.PAWN_PUSH_KING) mult *= 1.4;
+      } else if (bossStyle === 'trickster') {
+        if (mask & MOVE_TAG.KNIGHT_OR_SIDELINE) mult *= 1.35;
+        if (mask & MOVE_TAG.CHECK) mult *= 1.18;
+      } else if (bossStyle === 'steadfast') {
+        if (mask & MOVE_TAG.CASTLE) mult *= 1.5;
+        if (mask & MOVE_TAG.DEVELOPMENT) mult *= 1.38;
+      }
+    }
+
+    if (styleOverrides.avoidQueenTrades && m) {
+      if (m.piece === 'q' && m.captured === 'q' && ply < 32) {
+        // Strongly discourage early/middlegame queen trades when human alternatives exist
+        mult *= 0.22;
+      } else if (baseProb >= MIMIC_MIN_BASE_PROB) {
+        if (mask & MOVE_TAG.CHECK) mult *= 1.24;
+        if (mask & MOVE_TAG.KNIGHT_OR_SIDELINE) mult *= 1.2;
+        if (mask & MOVE_TAG.PAWN_PUSH_KING) mult *= 1.2;
+      }
+    }
+
+    if (styleOverrides.castleStormSide === 'k' && m && baseProb >= MIMIC_MIN_BASE_PROB) {
+      // Counter a kingside castler with opposite-side castling + kingside pawn storm
+      if (m.flags === 'q') mult *= 1.75;
+      const toCol = m.to & 7;
+      if (m.piece === 'p' && toCol >= 5) {
+        mult *= 1.48;
+      }
+      if (mask & MOVE_TAG.PAWN_PUSH_KING) mult *= 1.35;
+      if (mask & MOVE_TAG.CHECK) mult *= 1.2;
+    } else if (styleOverrides.castleStormSide === 'q' && m && baseProb >= MIMIC_MIN_BASE_PROB) {
+      // Counter a queenside castler with kingside safety + queenside pawn storm
+      if (m.flags === 'k') mult *= 1.65;
+      const toCol = m.to & 7;
+      if (m.piece === 'p' && toCol <= 2) {
+        mult *= 1.48;
+      }
+      if (mask & MOVE_TAG.PAWN_PUSH_KING) mult *= 1.35;
+      if (mask & MOVE_TAG.CHECK) mult *= 1.2;
+    }
+
+    if (styleOverrides.punishOverextension && m) {
+      if (baseProb >= MIMIC_MIN_BASE_PROB) {
+        if (mask & MOVE_TAG.CASTLE) mult *= 1.35;
+        if (mask & MOVE_TAG.DEVELOPMENT) mult *= 1.28;
+        if (m.captured && m.piece !== 'q') mult *= 1.2;
+      }
+      // Dampen reckless early queen sorties when punishing overextension
+      if (ply < 14 && m.piece === 'q' && !m.captured) {
+        const homeRow = moverColor === 'w' ? 7 : 0;
+        if ((m.from >> 3) === homeRow) mult *= 0.72;
+      }
+    }
+
+    // Clamp multiplier to protect move realism
+    const clampedMult = Math.max(0.2, Math.min(2.2, mult));
+    return {
+      ...cand,
+      prob: baseProb * clampedMult
+    };
+  });
+
+  const total = adjusted.reduce((acc, item) => acc + item.prob, 0);
+  if (total <= 0) return candidates;
+  return adjusted
+    .map((item) => ({ ...item, prob: item.prob / total }))
+    .sort((a, b) => b.prob - a.prob);
+}
+
 export class EngineAdapter {
   constructor({ maia = null, judge = null } = {}) {
     this.maia = maia || new Maia3Engine();
@@ -247,6 +378,7 @@ export class EngineAdapter {
       oppoElo = selfElo,
       temperature = 1.0,
       style = null,
+      styleOverrides = null,
       moveTags = undefined,
       openingBook = null,
       openingBookMaxPlies = DEFAULT_BOOK_MAX_PLIES,
@@ -273,8 +405,15 @@ export class EngineAdapter {
 
     // 2. Neural Maia-3 move selection
     if (this.isMaiaReady()) {
+      const useMimicOverrides = hasActiveStyleOverrides(styleOverrides);
+      const effectiveStyle = useMimicOverrides ? null : (styleOverrides?.bossStyle || style);
+      const effectiveTemp = useMimicOverrides
+        ? 0.95
+        : (Number.isFinite(Number(styleOverrides?.temperature)) ? Number(styleOverrides.temperature) : temperature);
       const resolvedMoveTags =
-        moveTags !== undefined ? moveTags : style ? computeBossMoveTags(chess) : null;
+        moveTags !== undefined
+          ? moveTags
+          : (effectiveStyle || useMimicOverrides) ? computeBossMoveTags(chess) : null;
       const useBlunderFilter =
         Number.isFinite(Number(blunderFilterCp)) &&
         Number(blunderFilterCp) > 0 &&
@@ -283,19 +422,19 @@ export class EngineAdapter {
       const predictOpts = {
         selfElo,
         oppoElo,
-        temperature,
-        style,
-        moveTags: resolvedMoveTags
+        temperature: effectiveTemp,
+        style: effectiveStyle,
+        moveTags: useMimicOverrides ? null : resolvedMoveTags
       };
-      if (useBlunderFilter) {
+      if (useBlunderFilter || useMimicOverrides) {
         predictOpts.returnDistribution = true;
       }
 
       const pred = await this.maia.predictMove(chess, predictOpts);
       if (!pred) return null;
 
-      // Exact Trainer passthrough when blunderFilterCp is null/inactive
-      if (!useBlunderFilter) {
+      // Exact Trainer passthrough when neither blunderFilterCp nor Mimic styleOverrides are active
+      if (!useBlunderFilter && !useMimicOverrides) {
         return {
           uci: pred.uci || null,
           source: 'maia',
@@ -305,12 +444,28 @@ export class EngineAdapter {
         };
       }
 
-      // Phase 3 hook: filter Maia top human candidates against Stockfish blunder threshold
-      // Use full `pred.distribution` when available (`pred.topMoves` is capped at 3 in maia-worker.js).
       const rawPool = Array.isArray(pred.distribution) && pred.distribution.length > 0
         ? pred.distribution
         : pred.topMoves;
-      const candidates = Array.isArray(rawPool) ? rawPool.slice(0, 6) : [];
+      const weightedPool = useMimicOverrides && Array.isArray(rawPool) && rawPool.length > 1
+        ? applyMimicStyleOverridesToCandidates(chess, rawPool, styleOverrides, resolvedMoveTags)
+        : rawPool;
+
+      if (!useBlunderFilter) {
+        const pool = Array.isArray(weightedPool) && weightedPool.length > 0 ? weightedPool.slice(0, 8) : [];
+        const picked = pool.length > 0 ? sampleWeightedMove(pool, rng) : null;
+        return {
+          uci: picked?.uci || pred.uci || null,
+          source: 'maia_mimic',
+          prob: picked?.prob ?? pred.prob ?? null,
+          wdl: pred.wdl ?? null,
+          topMoves: pool.length > 0 ? pool.slice(0, 3) : (pred.topMoves ?? null)
+        };
+      }
+
+      // Phase 3 hook: filter Maia top human candidates against Stockfish blunder threshold
+      // Use full `pred.distribution` when available (`pred.topMoves` is capped at 3 in maia-worker.js).
+      const candidates = Array.isArray(weightedPool) ? weightedPool.slice(0, 6) : [];
       if (candidates.length <= 1 || typeof chess.clone !== 'function') {
         return {
           uci: pred.uci || null,

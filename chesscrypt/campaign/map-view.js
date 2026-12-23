@@ -20,17 +20,18 @@ import {
   getIncomingSources,
   isNodeUnlocked
 } from '../data/sectors.js?v=1';
-import { BOSSES, getBoss } from '../data/bosses.js?v=1';
+import { BOSSES, getBoss } from '../data/bosses.js?v=2';
 import { getRelic } from '../data/relics.js?v=3';
 import { getBadge } from '../data/badges.js?v=2';
-import { getCosmetic } from '../data/cosmetics.js?v=1';
-import { t, getLocale, getBossStyleMeta, pluralEn } from '../i18n.js?v=41';
+import { getCosmetic } from '../data/cosmetics.js?v=3';
+import { t, getLocale, getBossStyleMeta, pluralEn } from '../i18n.js?v=46';
 import {
   CryptLoadoutBar,
   normalizeEquippedRelics,
   hasEquippedRelic,
   isPureCryptVictory
-} from './loadout-ui.js?v=9';
+} from './loadout-ui.js?v=14';
+import { buildMimicCounterPlan } from './habit-profiler.js?v=4';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const MAP_W = 600;
@@ -95,15 +96,25 @@ export function buildCryptEncounterConfig(boss, campaignState = {}, opts = {}, r
   );
   const maxFlasks = Math.max(1, Math.min(MAX_CRYPT_FLASKS, Number(campaignState?.flaskMaxCharges) || 1));
   const flaskCap = hasEquippedRelic(loadout, 'hourglass') ? maxFlasks : 0;
+  const isMimic = Boolean(boss.isMimic || boss.aiMode === 'mimic');
+  const mimicPlan = isMimic
+    ? buildMimicCounterPlan(campaignState?.habitProfile, playerColor, opts.locale || getLocale())
+    : null;
+  const effectiveOpeningBook = mimicPlan?.openingCounterBook?.length
+    ? mimicPlan.openingCounterBook
+    : (Array.isArray(boss.openingBook) ? boss.openingBook : null);
+  const effectiveBossStyle = mimicPlan?.styleOverrides?.bossStyle || boss.styleProfile;
 
   return {
     sectorId: boss.sectorId || 'outer_nave',
     nodeId: boss.id,
     boss,
     bossElo: boss.elo,
-    bossStyle: boss.styleProfile,
-    openingBook: Array.isArray(boss.openingBook) ? boss.openingBook : null,
+    bossStyle: effectiveBossStyle,
+    openingBook: effectiveOpeningBook,
     blunderFilterCp: boss.blunderFilterCp ?? null,
+    mimicPlan,
+    styleOverrides: mimicPlan?.styleOverrides || null,
     playerColor,
     isShadowRematch,
     deathMode: 'blunder',
@@ -222,11 +233,9 @@ export function applyCryptVictoryProgression(
     ...(Array.isArray(campaignState?.unlockedCosmetics) ? campaignState.unlockedCosmetics : ['pieces_classic', 'board_obsidian'])
   ];
   const newlyUnlockedCosmetics = [];
-  for (const cosKey of [slayReward.cosmeticId, slayReward.epithetId]) {
-    if (cosKey && !unlockedCosmetics.includes(cosKey)) {
-      unlockedCosmetics.push(cosKey);
-      newlyUnlockedCosmetics.push(cosKey);
-    }
+  if (slayReward.cosmeticId && !unlockedCosmetics.includes(slayReward.cosmeticId)) {
+    unlockedCosmetics.push(slayReward.cosmeticId);
+    newlyUnlockedCosmetics.push(slayReward.cosmeticId);
   }
 
   // Qualifying milestone badge IDs (persisted through achievementBus by caller)
@@ -334,19 +343,6 @@ export function resolveBossRewardsList(boss, campaignState = {}, locale = 'en') 
         name: loc(badge.name, locale),
         detail: loc(badge.desc, locale),
         claimed: unlockedBadges.includes(badge.id)
-      });
-    }
-  }
-
-  if (slay.epithetId) {
-    const ep = getCosmetic(slay.epithetId);
-    if (ep) {
-      items.push({
-        kind: 'epithet',
-        id: ep.id,
-        name: loc(ep.name, locale),
-        detail: loc(ep.desc, locale),
-        claimed: unlockedCosmetics.includes(ep.id)
       });
     }
   }
@@ -1212,6 +1208,28 @@ export class CryptMapView {
     lore.textContent = `“${loc(boss.introLine, locale)}”`;
     card.append(lore);
 
+    // 4b. Adaptive Mimic Habit Read Callout (inside scrollable Encounter Briefing Card)
+    if (boss.isMimic || boss.aiMode === 'mimic') {
+      const previewColor =
+        this.challengeMode === 'shadow' && mastery.slain
+          ? (mastery.firstClearColor === 'w' ? 'b' : 'w')
+          : (this.selectedColor === 'w' || this.selectedColor === 'b' ? this.selectedColor : 'w');
+      const mimicPlan = buildMimicCounterPlan(state.habitProfile, previewColor, locale);
+
+      const calloutBox = document.createElement('div');
+      calloutBox.className = `cb-mimic-callout${mimicPlan.adapted ? ' is-adapted' : ''}`;
+      const calloutTag = document.createElement('span');
+      calloutTag.className = 'cb-mimic-callout-tag';
+      calloutTag.textContent = mimicPlan.adapted
+        ? t('crypt.mimicReadAdapted')
+        : t('crypt.mimicReadStudying');
+      const calloutBody = document.createElement('p');
+      calloutBody.className = 'cb-mimic-callout-text';
+      calloutBody.textContent = mimicPlan.calloutText;
+      calloutBox.append(calloutTag, calloutBody);
+      card.append(calloutBox);
+    }
+
     // 5. 3-Pip Mastery Status
     const pipsSection = document.createElement('div');
     pipsSection.className = 'cb-section';
@@ -1308,8 +1326,7 @@ export class CryptMapView {
         shard: 'crypt.dropKindShard',
         relic: 'crypt.dropKindRelic',
         cosmetic: 'crypt.dropKindCosmetic',
-        badge: 'crypt.dropKindBadge',
-        epithet: 'crypt.dropKindEpithet'
+        badge: 'crypt.dropKindBadge'
       };
 
       for (const r of rewards) {

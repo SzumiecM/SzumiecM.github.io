@@ -7,7 +7,7 @@
  */
 
 import { algebraicToSq, sqToAlgebraic } from './chess.js?v=1';
-import { t, pieceForm } from './i18n.js?v=41';
+import { t, pieceForm } from './i18n.js?v=46';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const FILES = 'abcdefgh';
@@ -684,6 +684,7 @@ export class SoulsBoard {
         const sqSize = this.gridEl.getBoundingClientRect().width / 8;
         this.dragGhostEl.style.width = `${sqSize * 1.12}px`;
         this.dragGhostEl.style.height = `${sqSize * 1.12}px`;
+        this.dragGhostEl.dataset.color = this.dragState.piece.color;
         this.dragGhostEl.innerHTML = getPieceSvgMarkup(this.dragState.piece.color, this.dragState.piece.type);
         this.dragGhostEl.classList.remove('hidden');
       }
@@ -776,6 +777,7 @@ export class SoulsBoard {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'sb-promo-btn';
+      btn.dataset.color = color;
       btn.setAttribute('aria-label', t('board.promoteToAria', { piece: pieceForm(pType, 'acc') }));
       btn.innerHTML = getPieceSvgMarkup(color, pType);
       btn.addEventListener('click', (ev) => {

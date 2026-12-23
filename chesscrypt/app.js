@@ -7,23 +7,23 @@
  */
 
 import { Chess, START_FEN } from './chess.js?v=1';
-import { SoulsBoard } from './board.js?v=46';
+import { SoulsBoard } from './board.js?v=51';
 import { SoulsAudio } from './audio.js?v=8';
 import { computeBossMoveTags } from './maia.js?v=8';
 import { evalForColor, evalWinProb, detectBlunder } from './judge.js?v=9';
-import { SaveStore, STORAGE_KEYS, MAX_IMPORT_BYTES } from './adapters/save-store.js?v=3';
-import { AchievementBus, computeCrestTier } from './adapters/achievement-bus.js?v=3';
-import { EngineAdapter } from './adapters/engine-adapter.js?v=6';
+import { SaveStore, STORAGE_KEYS, MAX_IMPORT_BYTES } from './adapters/save-store.js?v=6';
+import { AchievementBus } from './adapters/achievement-bus.js?v=6';
+import { EngineAdapter } from './adapters/engine-adapter.js?v=11';
 import { loc } from './data/loc.js?v=1';
 import { isNodeUnlocked } from './data/sectors.js?v=1';
-import { getBoss } from './data/bosses.js?v=1';
+import { getBoss } from './data/bosses.js?v=2';
 import { getRelic } from './data/relics.js?v=3';
-import { getCosmetic } from './data/cosmetics.js?v=1';
+import { getCosmetic } from './data/cosmetics.js?v=3';
 import {
   CryptMapView,
   buildCryptEncounterConfig,
   applyCryptVictoryProgression
-} from './campaign/map-view.js?v=17';
+} from './campaign/map-view.js?v=25';
 import {
   hasEquippedRelic,
   normalizeEquippedRelics,
@@ -31,7 +31,20 @@ import {
   generateThreeOmensCandidates,
   isPureCryptVictory,
   createRelicIconSvg
-} from './campaign/loadout-ui.js?v=9';
+} from './campaign/loadout-ui.js?v=14';
+import {
+  recordCompletedGame,
+  buildMimicCounterPlan
+} from './campaign/habit-profiler.js?v=4';
+import {
+  resolveEquippedCosmetics,
+  equipCosmeticInState,
+  evaluateSectorOneBadges,
+  formatBadgeUnlockToast,
+  renderAppearanceSection,
+  renderAppearancePickerPopup,
+  renderAchievementsSection
+} from './campaign/trophies-ui.js?v=5';
 import {
   analyzeBlunder,
   analyzeMissedWin,
@@ -42,7 +55,7 @@ import {
   evaluateRiposteEarned,
   hasImmediateTacticalRefutation,
   formatGameSummaryForClipboard
-} from './explainer.js?v=43';
+} from './explainer.js?v=48';
 import {
   BOSS_ROSTER,
   BOSS_STYLE_IDS,
@@ -58,7 +71,7 @@ import {
   pluralPl,
   pluralEn,
   applyDomTranslations
-} from './i18n.js?v=41';
+} from './i18n.js?v=46';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -273,6 +286,12 @@ class ChesscryptApp {
     this.replayVitalityEval = null;
     this.lastOverlayKind = null;
     this.toastTimer = null;
+    this._badgeToastTimer = null;
+    this._pendingBadgeToastIds = [];
+    this._pendingBadgeTierUp = null;
+    this._habitRecordedForRun = false;
+    this._activeSettingsTab = 'match';
+    this._appearancePickerSlot = null;
     this.copyResetTimer = null;
     this._bossDelayTimer = null;
     this._deferredBossTurn = null;
@@ -302,13 +321,23 @@ class ChesscryptApp {
     });
 
     this._bindUi();
-    this.achievementBus.onUnlock(() => {
+    this.achievementBus.onUnlock((event) => {
       this.campaignState = this.saveStore.loadCampaignState();
       this._syncCrestTierUi();
+      if (event?.id && event?.meta?.source !== 'sync') {
+        this._queueBadgeUnlockToast(event);
+      }
       if (!this._isInCryptBattle()) {
         this._renderCryptMap();
       }
     });
+    // Backfill any already-earned Sector I milestone badges quietly on first boot
+    for (const badgeId of evaluateSectorOneBadges(this.campaignState)) {
+      if (!this.achievementBus.hasBadge(badgeId)) {
+        this.achievementBus.unlockBadge(badgeId, { source: 'sync' });
+      }
+    }
+    this.campaignState = this.saveStore.loadCampaignState();
     this._restoreOrStartRun();
     this._syncCrestTierUi();
     this._applyActiveMode(this.activeMode, { persist: false, resumeTrainer: false });
@@ -498,6 +527,13 @@ class ChesscryptApp {
       diagJudge: id('diagJudge'),
       vendorSetupHint: id('vendorSetupHint'),
       bossLedger: id('bossLedger'),
+      settingsTabs: id('settingsTabs'),
+      appearanceMount: id('appearanceMount'),
+      appearanceSubPopup: id('appearanceSubPopup'),
+      appearanceSubPopupTitle: id('appearanceSubPopupTitle'),
+      appearanceSubPopupBody: id('appearanceSubPopupBody'),
+      btnCloseAppearanceSubPopup: id('btnCloseAppearanceSubPopup'),
+      achievementsMount: id('achievementsMount'),
       btnResetStats: id('btnResetStats'),
       modeSwitcher: id('modeSwitcher'),
       modeTabTrainer: id('modeTabTrainer'),
@@ -1286,6 +1322,7 @@ class ChesscryptApp {
     this._applyPrefsToUi();
     this._updateEngineDiagnostics();
     this._renderBossLedger();
+    this._syncCrestTierUi();
     this._renderCryptMap();
     this._updateTurnUi(this._turnUiThinking, this._turnUiCustomKey);
     if (this.postMortem) {
@@ -2302,7 +2339,7 @@ class ChesscryptApp {
       this._applyPrefsToUi();
     });
 
-    const openSettings = ({ scrollTarget = null } = {}) => {
+    const openSettings = ({ tab = null, scrollTarget = null } = {}) => {
       this._closeStylePopover();
       this._setSaveBackupStatus('');
       this._settingsOpenSnapshot = {
@@ -2310,7 +2347,11 @@ class ChesscryptApp {
         sideMode: this.prefs.sideMode
       };
       this._stopPostMortemAutoplay();
+      this._closeAppearancePicker({ restoreFocus: false });
       this._renderBossLedger();
+      this._renderTrophiesAndFashionUi();
+      const defaultTab = this.activeMode === 'crypt' ? 'appearance' : 'match';
+      this._setSettingsTab(tab || defaultTab);
       this.dom.settingsModal.showModal();
       const body = this.dom.settingsModal.querySelector('.modal-body');
       if (body && scrollTarget === 'top') {
@@ -2323,14 +2364,57 @@ class ChesscryptApp {
         }
       }
     };
+    if (this.dom.settingsTabs) {
+      this.dom.settingsTabs.addEventListener('click', (e) => {
+        const btn = e.target.closest?.('.settings-tab-btn');
+        if (!btn || !btn.dataset.settingsTab) return;
+        this._setSettingsTab(btn.dataset.settingsTab);
+      });
+      this.dom.settingsTabs.addEventListener('keydown', (e) => {
+        if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+        const visibleTabs = Array.from(this.dom.settingsTabs.querySelectorAll('.settings-tab-btn'))
+          .filter((b) => b.offsetParent !== null);
+        if (visibleTabs.length < 2) return;
+        const idx = visibleTabs.indexOf(document.activeElement);
+        if (idx < 0) return;
+        e.preventDefault();
+        const nextIdx = (idx + (e.key === 'ArrowRight' ? 1 : -1) + visibleTabs.length) % visibleTabs.length;
+        const nextBtn = visibleTabs[nextIdx];
+        this._setSettingsTab(nextBtn.dataset.settingsTab);
+        nextBtn.focus();
+      });
+    }
+    if (this.dom.appearanceSubPopup) {
+      this.dom.appearanceSubPopup.addEventListener('click', (e) => {
+        if (e.target.closest?.('[data-close-subpopup="true"]')) {
+          this._closeAppearancePicker({ restoreFocus: true });
+        }
+      });
+    }
+    if (this.dom.btnCloseAppearanceSubPopup) {
+      this.dom.btnCloseAppearanceSubPopup.addEventListener('click', () => {
+        this._closeAppearancePicker({ restoreFocus: true });
+      });
+    }
+    if (this.dom.settingsModal) {
+      this.dom.settingsModal.addEventListener('cancel', (e) => {
+        if (this._appearancePickerSlot) {
+          e.preventDefault();
+          this._closeAppearancePicker({ restoreFocus: true });
+        }
+      });
+      this.dom.settingsModal.addEventListener('close', () => {
+        this._closeAppearancePicker({ restoreFocus: false });
+      });
+    }
     this.dom.btnSettings.addEventListener('click', () => openSettings());
-    this.dom.engineStatusPill.addEventListener('click', () => openSettings({ scrollTarget: 'settingsSecLedger' }));
+    this.dom.engineStatusPill.addEventListener('click', () => openSettings({ tab: 'system', scrollTarget: 'settingsSecLedger' }));
     this.dom.flaskBadge.addEventListener('click', () => {
       if (this._isInCryptBattle()) {
         this._toggleRelicPopover('hourglass');
         return;
       }
-      openSettings({ scrollTarget: 'settingHourglasses' });
+      openSettings({ tab: 'match', scrollTarget: 'settingHourglasses' });
     });
     const openBossModal = () => {
       this._stopPostMortemAutoplay();
@@ -2927,15 +3011,153 @@ class ChesscryptApp {
     this._applyPrefsToUi();
   }
 
-  _syncCrestTierUi() {
-    const tier = computeCrestTier(this.campaignState?.unlockedBadges?.length ?? 0);
-    const cos = this.campaignState?.equippedCosmetics;
-    document.documentElement.dataset.crestTier = tier;
-    if (cos?.board) document.documentElement.dataset.boardTheme = cos.board;
-    if (cos?.pieces) document.documentElement.dataset.pieceFinish = cos.pieces;
-    if (this.dom.appShell) {
-      this.dom.appShell.dataset.crestTier = tier;
+  _setSettingsTab(tabId) {
+    this._closeAppearancePicker({ restoreFocus: false });
+    const valid = new Set(['match', 'appearance', 'achievements', 'system']);
+    let next = valid.has(tabId) ? tabId : 'appearance';
+    if (this.activeMode === 'crypt' && next === 'match') {
+      next = 'appearance';
     }
+    this._activeSettingsTab = next;
+
+    if (this.dom.settingsTabs) {
+      for (const btn of this.dom.settingsTabs.querySelectorAll('.settings-tab-btn')) {
+        const active = btn.dataset.settingsTab === next;
+        btn.classList.toggle('active', active);
+        btn.setAttribute('aria-selected', String(active));
+        btn.tabIndex = active ? 0 : -1;
+      }
+    }
+    if (this.dom.settingsModal) {
+      for (const panel of this.dom.settingsModal.querySelectorAll('.settings-tabpanel')) {
+        panel.classList.toggle('hidden', panel.dataset.settingsPanel !== next);
+      }
+      const body = this.dom.settingsModal.querySelector('.modal-body');
+      if (body) body.scrollTop = 0;
+    }
+  }
+
+  _syncCrestTierUi() {
+    const resolved = resolveEquippedCosmetics(this.campaignState);
+    document.documentElement.dataset.crestTier = resolved.crestTier;
+    document.documentElement.dataset.boardTheme = resolved.board;
+    document.documentElement.dataset.pieceFinish = resolved.pieces;
+    if (this.dom.appShell) {
+      this.dom.appShell.dataset.crestTier = resolved.crestTier;
+    }
+    this._renderTrophiesAndFashionUi();
+  }
+
+  _openAppearancePicker(slot) {
+    if (!this.dom.appearanceSubPopup) return;
+    this._appearancePickerSlot = slot;
+    renderAppearancePickerPopup(
+      {
+        titleEl: this.dom.appearanceSubPopupTitle,
+        bodyEl: this.dom.appearanceSubPopupBody
+      },
+      slot,
+      this.campaignState,
+      {
+        onEquipCosmetic: (s, value) => this._handleEquipCosmetic(s, value)
+      }
+    );
+    this.dom.appearanceSubPopup.classList.remove('hidden');
+    this.dom.btnCloseAppearanceSubPopup?.focus?.();
+  }
+
+  _closeAppearancePicker({ restoreFocus = false } = {}) {
+    const prevSlot = this._appearancePickerSlot;
+    this._appearancePickerSlot = null;
+    if (this.dom.appearanceSubPopup) {
+      this.dom.appearanceSubPopup.classList.add('hidden');
+    }
+    if (restoreFocus && prevSlot && this.dom.appearanceMount) {
+      const trigger = this.dom.appearanceMount.querySelector(`[data-appearance-slot="${prevSlot}"]`);
+      trigger?.focus?.();
+    }
+  }
+
+  _renderTrophiesAndFashionUi() {
+    if (this.dom.appearanceMount) {
+      renderAppearanceSection(this.dom.appearanceMount, this.campaignState, {
+        onOpenPicker: (slot) => this._openAppearancePicker(slot)
+      });
+    }
+    if (this._appearancePickerSlot && this.dom.appearanceSubPopup && !this.dom.appearanceSubPopup.classList.contains('hidden')) {
+      renderAppearancePickerPopup(
+        {
+          titleEl: this.dom.appearanceSubPopupTitle,
+          bodyEl: this.dom.appearanceSubPopupBody
+        },
+        this._appearancePickerSlot,
+        this.campaignState,
+        {
+          onEquipCosmetic: (s, value) => this._handleEquipCosmetic(s, value)
+        }
+      );
+    }
+    if (this.dom.achievementsMount) {
+      renderAchievementsSection(this.dom.achievementsMount, this.campaignState);
+    }
+  }
+
+  _handleEquipCosmetic(slot, value) {
+    const res = equipCosmeticInState(this.campaignState, slot, value);
+    if (!res.changed) return;
+    const focusInPopup = Boolean(
+      this.dom.appearanceSubPopup &&
+      document.activeElement &&
+      this.dom.appearanceSubPopup.contains(document.activeElement)
+    );
+    this.campaignState = this.saveStore.saveCampaignState({
+      equippedCosmetics: res.equippedCosmetics
+    });
+    this._syncCrestTierUi();
+    if (focusInPopup && this.dom.appearanceSubPopupBody) {
+      const nextBtn = this.dom.appearanceSubPopupBody.querySelector(`[data-cosmetic-id="${value}"]`);
+      nextBtn?.focus?.();
+    }
+  }
+
+  _recordHabitGameEnd() {
+    if (this._habitRecordedForRun) return;
+    const history = this.chess?.history;
+    if (!Array.isArray(history) || history.length < 2) return;
+    this._habitRecordedForRun = true;
+    recordCompletedGame(this.saveStore, {
+      history,
+      playerColor: this._getActivePlayerColor()
+    });
+    this.campaignState = this.saveStore.loadCampaignState();
+  }
+
+  _queueBadgeUnlockToast(event) {
+    const badgeId = typeof event === 'string' ? event : event?.id;
+    if (!badgeId || this._pendingBadgeToastIds.includes(badgeId)) return;
+    this._pendingBadgeToastIds.push(badgeId);
+    if (event?.tierUp && event?.tier) {
+      this._pendingBadgeTierUp = event.tier;
+    }
+    if (this._badgeToastTimer) return;
+    const flushPending = () => {
+      this._badgeToastTimer = null;
+      if (!this._pendingBadgeToastIds.length) return;
+      const toastVisible = this.dom.toastBanner && !this.dom.toastBanner.classList.contains('hidden');
+      if (toastVisible) {
+        this._badgeToastTimer = setTimeout(flushPending, 3200);
+        return;
+      }
+      const ids = this._pendingBadgeToastIds.splice(0);
+      const tierUpTo = this._pendingBadgeTierUp;
+      this._pendingBadgeTierUp = null;
+      const locale = getLocale();
+      const firstMsg = formatBadgeUnlockToast(ids[0], locale, { tierUpTo });
+      if (!firstMsg) return;
+      const text = ids.length > 1 ? `${firstMsg} (+${ids.length - 1})` : firstMsg;
+      this._showToast(text, 4800, { variant: 'badge' });
+    };
+    this._badgeToastTimer = setTimeout(flushPending, 120);
   }
 
   _renderCryptMap({ focusNodeId = null } = {}) {
@@ -2957,6 +3179,9 @@ class ChesscryptApp {
   }
 
   _restartActiveFight() {
+    if (this.postMortem?.kind === 'died' && !this._habitRecordedForRun && this.chess.history.length >= 4) {
+      this._recordHabitGameEnd();
+    }
     if (this._isInCryptBattle()) {
       const enc = this.cryptEncounter;
       this.startCryptEncounter(enc.nodeId, {
@@ -2977,7 +3202,10 @@ class ChesscryptApp {
       return false;
     }
 
-    const config = buildCryptEncounterConfig(boss, this.campaignState, opts);
+    const config = buildCryptEncounterConfig(boss, this.campaignState, {
+      ...opts,
+      locale: getLocale()
+    });
     if (!config) return false;
 
     this._pauseTrainerForModeSwitch();
@@ -3015,6 +3243,7 @@ class ChesscryptApp {
     this.activeBossStyle = config.bossStyle;
 
     this.chess.reset();
+    this._habitRecordedForRun = false;
     this.cleanMoves = 0;
     this.noHitEligible = true;
     this.runFlaskCap = config.flaskCap;
@@ -3063,6 +3292,10 @@ class ChesscryptApp {
     this._syncCoffeeBannerVisibility();
     this._updateTurnUi();
     this._saveActiveRun();
+
+    if (config.mimicPlan?.calloutText && !opts.skipAutoTurn) {
+      this._showToast(config.mimicPlan.calloutText, 4600, { variant: 'mimic' });
+    }
 
     const bootStarted = Boolean(this.maiaBootPromise || this.judgeBootPromise);
     if (opts.skipAutoTurn) {
@@ -3129,16 +3362,28 @@ class ChesscryptApp {
           : defaultFlaskCap)
         : 0;
 
+      const isMimic = Boolean(boss.isMimic || boss.aiMode === 'mimic');
+      const mimicPlan = isMimic
+        ? buildMimicCounterPlan(this.campaignState?.habitProfile, playerColor, getLocale())
+        : null;
+      const effectiveOpeningBook = mimicPlan?.openingCounterBook?.length
+        ? mimicPlan.openingCounterBook
+        : (Array.isArray(boss.openingBook) ? boss.openingBook : null);
+      const effectiveBossStyle = mimicPlan?.styleOverrides?.bossStyle || boss.styleProfile;
+
       this.activeMode = 'crypt';
       this._arenaOwner = 'crypt';
+      this._habitRecordedForRun = Boolean(saved.outcomeRecorded || (hasPmSnap && saved.postMortemSnapshot?.type === 'gameEnd'));
       this.cryptEncounter = {
         sectorId: saved.sectorId || boss.sectorId || 'outer_nave',
         nodeId: boss.id,
         boss,
         bossElo: boss.elo,
-        bossStyle: boss.styleProfile,
-        openingBook: Array.isArray(boss.openingBook) ? boss.openingBook : null,
+        bossStyle: effectiveBossStyle,
+        openingBook: effectiveOpeningBook,
         blunderFilterCp: boss.blunderFilterCp ?? null,
+        mimicPlan,
+        styleOverrides: mimicPlan?.styleOverrides || null,
         playerColor,
         isShadowRematch: Boolean(saved.isShadowRematch),
         deathMode: 'blunder',
@@ -3149,7 +3394,7 @@ class ChesscryptApp {
         loadout: restoredLoadout,
         outcomeRecorded: Boolean(saved.outcomeRecorded)
       };
-      this.activeBossStyle = boss.styleProfile;
+      this.activeBossStyle = effectiveBossStyle;
 
       const restoredClean = Number(saved.cleanMoves);
       this.cleanMoves = Number.isFinite(restoredClean) && restoredClean > 0 ? Math.floor(restoredClean) : 0;
@@ -3339,6 +3584,10 @@ class ChesscryptApp {
       (this.postMortem && !this.postMortem.allowResume && (!this.postMortem.allowUndo || !this._hasFlaskAvailable()))
     );
 
+    if (isFinished && this.postMortem?.kind === 'died' && !this._habitRecordedForRun && this.chess.history.length >= 4) {
+      this._recordHabitGameEnd();
+    }
+
     if (!isFinished) {
       // Preserve in-progress run (including any recoverable Post-Mortem) with pausedOnMap=true
       // so the Crypt Map's Resume UI lights up and reloading stays cleanly on the Map.
@@ -3402,7 +3651,11 @@ class ChesscryptApp {
       unlockedCosmetics: nextState.unlockedCosmetics
     });
 
-    for (const badgeId of summary.earnedBadgeIds) {
+    const qualifiedBadges = new Set([
+      ...summary.earnedBadgeIds,
+      ...evaluateSectorOneBadges(this.campaignState)
+    ]);
+    for (const badgeId of qualifiedBadges) {
       this.achievementBus.unlockBadge(badgeId, { bossId: enc.nodeId, sectorId: enc.sectorId });
     }
     this.campaignState = this.saveStore.loadCampaignState();
@@ -4251,6 +4504,7 @@ class ChesscryptApp {
         }
         const hasPmSnap = Boolean(saved.postMortemSnapshot && typeof saved.postMortemSnapshot === 'object');
         if (!this.chess.isGameOver() || hasPmSnap) {
+          this._habitRecordedForRun = Boolean(hasPmSnap && saved.postMortemSnapshot?.type === 'gameEnd');
           const restoredElo = Number(saved.bossElo);
           if (BOSS_ROSTER.some((b) => b.elo === restoredElo)) {
             this.prefs.bossElo = restoredElo;
@@ -4454,6 +4708,7 @@ class ChesscryptApp {
     this._exitPostMortem();
 
     this.chess.reset();
+    this._habitRecordedForRun = false;
     this.prefs.playerColor = this._resolveSideColor(this.prefs.sideMode);
     this.activeBossStyle = this.prefs.bossStyles ? this._rollBossStyle() : null;
     this.cleanMoves = 0;
@@ -6470,12 +6725,14 @@ class ChesscryptApp {
       const activeElo = this._getActiveBossElo();
       const openingBook = this._isInCryptBattle() ? this.cryptEncounter.openingBook : null;
       const blunderFilterCp = this._isInCryptBattle() ? this.cryptEncounter.blunderFilterCp : null;
-      const moveTags = this.engine.isMaiaReady() && style ? computeBossMoveTags(this.chess) : null;
+      const styleOverrides = this._isInCryptBattle() ? (this.cryptEncounter.styleOverrides || null) : null;
+      const moveTags = this.engine.isMaiaReady() && (style || styleOverrides) ? computeBossMoveTags(this.chess) : null;
       const picked = await this.engine.pickBossMove(this.chess, {
         selfElo: activeElo,
         oppoElo: activeElo,
         temperature: 1.0,
         style,
+        styleOverrides,
         moveTags,
         openingBook,
         blunderFilterCp
@@ -6669,6 +6926,7 @@ class ChesscryptApp {
   _handleGameEnd() {
     this._hideMissedWinPill();
     this.board.setInteractive(false);
+    this._recordHabitGameEnd();
     const res = this.chess.gameResult();
     const moveCount = Math.max(1, Math.ceil(this.chess.history.length / 2));
     const playerColor = this._getActivePlayerColor();
@@ -6737,6 +6995,7 @@ class ChesscryptApp {
     this.engine.cancelAll();
     this._hideMissedWinPill();
     this.board.setInteractive(false);
+    this._recordHabitGameEnd();
 
     this._recordBossDeath();
     this._playAudio('playDefeat');
@@ -8022,12 +8281,18 @@ class ChesscryptApp {
     }
   }
 
-  _showToast(message, durationMs = 3200) {
+  _showToast(message, durationMs = 3200, { variant = '' } = {}) {
     this.dom.toastBanner.textContent = message;
-    this.dom.toastBanner.classList.remove('hidden');
+    this.dom.toastBanner.classList.remove('hidden', 'toast-badge', 'toast-mimic');
+    if (variant === 'badge') {
+      this.dom.toastBanner.classList.add('toast-badge');
+    } else if (variant === 'mimic') {
+      this.dom.toastBanner.classList.add('toast-mimic');
+    }
     clearTimeout(this.toastTimer);
     this.toastTimer = setTimeout(() => {
       this.dom.toastBanner.classList.add('hidden');
+      this.dom.toastBanner.classList.remove('toast-badge', 'toast-mimic');
     }, durationMs);
   }
 

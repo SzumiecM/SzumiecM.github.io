@@ -17,13 +17,6 @@
   root.dataset.cryptView = 'map';
   root.dataset.crestTier = 'iron';
 
-  var computeTier = function (count) {
-    if (count >= 10) return 'abyssal';
-    if (count >= 6) return 'ashen';
-    if (count >= 3) return 'gilded';
-    return 'iron';
-  };
-
   try {
     var rawCampaign = localStorage.getItem('chesscrypt_campaign_v1');
     if (rawCampaign) {
@@ -40,23 +33,29 @@
         ) {
           root.dataset.cryptView = 'battle';
         }
-        if (Array.isArray(c.unlockedBadges)) {
-          root.dataset.crestTier = computeTier(c.unlockedBadges.length);
-        } else if (
-          c.equippedBadgeTier === 'iron' ||
-          c.equippedBadgeTier === 'gilded' ||
-          c.equippedBadgeTier === 'ashen' ||
-          c.equippedBadgeTier === 'abyssal'
+        var badgeCount = Array.isArray(c.unlockedBadges) ? c.unlockedBadges.length : 0;
+        var auraPref = c.equippedCosmetics && typeof c.equippedCosmetics.aura === 'string'
+          ? c.equippedCosmetics.aura
+          : 'none';
+        if (
+          (auraPref === 'gilded' && badgeCount >= 3) ||
+          (auraPref === 'ashen' && badgeCount >= 6) ||
+          (auraPref === 'abyssal' && badgeCount >= 10)
         ) {
-          root.dataset.crestTier = c.equippedBadgeTier;
+          root.dataset.crestTier = auraPref;
+        } else {
+          root.dataset.crestTier = 'iron';
         }
         if (c.equippedCosmetics && typeof c.equippedCosmetics === 'object') {
-          if (typeof c.equippedCosmetics.board === 'string' && c.equippedCosmetics.board) {
-            root.dataset.boardTheme = c.equippedCosmetics.board;
-          }
-          if (typeof c.equippedCosmetics.pieces === 'string' && c.equippedCosmetics.pieces) {
-            root.dataset.pieceFinish = c.equippedCosmetics.pieces;
-          }
+          var unlockedCos = Array.isArray(c.unlockedCosmetics) ? c.unlockedCosmetics : [];
+          var eqBoard = typeof c.equippedCosmetics.board === 'string' ? c.equippedCosmetics.board : '';
+          var eqPieces = typeof c.equippedCosmetics.pieces === 'string' ? c.equippedCosmetics.pieces : '';
+          root.dataset.boardTheme = (eqBoard === 'board_obsidian' || (eqBoard && unlockedCos.indexOf(eqBoard) !== -1))
+            ? eqBoard
+            : 'board_obsidian';
+          root.dataset.pieceFinish = (eqPieces === 'pieces_classic' || (eqPieces && unlockedCos.indexOf(eqPieces) !== -1))
+            ? eqPieces
+            : 'pieces_classic';
         }
       }
     }

@@ -8,7 +8,7 @@
  * sink hook (`registerExternalSink(fn)`) for Phase 4 desktop builds.
  */
 
-import { defaultSaveStore } from './save-store.js?v=3';
+import { defaultSaveStore } from './save-store.js?v=6';
 
 export const CREST_TIERS = Object.freeze([
   Object.freeze({ id: 'iron', minBadges: 0 }),
