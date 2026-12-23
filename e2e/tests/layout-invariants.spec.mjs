@@ -87,10 +87,22 @@ test.describe('Global Layout & Runtime Invariants', () => {
         const r = el.getBoundingClientRect();
         return { top: r.top, bottom: r.bottom };
       });
+      const dockRect = await page.locator('.rail-center-slot').evaluate((el) => {
+        const r = el.getBoundingClientRect();
+        return { top: r.top, bottom: r.bottom };
+      });
+      const footerRect = await page.locator('#statusFooter').evaluate((el) => {
+        const r = el.getBoundingClientRect();
+        return { top: r.top, bottom: r.bottom };
+      });
 
       expect(Math.abs(after.top - before.top), 'Board top shifted when Foresight opened').toBeLessThanOrEqual(1);
       expect(Math.abs(after.width - before.width), 'Board width shifted when Foresight opened').toBeLessThanOrEqual(1);
+      expect(footerRect.top, '#statusFooter overlapped #boardFrame').toBeGreaterThanOrEqual(after.bottom - 1);
+      expect(dockRect.top, 'Live banner dock overlapped #statusFooter').toBeGreaterThanOrEqual(footerRect.bottom - 1);
       expect(foresightRect.top, 'Foresight banner overlapped #boardFrame').toBeGreaterThanOrEqual(after.bottom - 1);
+      expect(dockRect.bottom, `Live banner dock clipped past viewport on ${testInfo.project.name}`).toBeLessThanOrEqual(viewport.height + 1);
+      expect(footerRect.bottom, `#statusFooter sat too close to bottom edge on ${testInfo.project.name}`).toBeLessThanOrEqual(viewport.height - 50);
 
       await page.locator('#btnDismissForesight').click();
       await expect(page.locator('#foresightBanner')).toBeHidden();
@@ -206,15 +218,32 @@ test.describe('Global Layout & Runtime Invariants', () => {
         const r = el.getBoundingClientRect();
         return { top: r.top, bottom: r.bottom };
       });
+      const cryptDockRect = await page.locator('.rail-center-slot').evaluate((el) => {
+        const r = el.getBoundingClientRect();
+        return { top: r.top, bottom: r.bottom };
+      });
+      const cryptFooterRect = await page.locator('#statusFooter').evaluate((el) => {
+        const r = el.getBoundingClientRect();
+        return { top: r.top, bottom: r.bottom };
+      });
       expect(Math.abs(boardRectBoth.top - boardRectStaggered.top), 'Crypt Battle board top shifted on Foresight').toBeLessThanOrEqual(1);
       expect(Math.abs(boardRectBoth.width - boardRectStaggered.width), 'Crypt Battle board width shifted on Foresight').toBeLessThanOrEqual(1);
+      expect(cryptFooterRect.top, 'Crypt Battle #statusFooter overlapped #boardFrame').toBeGreaterThanOrEqual(boardRectBoth.bottom - 1);
+      expect(cryptDockRect.top, 'Crypt Battle banner dock overlapped #statusFooter').toBeGreaterThanOrEqual(cryptFooterRect.bottom - 1);
       expect(cryptForesightRect.top, 'Crypt Battle Foresight banner overlapped #boardFrame').toBeGreaterThanOrEqual(boardRectBoth.bottom - 1);
+      expect(cryptDockRect.bottom, `Crypt Battle banner dock clipped on ${testInfo.project.name}`).toBeLessThanOrEqual(viewport.height + 1);
+      expect(cryptFooterRect.bottom, `Crypt Battle #statusFooter sat too close to bottom edge on ${testInfo.project.name}`).toBeLessThanOrEqual(viewport.height - 50);
     }
 
-    // Exit to Crypt Map and verify zero horizontal overflow on the Map too
+    // Exit to Crypt Map and verify header stays at top & zero horizontal overflow on the Map too
     await page.locator('#btnCryptBackMap').click();
     await expect(page.locator('html')).toHaveAttribute('data-crypt-view', 'map');
     await expect(page.locator('#cryptShell')).toBeVisible();
+    const mapOrder = await page.evaluate(() => ({
+      headerBottom: document.querySelector('.hud-header').getBoundingClientRect().bottom,
+      cryptTop: document.getElementById('cryptShell').getBoundingClientRect().top
+    }));
+    expect(mapOrder.headerBottom, 'Crypt Map .hud-header did not sit above #cryptShell').toBeLessThanOrEqual(mapOrder.cryptTop + 1);
     await assertNoHorizontalOverflow(page, `Crypt Map (${testInfo.project.name})`);
 
     await monitors.assertClean();

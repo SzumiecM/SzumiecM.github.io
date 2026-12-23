@@ -23,7 +23,7 @@ import {
   CryptMapView,
   buildCryptEncounterConfig,
   applyCryptVictoryProgression
-} from './campaign/map-view.js?v=25';
+} from './campaign/map-view.js?v=26';
 import {
   hasEquippedRelic,
   normalizeEquippedRelics,
@@ -490,6 +490,7 @@ class ChesscryptApp {
       btnPmNext: id('btnPmNext'),
       btnPmEnd: id('btnPmEnd'),
       pmChips: id('pmChips'),
+      pmActions: id('pmActions'),
       btnPmResume: id('btnPmResume'),
       btnPmResumeLabel: id('btnPmResumeLabel'),
       btnPmRollback: id('btnPmRollback'),
@@ -5280,6 +5281,8 @@ class ChesscryptApp {
     if (this.dom.vitalityHud) {
       this.dom.vitalityHud.classList.toggle('hidden', !isSouls);
     }
+    this.dom.boardFrame?.classList.toggle('no-vitality', !isSouls);
+    this.dom.appShell?.classList.toggle('no-vitality', !isSouls);
 
     if (this.postMortem) {
       // Replay status is shown on the attached board-frame banner rather than a vague header pill
@@ -7925,21 +7928,33 @@ class ChesscryptApp {
 
     const activeStep = pm.steps[pm.stepIndex] || null;
     const showRestart = pm.allowRestart !== undefined ? Boolean(pm.allowRestart) : !pm.allowResume;
-    this.dom.btnPmResume.classList.toggle('hidden', !pm.allowResume);
+    const hasResume = Boolean(pm.allowResume);
+    const hasRollback = Boolean(pm.allowUndo);
+    const hasCryptMap = Boolean(this.dom.btnPmCryptMap && this._isInCryptBattle());
+    this.dom.btnPmResume.classList.toggle('hidden', !hasResume);
     this.dom.btnPmResume.classList.toggle('pm-btn-heavy-hit', Boolean(pm.isHeavyHit));
     this.dom.btnPmResume.title = pm.isHeavyHit ? t('pm.takeTheHitTitle') : t('pm.continueTitle');
     if (this.dom.btnPmResumeLabel) {
       this.dom.btnPmResumeLabel.textContent = pm.isHeavyHit ? t('pm.takeTheHit') : t('pm.continue');
     }
-    this.dom.btnPmRollback.classList.toggle('hidden', !pm.allowUndo);
-    this.dom.btnPmRollback.classList.toggle('is-optional', Boolean(pm.allowResume));
+    this.dom.btnPmRollback.classList.toggle('hidden', !hasRollback);
+    this.dom.btnPmRollback.classList.toggle('is-optional', hasResume);
     this.dom.btnPmRestart.classList.toggle('hidden', !showRestart);
     this.dom.btnPmRestartLabel.textContent = pm.kind === 'victory' ? t('pm.fightAgain') : t('pm.restart');
     if (this.dom.btnPmCryptMap) {
-      this.dom.btnPmCryptMap.classList.toggle('hidden', !this._isInCryptBattle());
+      this.dom.btnPmCryptMap.classList.toggle('hidden', !hasCryptMap);
       if (this.dom.btnPmCryptMapLabel) {
         this.dom.btnPmCryptMapLabel.textContent = t('pm.cryptMap');
       }
+    }
+    if (this.dom.pmActions) {
+      const visibleBtnCount = 1 + Number(hasResume) + Number(hasRollback) + Number(showRestart) + Number(hasCryptMap);
+      this.dom.pmActions.dataset.btnCount = String(visibleBtnCount);
+      this.dom.pmActions.classList.toggle('has-resume', hasResume);
+      this.dom.pmActions.classList.toggle('has-rollback', hasRollback);
+      this.dom.pmActions.classList.toggle('has-restart', showRestart);
+      this.dom.pmActions.classList.toggle('has-crypt-map', hasCryptMap);
+      this.dom.pmActions.classList.toggle('is-heavy-hit', Boolean(pm.isHeavyHit));
     }
     this._syncPostMortemRollbackUi(pm, activeStep);
     const isTactical = pm.isBlunder || pm.isMissedWin || pm.isMistakeReview;

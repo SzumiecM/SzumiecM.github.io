@@ -202,7 +202,8 @@ suite.test('sw.js behaviorally preserves chesscrypt-maia3-v1, skips .wasm/.onnx/
   const mustIntercept = [
     ['https://szumiecm.github.io/chesscrypt/index.html', 'GET'],
     ['https://szumiecm.github.io/chesscrypt/manifest.webmanifest', 'GET'],
-    ['https://szumiecm.github.io/chesscrypt/app.js?v=77', 'GET'],
+    ['https://szumiecm.github.io/chesscrypt/app.js?v=78', 'GET'],
+    ['https://szumiecm.github.io/chesscrypt/campaign/crypt.css?v=1', 'GET'],
     ['https://szumiecm.github.io/chesscrypt/vendor/stockfish-19-lite-single.js', 'GET'],
     ['https://szumiecm.github.io/chesscrypt/icons/icon-192.png', 'GET']
   ];
@@ -307,6 +308,22 @@ suite.test('_headers sets security headers, no-cache on entrypoints, and non-imm
   assert.ok(
     metaRules.some((r) => /max-age=0,\s*must-revalidate/i.test(r)),
     '/vendor/maia3-meta.json must revalidate'
+  );
+
+  const blockOrder = Array.from(blocks.keys());
+  const rootCssIdx = blockOrder.indexOf('/*.css');
+  const cryptCssIdx = blockOrder.indexOf('/campaign/*.css');
+  assert.ok(rootCssIdx >= 0, 'Missing /*.css rule in _headers');
+  assert.ok(cryptCssIdx > rootCssIdx, '/campaign/*.css rule MUST appear AFTER /*.css in _headers');
+
+  const cryptCssRules = blocks.get('/campaign/*.css') || [];
+  assert.ok(
+    cryptCssRules.includes('! Cache-Control'),
+    '/campaign/*.css rule must clear inherited /*.css Cache-Control with "! Cache-Control"'
+  );
+  assert.ok(
+    cryptCssRules.some((r) => /Cache-Control:.*immutable/i.test(r)),
+    '/campaign/*.css rule must mark versioned campaign stylesheets immutable'
   );
 });
 

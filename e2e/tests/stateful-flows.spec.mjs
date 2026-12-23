@@ -155,12 +155,17 @@ test.describe('Chess Crypt Stateful Integration Flows', () => {
     await waitForAppHydrated(page);
     await expect(page.locator('#trainerStage')).toBeVisible();
 
-    // Exit to Crypt Map -> confirm In Progress & Resume Fight
+    // Exit to Crypt Map -> confirm In Progress, Resume Fight, & locked-in paused-run cb-rules-strip
     await page.locator('#btnCryptBackMap').click();
     await expect(page.locator('html')).toHaveAttribute('data-crypt-view', 'map');
     await expect(page.locator('[data-node-id="hollow_pawn"]')).toHaveClass(/is-active-run/);
     await expect(page.locator('#cryptBriefingCard .cb-status-pill')).toContainText(/In Progress/i);
     await expect(page.locator('#cryptBriefingCard .cb-enter-btn')).toContainText(/Resume Fight/i);
+    await expect(page.locator('#cryptBriefingCard .cb-rules-strip')).toContainText(/1 Hourglass/i);
+
+    // Unequip Hourglass on the map -> paused fight's cb-rules-strip must stay honest to locked loadout
+    await page.locator('#cryptLoadoutBar .crypt-relic-slot.is-filled').first().click();
+    await expect(page.locator('#cryptBriefingCard .cb-rules-strip')).toContainText(/1 Hourglass/i);
 
     // Switch back to Trainer -> assert chesscrypt_prefs_v1 completely untouched
     await page.locator('#modeTabTrainer').click();
@@ -245,7 +250,7 @@ test.describe('Chess Crypt Stateful Integration Flows', () => {
     expect(updatedCampaign.unlockedBadges).toContain('mimic_defeated');
     expect(updatedCampaign.unlockedBadges).toContain('outer_nave_cleared');
 
-    // Dismiss splash (respecting app.js's 320ms accidental-skip guard) and return to Crypt Map
+    // Dismiss splash (respecting app.js's 320ms accidental-skip guard) and verify semantic #pmActions before returning to Map
     await expect(async () => {
       if (await page.locator('#soulsOverlay').isVisible()) {
         await page.locator('#soulsOverlay').click();
@@ -253,6 +258,8 @@ test.describe('Chess Crypt Stateful Integration Flows', () => {
       await expect(page.locator('#btnPmCryptMap')).toBeVisible({ timeout: 800 });
     }).toPass({ timeout: 8_000 });
     await expect(page.locator('#soulsOverlay')).toBeHidden();
+    await expect(page.locator('#pmActions')).toHaveAttribute('data-btn-count', '3');
+    await expect(page.locator('#pmActions')).toHaveClass(/has-crypt-map/);
     await page.locator('#btnPmCryptMap').click();
     await expect(page.locator('html')).toHaveAttribute('data-crypt-view', 'map');
     await expect(page.locator('[data-node-id="mirror_wraith"] .crypt-pip.pip-slain')).toHaveClass(/is-filled/);

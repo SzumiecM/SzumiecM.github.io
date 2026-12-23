@@ -1,0 +1,2450 @@
+/* ============================================================================
+   Chess Crypt — The Crypt Campaign, Relics, Appearance Cosmetics & Trophies
+   Strict CSP safe ('self') · Zero build step · Zero infinite animations
+   ============================================================================ */
+
+/* =========================================================
+   1. Declarative Dual-Mode View Toggling & Crypt Battle Chrome
+   ========================================================= */
+html:not([data-mode="crypt"]) .crypt-shell,
+html[data-mode="crypt"][data-crypt-view="battle"] .crypt-shell {
+  display: none;
+}
+
+html[data-mode="crypt"]:not([data-crypt-view="battle"]) .rail-surface,
+html[data-mode="crypt"]:not([data-crypt-view="battle"]) .fight-stage,
+html[data-mode="crypt"]:not([data-crypt-view="battle"]) .status-footer,
+html[data-mode="crypt"]:not([data-crypt-view="battle"]) #btnRestart,
+.app-shell.mode-crypt:not(.crypt-battle) .rail-surface,
+.app-shell.mode-crypt:not(.crypt-battle) .fight-stage,
+.app-shell.mode-crypt:not(.crypt-battle) .status-footer,
+.app-shell.mode-crypt:not(.crypt-battle) #btnRestart {
+  display: none !important;
+}
+
+html:not([data-mode="crypt"]) #btnCryptBackMap,
+html[data-mode="crypt"]:not([data-crypt-view="battle"]) #btnCryptBackMap {
+  display: none;
+}
+
+.btn-crypt-back-map {
+  color: var(--gold-pale);
+  border-color: var(--gold-border);
+  background: linear-gradient(180deg, rgba(198, 156, 78, 0.16), rgba(20, 20, 24, 0.92));
+}
+
+.btn-crypt-back-map:hover {
+  border-color: var(--gold-border-strong);
+  color: var(--text-main);
+}
+
+/* Lock Trainer modal affordances when inside a Crypt Battle (preserving resting & Stagger styles) */
+html[data-mode="crypt"][data-crypt-view="battle"] .match-bar-btn,
+html[data-mode="crypt"][data-crypt-view="battle"] .flask-badge,
+.app-shell.crypt-battle .match-bar-btn {
+  cursor: default;
+}
+
+html[data-mode="crypt"][data-crypt-view="battle"] .match-bar-btn .match-chevron,
+.app-shell.crypt-battle .match-bar-btn .match-chevron {
+  display: none;
+}
+
+.pm-btn-crypt-map {
+  color: var(--gold-pale);
+  border-color: var(--gold-border);
+  background: linear-gradient(180deg, rgba(198, 156, 78, 0.16), rgba(24, 21, 16, 0.85));
+}
+
+.pm-btn-crypt-map:hover {
+  border-color: var(--gold-border-strong);
+  background: linear-gradient(180deg, rgba(198, 156, 78, 0.24), rgba(28, 24, 17, 0.94));
+}
+
+.pm-btn-crypt-map svg {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+}
+
+/* Mode-Scoped Settings Sections (keeps Trainer match rules separate from Crypt) */
+html[data-mode="crypt"] [data-settings-scope="trainer"] {
+  display: none;
+}
+
+html:not([data-mode="crypt"]) [data-settings-scope="crypt"] {
+  display: none;
+}
+
+html[data-mode="crypt"] #settingsModal .modal-footer {
+  justify-content: flex-end;
+}
+
+.settings-crypt-note {
+  padding: 11px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--gold-border);
+  background: linear-gradient(180deg, rgba(198, 156, 78, 0.1), rgba(20, 20, 24, 0.72));
+  color: var(--text-sub);
+  font-size: 0.8rem;
+  line-height: 1.48;
+  margin-bottom: 14px;
+}
+
+/* =========================================================
+   2. The Crypt — Layered Sector Map & Relic Loadout
+   ========================================================= */
+.crypt-shell {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  flex: 1 0 auto;
+  padding: 4px 0 calc(16px + env(safe-area-inset-bottom, 0px));
+}
+
+.crypt-layout {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+/* Sector Header Strip */
+.crypt-header-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 14px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--border-subtle);
+  background:
+    radial-gradient(ellipse 65% 120% at 0% 0%, rgba(198, 156, 78, 0.1), transparent 70%),
+    linear-gradient(180deg, var(--bg-surface) 0%, #101014 100%);
+  box-shadow: inset 0 1px 0 var(--border-hairline);
+}
+
+.crypt-header-titles {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.crypt-sector-eyebrow {
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  font-weight: 600;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+  color: var(--gold);
+}
+
+.crypt-sector-title {
+  font-family: var(--font-serif);
+  font-size: 1.32rem;
+  font-weight: 500;
+  letter-spacing: 0.03em;
+  line-height: 1.15;
+  color: var(--text-main);
+}
+
+.crypt-header-right {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.crypt-metrics-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.crypt-metric-chip {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 5px 9px;
+  border-radius: 8px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-inset);
+}
+
+.crypt-metric-chip-label {
+  font-size: 0.64rem;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+}
+
+.crypt-metric-chip-val {
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--text-main);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Compact 3-Slot Relic Loadout Bar & Collapsible Relic Vault */
+.crypt-loadout-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--border-subtle);
+  background: linear-gradient(180deg, #14141a 0%, #0d0d12 100%);
+  box-shadow: inset 0 1px 0 var(--border-hairline), 0 10px 26px rgba(0, 0, 0, 0.35);
+}
+
+.crypt-loadout-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 12px;
+}
+
+.crypt-loadout-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+
+.crypt-loadout-title {
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--gold-bright);
+}
+
+.crypt-loadout-slots {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  flex: 1 1 320px;
+  min-width: 0;
+}
+
+.crypt-relic-slot {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 36px;
+  padding: 5px 9px;
+  border-radius: 9px;
+  border: 1px dashed var(--border-subtle);
+  background: rgba(12, 12, 16, 0.72);
+  color: var(--text-dim);
+  cursor: pointer;
+  text-align: left;
+  transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease, transform 0.15s ease;
+  min-width: 0;
+}
+
+.crypt-relic-slot:hover {
+  border-color: var(--gold-border);
+  color: var(--text-main);
+  transform: translateY(-1px);
+}
+
+.crypt-relic-slot.is-filled {
+  border-style: solid;
+  border-color: var(--gold-border);
+  background: linear-gradient(180deg, rgba(198, 156, 78, 0.14) 0%, rgba(20, 18, 16, 0.9) 100%);
+  color: var(--text-main);
+}
+
+.crypt-relic-slot.is-filled.relic-cat--omen {
+  border-color: rgba(157, 188, 224, 0.48);
+  background: linear-gradient(180deg, rgba(157, 188, 224, 0.14) 0%, rgba(16, 19, 25, 0.92) 100%);
+}
+
+.crypt-relic-slot.is-filled.relic-cat--intel {
+  border-color: rgba(216, 174, 88, 0.52);
+}
+
+.crypt-relic-slot.is-filled.relic-id--ironclad_seal {
+  border-color: rgba(212, 114, 108, 0.48);
+  background: linear-gradient(180deg, rgba(159, 42, 51, 0.16) 0%, rgba(20, 15, 17, 0.92) 100%);
+}
+
+.crypt-relic-slot-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  color: var(--gold-bright);
+}
+
+.crypt-relic-slot.is-empty .crypt-relic-slot-icon {
+  color: var(--text-dim);
+  opacity: 0.72;
+}
+
+.crypt-relic-slot.relic-cat--omen .crypt-relic-slot-icon {
+  color: #b4d0f0;
+}
+
+.crypt-relic-slot.relic-id--ironclad_seal .crypt-relic-slot-icon {
+  color: #e8a49c;
+}
+
+.relic-icon-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.crypt-relic-slot-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.crypt-relic-slot-name {
+  display: block;
+  font-size: 0.74rem;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.crypt-relic-slot-clear {
+  font-size: 0.92rem;
+  line-height: 1;
+  color: var(--text-dim);
+  padding: 0 2px;
+  flex-shrink: 0;
+}
+
+.crypt-relic-slot:hover .crypt-relic-slot-clear {
+  color: var(--crimson-bright);
+}
+
+.crypt-loadout-toggle {
+  padding: 6px 11px;
+  font-size: 0.74rem;
+  min-height: 32px;
+  margin-left: auto;
+  white-space: nowrap;
+}
+
+.crypt-loadout-toggle.is-open {
+  border-color: var(--gold-border-strong);
+  color: var(--gold-bright);
+}
+
+.crypt-loadout-tray {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(225px, 1fr));
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.crypt-relic-card {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 9px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--border-subtle);
+  background: rgba(15, 15, 20, 0.88);
+  color: var(--text-main);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease, transform 0.15s ease;
+}
+
+.crypt-relic-card.is-unlocked:hover:not(:disabled) {
+  border-color: var(--gold-border-strong);
+  transform: translateY(-1px);
+}
+
+.crypt-relic-card.is-equipped {
+  border-color: var(--gold-border-strong);
+  background: linear-gradient(180deg, rgba(198, 156, 78, 0.16) 0%, rgba(18, 16, 14, 0.94) 100%);
+}
+
+.crypt-relic-card.is-equipped.relic-cat--omen {
+  border-color: rgba(157, 188, 224, 0.62);
+  background: linear-gradient(180deg, rgba(157, 188, 224, 0.16) 0%, rgba(16, 19, 25, 0.94) 100%);
+}
+
+.crypt-relic-card.is-equipped.relic-id--ironclad_seal {
+  border-color: rgba(212, 114, 108, 0.56);
+  background: linear-gradient(180deg, rgba(159, 42, 51, 0.18) 0%, rgba(20, 15, 17, 0.94) 100%);
+}
+
+.crypt-relic-card.relic-id--ironclad_seal .crypt-relic-card-icon {
+  color: #e8a49c;
+}
+
+.crypt-relic-card.is-slots-full,
+.crypt-relic-card:disabled {
+  opacity: 0.68;
+  cursor: not-allowed;
+}
+
+.crypt-relic-card-top {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.crypt-relic-card-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  color: var(--gold-bright);
+}
+
+.crypt-relic-card.relic-cat--omen .crypt-relic-card-icon {
+  color: #b4d0f0;
+}
+
+.crypt-relic-card-titles {
+  flex: 1;
+  min-width: 0;
+}
+
+.crypt-relic-card-name {
+  display: block;
+  font-size: 0.78rem;
+  font-weight: 600;
+  line-height: 1.25;
+  color: var(--text-main);
+}
+
+.crypt-relic-card-state {
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  padding: 2px 6px;
+  border-radius: 999px;
+  border: 1px solid var(--border-subtle);
+  color: var(--text-sub);
+  flex-shrink: 0;
+}
+
+.crypt-relic-card-state.is-equipped {
+  border-color: var(--gold-border-strong);
+  background: rgba(198, 156, 78, 0.18);
+  color: var(--gold-bright);
+}
+
+.crypt-relic-card-state.is-ready {
+  border-color: rgba(235, 229, 217, 0.25);
+  color: var(--text-main);
+}
+
+.crypt-relic-card-desc {
+  margin: 0;
+  font-size: 0.72rem;
+  line-height: 1.35;
+  color: var(--text-sub);
+}
+
+/* =========================================================
+   3. In-Match Crypt Relic Icon Strip & Inspection Popover
+   ========================================================= */
+.battle-relic-icons {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.battle-relic-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 4px;
+  border-radius: 7px;
+  border: 1px solid var(--gold-border);
+  background: rgba(198, 156, 78, 0.12);
+  color: var(--gold-bright);
+  cursor: pointer;
+  transition: transform 0.14s ease, border-color 0.14s ease, filter 0.14s ease, opacity 0.14s ease;
+}
+
+.battle-relic-btn:hover,
+.battle-relic-btn:focus-visible,
+.battle-relic-btn[aria-expanded="true"] {
+  outline: none;
+  filter: brightness(1.15);
+  transform: translateY(-1px);
+  box-shadow: 0 0 0 1px currentColor;
+}
+
+.battle-relic-btn.relic-cat--omen {
+  border-color: rgba(157, 188, 224, 0.48);
+  background: rgba(157, 188, 224, 0.13);
+  color: #b4d0f0;
+}
+
+.battle-relic-btn.relic-id--ironclad_seal {
+  border-color: rgba(212, 114, 108, 0.5);
+  background: rgba(159, 42, 51, 0.18);
+  color: #e8a49c;
+}
+
+.battle-relic-btn.is-spent {
+  opacity: 0.42;
+  filter: grayscale(0.65);
+}
+
+@media (min-width: 541px) and (max-width: 959px) {
+  .battle-relic-popover {
+    max-width: 340px;
+  }
+}
+
+.brp-title-row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+
+.brp-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 5px;
+  border-radius: 8px;
+  border: 1px solid var(--gold-border);
+  background: rgba(198, 156, 78, 0.12);
+  color: var(--gold-bright);
+  flex-shrink: 0;
+}
+
+.brp-icon.relic-cat--omen {
+  border-color: rgba(157, 188, 224, 0.5);
+  background: rgba(157, 188, 224, 0.14);
+  color: #b4d0f0;
+}
+
+.brp-icon.relic-id--ironclad_seal {
+  border-color: rgba(212, 114, 108, 0.5);
+  background: rgba(159, 42, 51, 0.18);
+  color: #e8a49c;
+}
+
+.brp-desc {
+  margin: 0;
+  font-size: 0.78rem;
+  line-height: 1.45;
+  color: var(--text-sub);
+}
+
+.brp-status {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--gold-bright);
+}
+
+.brp-status.is-spent {
+  color: var(--text-dim);
+}
+
+@media (max-width: 640px) {
+  .crypt-loadout-bar {
+    padding: 9px 10px;
+  }
+
+  .crypt-loadout-slots {
+    flex-basis: 100%;
+    gap: 6px;
+  }
+
+  .crypt-relic-slot {
+    padding: 5px 7px;
+  }
+
+  .crypt-loadout-toggle {
+    margin-left: 0;
+    width: 100%;
+  }
+
+  .crypt-loadout-tray {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* =========================================================
+   4. Crypt Workspace, Layered Map Stage & Vector Cartography
+   ========================================================= */
+.crypt-workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  align-items: start;
+}
+
+.crypt-map-stage {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border-radius: 14px;
+  border: 1px solid var(--border-subtle);
+  background: linear-gradient(180deg, #131318 0%, #0b0b0f 100%);
+  box-shadow: inset 0 1px 0 var(--border-hairline), 0 18px 46px rgba(0, 0, 0, 0.52);
+}
+
+.crypt-sector-teaser {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px 10px;
+  padding: 7px 12px;
+  border-radius: 9px;
+  border: 1px dashed rgba(145, 138, 128, 0.34);
+  background: rgba(15, 15, 20, 0.84);
+  color: var(--text-dim);
+  font-size: 0.74rem;
+  letter-spacing: 0.02em;
+}
+
+.crypt-sector-teaser.is-unsealed {
+  border-style: solid;
+  border-color: var(--gold-border);
+  background: linear-gradient(180deg, rgba(198, 156, 78, 0.14), rgba(18, 16, 14, 0.9));
+  color: var(--gold-pale);
+}
+
+.crypt-teaser-icon {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  color: var(--gold);
+}
+
+.crypt-teaser-label {
+  font-family: var(--font-serif);
+  font-weight: 600;
+  color: var(--text-sub);
+}
+
+.crypt-sector-teaser.is-unsealed .crypt-teaser-label {
+  color: var(--gold-pale);
+}
+
+.crypt-teaser-elo {
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  color: var(--text-dim);
+}
+
+.crypt-teaser-status {
+  font-family: var(--font-mono);
+  font-size: 0.64rem;
+  text-transform: uppercase;
+  letter-spacing: 0.09em;
+  padding: 2px 7px;
+  border-radius: 999px;
+  border: 1px solid rgba(145, 138, 128, 0.28);
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.crypt-sector-teaser.is-unsealed .crypt-teaser-status {
+  border-color: var(--gold-border);
+  color: var(--gold-bright);
+}
+
+.crypt-map-canvas {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 600 / 740;
+  border-radius: 10px;
+  overflow: hidden;
+  background: #0b0b0f;
+}
+
+.crypt-map-backdrop-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  pointer-events: none;
+  user-select: none;
+  opacity: 0.9;
+}
+
+.crypt-map-svg {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  user-select: none;
+  touch-action: manipulation;
+}
+
+/* Procedural Gothic Nave Cartography SVG Styling */
+.crypt-art-grid line {
+  stroke: rgba(214, 206, 194, 0.035);
+  stroke-width: 1;
+}
+
+.crypt-art-arch path,
+.crypt-art-arch line {
+  fill: none;
+  stroke: rgba(198, 156, 78, 0.14);
+  stroke-width: 1.4;
+}
+
+.crypt-art-rose circle,
+.crypt-art-rose path,
+.crypt-art-rose polygon {
+  fill: none;
+  stroke: rgba(198, 156, 78, 0.1);
+  stroke-width: 1.1;
+}
+
+.crypt-art-compass circle,
+.crypt-art-compass path {
+  fill: none;
+  stroke: rgba(198, 156, 78, 0.2);
+  stroke-width: 1.1;
+}
+
+.crypt-art-frame rect {
+  fill: none;
+  stroke: rgba(198, 156, 78, 0.22);
+  stroke-width: 1.2;
+}
+
+.crypt-art-frame circle {
+  fill: rgba(198, 156, 78, 0.34);
+  stroke: none;
+}
+
+/* Vector Connecting Paths (Locked / Open / Cleared) */
+.crypt-edge {
+  fill: none;
+  stroke-linecap: round;
+  transition: stroke 0.22s ease, opacity 0.22s ease;
+}
+
+.crypt-edge--locked {
+  stroke: rgba(154, 147, 138, 0.32);
+  stroke-width: 2.2;
+  stroke-dasharray: 6 7;
+}
+
+.crypt-edge--open {
+  stroke: #e4ddd0;
+  stroke-width: 3;
+}
+
+.crypt-edge--cleared {
+  stroke: #d8b263;
+  stroke-width: 3.4;
+}
+
+.crypt-edge--side.crypt-edge--open {
+  stroke: #d4896f;
+  stroke-dasharray: 9 4;
+}
+
+.crypt-edge--side.crypt-edge--cleared {
+  stroke: #d8b263;
+}
+
+.crypt-edge-glow {
+  fill: none;
+  stroke-linecap: round;
+  pointer-events: none;
+}
+
+.crypt-edge-glow--open {
+  stroke: rgba(235, 229, 217, 0.22);
+  stroke-width: 8;
+}
+
+.crypt-edge-glow--cleared {
+  stroke: rgba(198, 156, 78, 0.28);
+  stroke-width: 9;
+}
+
+/* Interactive Tiered Node Medallions */
+.crypt-node {
+  cursor: pointer;
+  outline: none;
+}
+
+.crypt-node-hit {
+  fill: transparent;
+  stroke: none;
+}
+
+.crypt-node-halo {
+  fill: none;
+  stroke: transparent;
+  stroke-width: 2;
+  transition: stroke 0.18s ease, stroke-width 0.18s ease;
+}
+
+.crypt-node.is-selected .crypt-node-halo {
+  stroke: rgba(240, 221, 176, 0.88);
+  stroke-width: 2.5;
+  stroke-dasharray: 5 4;
+}
+
+.crypt-node.is-active-run .crypt-node-halo {
+  stroke: rgba(212, 74, 82, 0.92);
+  stroke-width: 2.8;
+}
+
+.crypt-node:focus-visible .crypt-node-halo {
+  stroke: var(--gold-bright);
+  stroke-width: 3;
+}
+
+.crypt-node-outer {
+  fill: #15141a;
+  stroke: #6f6a64;
+  stroke-width: 2;
+  transition: fill 0.18s ease, stroke 0.18s ease;
+}
+
+.crypt-node-inner {
+  fill: #0f0f14;
+  stroke: rgba(255, 255, 255, 0.08);
+  stroke-width: 1.1;
+}
+
+.crypt-node-crown {
+  fill: #241c11;
+  stroke: #8f6b2c;
+  stroke-width: 1.6;
+  stroke-linejoin: round;
+}
+
+.crypt-node-emblem {
+  color: #a39b91;
+  transition: color 0.18s ease;
+}
+
+/* Node State Styling: Locked / Open / Slain */
+.crypt-node.is-locked {
+  opacity: 0.58;
+}
+
+.crypt-node.is-locked:hover,
+.crypt-node.is-locked.is-selected {
+  opacity: 0.86;
+}
+
+.crypt-node.is-open .crypt-node-outer {
+  fill: #1d1c22;
+  stroke: #e4ddd0;
+  stroke-width: 2.3;
+}
+
+.crypt-node.is-open:hover .crypt-node-outer,
+.crypt-node.is-open.is-selected .crypt-node-outer {
+  fill: #25242c;
+}
+
+.crypt-node.is-open .crypt-node-emblem {
+  color: #f0ebe0;
+}
+
+.crypt-node.is-open.crypt-node--side_crypt .crypt-node-outer {
+  stroke: #d4896f;
+  fill: #221618;
+}
+
+.crypt-node.is-open.crypt-node--side_crypt:hover .crypt-node-outer {
+  fill: #2b1b1e;
+}
+
+.crypt-node.is-open.crypt-node--lord .crypt-node-outer,
+.crypt-node.is-open.crypt-node--lord .crypt-node-crown {
+  stroke: #e6cb8e;
+}
+
+.crypt-node.is-slain .crypt-node-outer {
+  fill: #221c12;
+  stroke: #d8b263;
+  stroke-width: 2.4;
+}
+
+.crypt-node.is-slain:hover .crypt-node-outer,
+.crypt-node.is-slain.is-selected .crypt-node-outer {
+  fill: #2b2316;
+}
+
+.crypt-node.is-slain .crypt-node-inner {
+  fill: #17130d;
+  stroke: rgba(216, 178, 99, 0.34);
+}
+
+.crypt-node.is-slain .crypt-node-crown {
+  fill: #3a2a12;
+  stroke: #f0ddb0;
+}
+
+.crypt-node.is-slain .crypt-node-emblem {
+  color: #f0ddb0;
+}
+
+.crypt-node:hover .crypt-node-outer {
+  stroke: #f0ddb0;
+}
+
+.crypt-node-elo-pill rect {
+  fill: #111116;
+  stroke: rgba(198, 156, 78, 0.45);
+  stroke-width: 1.1;
+}
+
+.crypt-node.is-locked .crypt-node-elo-pill rect {
+  stroke: rgba(145, 138, 128, 0.3);
+}
+
+.crypt-node-elo-pill text {
+  fill: #ebe5d9;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 700;
+}
+
+/* 3 Completion Pips (Slay / Shadow / Pure) */
+.crypt-pip {
+  fill: #151419;
+  stroke: rgba(176, 168, 156, 0.56);
+  stroke-width: 1.25;
+}
+
+.crypt-pip.pip-slain.is-filled {
+  fill: #d8b263;
+  stroke: #f0ddb0;
+}
+
+.crypt-pip.pip-shadow.is-filled {
+  fill: #b4a5e6;
+  stroke: #e2dafc;
+}
+
+.crypt-pip.pip-pure.is-filled {
+  fill: #f7ebd0;
+  stroke: #ffffff;
+}
+
+.crypt-node-label-bg {
+  fill: rgba(11, 11, 15, 0.88);
+  stroke: rgba(255, 255, 255, 0.09);
+  stroke-width: 1;
+}
+
+.crypt-node.is-selected .crypt-node-label-bg {
+  stroke: rgba(198, 156, 78, 0.62);
+}
+
+.crypt-node-label-text {
+  fill: #ebe5d9;
+  font-family: var(--font-sans);
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.015em;
+}
+
+.crypt-node.is-locked .crypt-node-label-text {
+  fill: #9a938a;
+}
+
+/* Map Bottom Pip Legend */
+.crypt-map-legend {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 14px;
+  padding: 2px 4px 0;
+  font-size: 0.72rem;
+  color: var(--text-sub);
+}
+
+.crypt-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.crypt-legend-pip {
+  width: 8px;
+  height: 8px;
+  transform: rotate(45deg);
+  display: inline-block;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+}
+
+.crypt-legend-pip.pip-slain {
+  background: #d8b263;
+  border-color: #f0ddb0;
+}
+
+.crypt-legend-pip.pip-shadow {
+  background: #b4a5e6;
+  border-color: #e2dafc;
+}
+
+.crypt-legend-pip.pip-pure {
+  background: #f7ebd0;
+  border-color: #ffffff;
+}
+
+/* =========================================================
+   5. Encounter Briefing Card (Desktop Rail & Mobile Sheet)
+   ========================================================= */
+.crypt-briefing-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 13px;
+  padding: 18px 16px;
+  border-radius: 14px;
+  border: 1px solid var(--border-subtle);
+  background:
+    radial-gradient(ellipse 90% 45% at 50% 0%, rgba(198, 156, 78, 0.1), transparent 72%),
+    linear-gradient(180deg, var(--bg-surface) 0%, #101015 100%);
+  box-shadow: inset 0 1px 0 var(--border-hairline), 0 18px 46px rgba(0, 0, 0, 0.5);
+}
+
+.crypt-briefing-card::before {
+  content: '';
+  position: absolute;
+  top: -1px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 58%;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--gold-border-strong), transparent);
+  pointer-events: none;
+}
+
+.cb-meta-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.cb-tier-badge,
+.cb-elo-pill,
+.cb-status-pill {
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  padding: 3px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-inset);
+  color: var(--text-sub);
+}
+
+.cb-tier--lord {
+  border-color: var(--gold-border-strong);
+  color: var(--gold-bright);
+  background: rgba(198, 156, 78, 0.14);
+}
+
+.cb-tier--side_crypt {
+  border-color: rgba(212, 137, 111, 0.45);
+  color: #ebb09b;
+  background: rgba(159, 42, 51, 0.16);
+}
+
+.cb-status-pill {
+  margin-left: auto;
+}
+
+.cb-status-pill.is-open {
+  border-color: rgba(235, 229, 217, 0.35);
+  color: var(--text-main);
+}
+
+.cb-status-pill.is-slain {
+  border-color: var(--gold-border);
+  color: var(--gold-bright);
+  background: rgba(198, 156, 78, 0.14);
+}
+
+.cb-status-pill.is-active {
+  border-color: rgba(212, 74, 82, 0.55);
+  color: #f6a4aa;
+  background: rgba(159, 42, 51, 0.22);
+}
+
+.cb-status-pill.is-locked {
+  color: var(--text-dim);
+}
+
+.cb-identity {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.cb-emblem {
+  width: 48px;
+  height: 48px;
+  border-radius: 12px;
+  border: 1px solid var(--gold-border);
+  background: radial-gradient(circle at 50% 35%, rgba(198, 156, 78, 0.16), rgba(12, 12, 16, 0.94));
+  color: var(--gold-pale);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.cb-emblem--side_crypt {
+  border-color: rgba(212, 137, 111, 0.5);
+  color: #f0c2b2;
+}
+
+.cb-emblem svg {
+  width: 30px;
+  height: 30px;
+}
+
+.cb-name-col {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.cb-boss-name {
+  font-family: var(--font-serif);
+  font-size: 1.3rem;
+  font-weight: 500;
+  line-height: 1.15;
+  color: var(--text-main);
+}
+
+.cb-boss-title {
+  font-size: 0.78rem;
+  color: var(--text-dim);
+}
+
+.cb-traits-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+}
+
+.cb-trait-pill {
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  padding: 3px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-inset);
+  color: var(--text-sub);
+}
+
+.cb-trait-mimic {
+  border-color: rgba(180, 165, 230, 0.45);
+  color: #d6cbf8;
+  background: rgba(128, 108, 198, 0.14);
+}
+
+.cb-trait-side {
+  border-color: rgba(212, 137, 111, 0.4);
+  color: #ebb09b;
+}
+
+.cb-lore {
+  font-family: var(--font-serif);
+  font-style: italic;
+  font-size: 0.9rem;
+  line-height: 1.48;
+  color: var(--text-sub);
+  padding: 9px 11px;
+  border-left: 2px solid var(--gold-border);
+  background: rgba(255, 255, 255, 0.02);
+  border-radius: 0 8px 8px 0;
+}
+
+/* Adaptive Mimic Pre-Fight Callout Inside Encounter Briefing Card */
+.crypt-briefing-card .cb-mimic-callout {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 9px 11px;
+  border-radius: 9px;
+  background: rgba(139, 108, 204, 0.1);
+  border: 1px solid var(--amethyst-border);
+}
+
+.crypt-briefing-card .cb-mimic-callout.is-adapted {
+  background: linear-gradient(180deg, rgba(139, 108, 204, 0.16), rgba(20, 20, 26, 0.88));
+  border-color: rgba(182, 158, 232, 0.56);
+}
+
+.crypt-briefing-card .cb-mimic-callout-tag {
+  font-family: var(--font-mono);
+  font-size: 0.65rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--amethyst);
+}
+
+.crypt-briefing-card .cb-mimic-callout-text {
+  font-size: 0.8rem;
+  line-height: 1.42;
+  color: var(--text-main);
+}
+
+.cb-section {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.cb-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.cb-section-label {
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+}
+
+.cb-attempts-meta {
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  color: var(--text-dim);
+}
+
+/* 3-Pip Mastery Grid */
+.cb-pips-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 7px;
+}
+
+.cb-pip-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px;
+  border-radius: 9px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-inset);
+}
+
+.cb-pip-card.is-earned {
+  border-color: var(--gold-border);
+  background: linear-gradient(180deg, rgba(198, 156, 78, 0.12), rgba(16, 15, 14, 0.9));
+}
+
+.cb-pip-card.pip-shadow.is-earned {
+  border-color: rgba(180, 165, 230, 0.45);
+  background: linear-gradient(180deg, rgba(145, 128, 212, 0.14), rgba(16, 15, 20, 0.9));
+}
+
+.cb-pip-top {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.cb-pip-gem {
+  width: 8px;
+  height: 8px;
+  flex-shrink: 0;
+  transform: rotate(45deg);
+  border: 1px solid rgba(176, 168, 156, 0.56);
+  background: #17161c;
+}
+
+.cb-pip-gem.pip-slain.is-earned {
+  background: #d8b263;
+  border-color: #f0ddb0;
+}
+
+.cb-pip-gem.pip-shadow.is-earned {
+  background: #b4a5e6;
+  border-color: #e2dafc;
+}
+
+.cb-pip-gem.pip-pure.is-earned {
+  background: #f7ebd0;
+  border-color: #ffffff;
+}
+
+.cb-pip-name {
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: var(--text-main);
+}
+
+.cb-pip-hint {
+  font-size: 0.67rem;
+  line-height: 1.3;
+  color: var(--text-sub);
+}
+
+/* Reward Drops List */
+.cb-rewards-list {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.cb-reward-item {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 10px;
+  border-radius: 9px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-inset);
+}
+
+.cb-reward-item.is-claimed {
+  border-color: rgba(198, 156, 78, 0.34);
+  background: rgba(198, 156, 78, 0.06);
+}
+
+.cb-reward-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.cb-reward-kind {
+  font-family: var(--font-mono);
+  font-size: 0.61rem;
+  text-transform: uppercase;
+  letter-spacing: 0.09em;
+  color: var(--gold);
+}
+
+.cb-reward-name {
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--text-main);
+}
+
+.cb-reward-desc {
+  font-size: 0.72rem;
+  line-height: 1.35;
+  color: var(--text-sub);
+}
+
+.cb-reward-state {
+  flex-shrink: 0;
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  padding: 3px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--border-subtle);
+  color: var(--text-dim);
+}
+
+.cb-reward-state.is-claimed {
+  border-color: var(--gold-border);
+  color: var(--gold-bright);
+  background: rgba(198, 156, 78, 0.14);
+}
+
+/* Action & Color / Shadow Selector */
+.cb-action-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 6px;
+  border-top: 1px solid var(--border-hairline);
+}
+
+.cb-mode-row,
+.cb-side-row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.cb-mode-segmented,
+.cb-side-segmented {
+  width: 100%;
+}
+
+.cb-rule-pill {
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-inset);
+  font-size: 0.75rem;
+  line-height: 1.4;
+  color: var(--text-sub);
+}
+
+.cb-rule-pill--ambush {
+  border-color: rgba(212, 137, 111, 0.42);
+  background: rgba(159, 42, 51, 0.13);
+  color: #f0cfc4;
+}
+
+.cb-rules-strip {
+  font-family: var(--font-mono);
+  font-size: 0.69rem;
+  color: var(--text-sub);
+  text-align: center;
+}
+
+.cb-lock-note,
+.cb-active-note,
+.cb-other-run-note {
+  font-size: 0.77rem;
+  line-height: 1.42;
+  color: var(--text-sub);
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-inset);
+}
+
+.cb-active-note {
+  border-color: rgba(212, 74, 82, 0.45);
+  background: rgba(159, 42, 51, 0.14);
+  color: #f4c6ca;
+}
+
+.cb-other-run-note {
+  border-color: var(--gold-border);
+  color: var(--gold-pale);
+}
+
+.cb-enter-btn {
+  width: 100%;
+  min-height: 44px;
+  font-size: 0.9rem;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+}
+
+.cb-enter-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* =========================================================
+   6. Fashion Souls Appearance Cosmetics & Board Backlight
+   ========================================================= */
+
+/* Board Stone Themes (CSS Custom Properties Only — Verified Contrast) */
+html[data-board-theme="board_cathedral_slate"] {
+  --sq-light: #465062;
+  --sq-dark: #232a35;
+  --sq-last-light: #637388;
+  --sq-last-dark: #3c4b62;
+  --sq-selected: rgba(164, 198, 236, 0.36);
+  --sq-blunder-light: #69303b;
+  --sq-blunder-dark: #471d26;
+}
+
+/* Piece Finishes (Crisp Figure-Ground Contrast on Both Obsidian & Cathedral Slate) */
+html[data-piece-finish="pieces_ashen_iron"] {
+  --piece-w-fill: #dee6f0;
+  --piece-w-stroke: #141a24;
+  --piece-w-detail: #283344;
+  --piece-b-fill: #141920;
+  --piece-b-stroke: #d2deec;
+  --piece-b-detail: #9db0c6;
+  --piece-w-shadow: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.72));
+  --piece-b-shadow: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.85));
+}
+
+html[data-piece-finish="pieces_ashen_iron"] .sb-piece[data-color="w"] .piece-svg,
+html[data-piece-finish="pieces_ashen_iron"] .sb-drag-ghost[data-color="w"] .piece-svg,
+html[data-piece-finish="pieces_ashen_iron"] .sb-promo-btn[data-color="w"] .piece-svg {
+  filter: var(--piece-w-shadow);
+}
+
+html[data-piece-finish="pieces_ashen_iron"] .sb-piece[data-color="w"] .piece-svg > g,
+html[data-piece-finish="pieces_ashen_iron"] .sb-piece[data-color="w"] .piece-svg > path,
+html[data-piece-finish="pieces_ashen_iron"] .sb-drag-ghost[data-color="w"] .piece-svg > g,
+html[data-piece-finish="pieces_ashen_iron"] .sb-drag-ghost[data-color="w"] .piece-svg > path,
+html[data-piece-finish="pieces_ashen_iron"] .sb-promo-btn[data-color="w"] .piece-svg > g,
+html[data-piece-finish="pieces_ashen_iron"] .sb-promo-btn[data-color="w"] .piece-svg > path {
+  fill: var(--piece-w-fill);
+  stroke: var(--piece-w-stroke);
+}
+
+html[data-piece-finish="pieces_ashen_iron"] .sb-piece[data-color="w"] .piece-svg [stroke="#1b1a22"],
+html[data-piece-finish="pieces_ashen_iron"] .sb-drag-ghost[data-color="w"] .piece-svg [stroke="#1b1a22"],
+html[data-piece-finish="pieces_ashen_iron"] .sb-promo-btn[data-color="w"] .piece-svg [stroke="#1b1a22"] {
+  stroke: var(--piece-w-detail);
+}
+
+html[data-piece-finish="pieces_ashen_iron"] .sb-piece[data-color="w"] .piece-svg [fill="#1b1a22"],
+html[data-piece-finish="pieces_ashen_iron"] .sb-drag-ghost[data-color="w"] .piece-svg [fill="#1b1a22"],
+html[data-piece-finish="pieces_ashen_iron"] .sb-promo-btn[data-color="w"] .piece-svg [fill="#1b1a22"] {
+  fill: var(--piece-w-detail);
+}
+
+html[data-piece-finish="pieces_ashen_iron"] .sb-piece[data-color="b"] .piece-svg,
+html[data-piece-finish="pieces_ashen_iron"] .sb-drag-ghost[data-color="b"] .piece-svg,
+html[data-piece-finish="pieces_ashen_iron"] .sb-promo-btn[data-color="b"] .piece-svg {
+  filter: var(--piece-b-shadow);
+}
+
+html[data-piece-finish="pieces_ashen_iron"] .sb-piece[data-color="b"] .piece-svg > g,
+html[data-piece-finish="pieces_ashen_iron"] .sb-piece[data-color="b"] .piece-svg > path,
+html[data-piece-finish="pieces_ashen_iron"] .sb-drag-ghost[data-color="b"] .piece-svg > g,
+html[data-piece-finish="pieces_ashen_iron"] .sb-drag-ghost[data-color="b"] .piece-svg > path,
+html[data-piece-finish="pieces_ashen_iron"] .sb-promo-btn[data-color="b"] .piece-svg > g,
+html[data-piece-finish="pieces_ashen_iron"] .sb-promo-btn[data-color="b"] .piece-svg > path {
+  fill: var(--piece-b-fill);
+  stroke: var(--piece-b-stroke);
+}
+
+html[data-piece-finish="pieces_ashen_iron"] .sb-piece[data-color="b"] .piece-svg [stroke="#a8a29e"],
+html[data-piece-finish="pieces_ashen_iron"] .sb-drag-ghost[data-color="b"] .piece-svg [stroke="#a8a29e"],
+html[data-piece-finish="pieces_ashen_iron"] .sb-promo-btn[data-color="b"] .piece-svg [stroke="#a8a29e"] {
+  stroke: var(--piece-b-detail);
+}
+
+html[data-piece-finish="pieces_ashen_iron"] .sb-piece[data-color="b"] .piece-svg [fill="#a8a29e"],
+html[data-piece-finish="pieces_ashen_iron"] .sb-drag-ghost[data-color="b"] .piece-svg [fill="#a8a29e"],
+html[data-piece-finish="pieces_ashen_iron"] .sb-promo-btn[data-color="b"] .piece-svg [fill="#a8a29e"] {
+  fill: var(--piece-b-detail);
+}
+
+/* Configurable Board Backlight (Static Ambient Halo · Zero Animation · Yields to .replay-active) */
+html[data-crest-tier="gilded"] .board-frame:not(.replay-active) {
+  border-color: rgba(212, 170, 92, 0.56);
+  box-shadow:
+    inset 0 1px 0 rgba(240, 221, 176, 0.22),
+    0 22px 54px rgba(0, 0, 0, 0.66),
+    0 0 18px rgba(198, 156, 78, 0.28),
+    0 0 46px 4px rgba(198, 156, 78, 0.22),
+    0 0 82px rgba(143, 107, 44, 0.16);
+}
+
+html[data-crest-tier="ashen"] .board-frame:not(.replay-active) {
+  border-color: rgba(164, 198, 236, 0.58);
+  box-shadow:
+    inset 0 1px 0 rgba(212, 230, 248, 0.24),
+    0 22px 54px rgba(0, 0, 0, 0.66),
+    0 0 18px rgba(154, 185, 222, 0.3),
+    0 0 48px 4px rgba(126, 168, 216, 0.22),
+    0 0 84px rgba(96, 139, 191, 0.16);
+}
+
+html[data-crest-tier="abyssal"] .board-frame:not(.replay-active) {
+  border-color: rgba(198, 156, 78, 0.64);
+  box-shadow:
+    inset 0 1px 0 rgba(240, 221, 176, 0.26),
+    0 22px 56px rgba(0, 0, 0, 0.7),
+    0 0 20px rgba(182, 158, 232, 0.3),
+    0 0 52px 5px rgba(139, 108, 204, 0.24),
+    0 0 86px rgba(198, 156, 78, 0.16);
+}
+
+/* Tarnished-Gold Achievement & Mimic Toast Variants */
+.toast-banner.toast-badge {
+  border-color: var(--gold-border-strong);
+  background: linear-gradient(180deg, rgba(46, 36, 18, 0.96), var(--bg-elevated));
+  color: var(--gold-pale);
+  box-shadow:
+    0 10px 30px rgba(0, 0, 0, 0.7),
+    0 0 20px rgba(198, 156, 78, 0.22);
+}
+
+.toast-banner.toast-mimic {
+  border-color: var(--amethyst-border);
+  background: linear-gradient(180deg, rgba(33, 25, 48, 0.96), var(--bg-elevated));
+  color: #e6dcf7;
+  box-shadow:
+    0 10px 30px rgba(0, 0, 0, 0.7),
+    0 0 18px rgba(139, 108, 204, 0.2);
+}
+
+/* =========================================================
+   7. Tabbed Settings Bar, Appearance Picker & Achievements Tab
+   ========================================================= */
+.settings-tabs {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 18px;
+  border-bottom: 1px solid var(--border-subtle);
+  background: rgba(13, 13, 16, 0.72);
+  flex-shrink: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.settings-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.settings-tab-btn {
+  flex: 1 0 auto;
+  padding: 7px 11px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--text-sub);
+  text-align: center;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color 0.15s ease, background 0.15s ease, border-color 0.15s ease;
+}
+
+.settings-tab-btn:hover {
+  color: var(--text-main);
+  background: rgba(237, 233, 223, 0.05);
+}
+
+.settings-tab-btn:focus-visible {
+  outline: 2px solid var(--gold-bright);
+  outline-offset: -1px;
+}
+
+.settings-tab-btn.active {
+  color: var(--gold-pale);
+  background: var(--gold-soft);
+  border-color: var(--gold-border);
+}
+
+.settings-tabpanel {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+/* Compact 3-Card Appearance Row & Picker Sub-Popup */
+.appearance-mount {
+  display: block;
+}
+
+.appearance-slot-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.appearance-slot-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-width: 0;
+  padding: 10px 6px 9px;
+  border-radius: 10px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-inset);
+  text-align: center;
+  cursor: pointer;
+  transition: border-color 0.16s ease, background 0.16s ease;
+}
+
+.appearance-slot-card:hover {
+  border-color: var(--gold-border);
+  background: var(--bg-elevated);
+}
+
+.appearance-slot-card:focus-visible {
+  outline: 2px solid var(--gold-bright);
+  outline-offset: 2px;
+}
+
+.appearance-slot-kicker {
+  font-family: var(--font-mono);
+  font-size: 0.63rem;
+  font-weight: 600;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--text-sub);
+  line-height: 1.1;
+}
+
+.appearance-slot-value {
+  max-width: 100%;
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: var(--text-main);
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.appearance-subpopup {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+.appearance-subpopup-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(5, 5, 8, 0.82);
+}
+
+.appearance-subpopup-card {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  max-width: 390px;
+  max-height: 100%;
+  display: flex;
+  flex-direction: column;
+  border-radius: 13px;
+  border: 1px solid var(--gold-border);
+  background: var(--bg-surface);
+  box-shadow:
+    inset 0 1px 0 var(--border-hairline),
+    0 20px 56px rgba(0, 0, 0, 0.85);
+  overflow: hidden;
+}
+
+.appearance-subpopup-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 12px 15px;
+  border-bottom: 1px solid var(--border-subtle);
+  background: linear-gradient(180deg, rgba(198, 156, 78, 0.08), transparent);
+}
+
+.appearance-subpopup-title {
+  font-family: var(--font-serif);
+  font-size: 0.98rem;
+  font-weight: 500;
+  letter-spacing: 0.03em;
+  color: var(--gold-pale);
+}
+
+.appearance-subpopup-body {
+  padding: 12px 14px 14px;
+  overflow-y: auto;
+}
+
+.appearance-picker-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.appearance-picker-option {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  width: 100%;
+  padding: 10px 11px;
+  border-radius: 10px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-inset);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.16s ease, background 0.16s ease;
+}
+
+.appearance-picker-option:hover:not(:disabled) {
+  border-color: var(--gold-border);
+  background: var(--bg-elevated);
+}
+
+.appearance-picker-option:focus-visible {
+  outline: 2px solid var(--gold-bright);
+  outline-offset: 2px;
+}
+
+.appearance-picker-option.is-equipped {
+  border-color: var(--gold-border-strong);
+  background: linear-gradient(180deg, rgba(198, 156, 78, 0.14), var(--bg-elevated));
+}
+
+.appearance-picker-option.is-locked {
+  opacity: 0.58;
+  cursor: not-allowed;
+}
+
+.appearance-picker-copy {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.appearance-picker-name-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.appearance-picker-name {
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--text-main);
+  line-height: 1.25;
+}
+
+.appearance-picker-desc {
+  font-size: 0.73rem;
+  line-height: 1.36;
+  color: var(--text-sub);
+}
+
+.app-swatch {
+  width: 30px;
+  height: 30px;
+  border-radius: 7px;
+  border: 1px solid var(--border-strong);
+  overflow: hidden;
+  flex-shrink: 0;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  grid-template-rows: 1fr 1fr;
+}
+
+.app-swatch--board_obsidian .app-sq-light {
+  background: #3b3940;
+}
+
+.app-swatch--board_obsidian .app-sq-dark {
+  background: #212026;
+}
+
+.app-swatch--board_cathedral_slate .app-sq-light {
+  background: #465062;
+}
+
+.app-swatch--board_cathedral_slate .app-sq-dark {
+  background: #232a35;
+}
+
+.app-swatch--pieces_classic,
+.app-swatch--pieces_ashen_iron,
+.app-swatch--none,
+.app-swatch--gilded,
+.app-swatch--ashen {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  background: var(--bg-surface);
+}
+
+.app-piece-w,
+.app-piece-b {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+
+.app-swatch--pieces_classic .app-piece-w {
+  background: #ede9df;
+  border: 1.5px solid #1b1a22;
+}
+
+.app-swatch--pieces_classic .app-piece-b {
+  background: #18181f;
+  border: 1.5px solid #d6d3d1;
+}
+
+.app-swatch--pieces_ashen_iron .app-piece-w {
+  background: #dee6f0;
+  border: 1.5px solid #141a24;
+}
+
+.app-swatch--pieces_ashen_iron .app-piece-b {
+  background: #141920;
+  border: 1.5px solid #d2deec;
+}
+
+.app-aura-core {
+  width: 18px;
+  height: 18px;
+  border-radius: 4px;
+  background: var(--bg-inset);
+  border: 1.5px solid var(--border-subtle);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.68rem;
+  color: var(--text-sub);
+}
+
+.app-swatch--none {
+  border-color: var(--border-subtle);
+}
+
+.app-swatch--gilded {
+  border-color: rgba(198, 156, 78, 0.65);
+  box-shadow: inset 0 0 10px rgba(198, 156, 78, 0.34);
+}
+
+.app-swatch--gilded .app-aura-core {
+  border-color: var(--gold-bright);
+  box-shadow: 0 0 8px rgba(198, 156, 78, 0.45);
+}
+
+.app-swatch--ashen {
+  border-color: rgba(154, 185, 222, 0.68);
+  box-shadow: inset 0 0 10px rgba(154, 185, 222, 0.34);
+}
+
+.app-swatch--ashen .app-aura-core {
+  border-color: #c8dcf2;
+  box-shadow: 0 0 8px rgba(154, 185, 222, 0.48);
+}
+
+.app-tile-mark {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.app-tile-mark.is-equipped {
+  background: var(--gold-soft);
+  border: 1px solid var(--gold-border);
+  color: var(--gold-pale);
+}
+
+.app-tile-mark.is-locked {
+  color: var(--text-dim);
+}
+
+.app-tile-mark-svg {
+  width: 12px;
+  height: 12px;
+}
+
+/* Achievements Tab Inside #settingsModal */
+.achievements-mount {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.ach-summary-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 11px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border-subtle);
+  background: linear-gradient(180deg, rgba(198, 156, 78, 0.08), var(--bg-inset));
+}
+
+.ach-summary-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.ach-summary-title {
+  font-size: 0.86rem;
+  font-weight: 700;
+  color: var(--text-main);
+}
+
+.ach-summary-count {
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--gold-border);
+  background: var(--gold-soft);
+  color: var(--gold-pale);
+}
+
+.ach-progress {
+  width: 100%;
+  height: 6px;
+  appearance: none;
+  -webkit-appearance: none;
+  border: none;
+  border-radius: 999px;
+  overflow: hidden;
+  background: rgba(237, 233, 223, 0.09);
+}
+
+.ach-progress::-webkit-progress-bar {
+  background: rgba(237, 233, 223, 0.09);
+  border-radius: 999px;
+}
+
+.ach-progress::-webkit-progress-value {
+  background: linear-gradient(90deg, var(--gold-deep), var(--gold-bright));
+  border-radius: 999px;
+}
+
+.ach-progress::-moz-progress-bar {
+  background: linear-gradient(90deg, var(--gold-deep), var(--gold-bright));
+  border-radius: 999px;
+}
+
+.ach-summary-hint {
+  font-size: 0.74rem;
+  line-height: 1.35;
+  color: var(--text-sub);
+}
+
+.ach-badge-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 8px;
+}
+
+.ach-badge-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 9px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-inset);
+}
+
+.ach-badge-card.is-earned {
+  border-color: var(--gold-border);
+  background: linear-gradient(180deg, rgba(198, 156, 78, 0.11), var(--bg-inset));
+}
+
+.ach-badge-card.is-locked {
+  opacity: 0.62;
+}
+
+.ach-badge-icon {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+  color: var(--text-dim);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.ach-badge-card.is-earned .ach-badge-icon {
+  border-color: var(--gold-border);
+  background: var(--gold-soft);
+  color: var(--gold-bright);
+}
+
+.ach-badge-svg {
+  width: 18px;
+  height: 18px;
+}
+
+.ach-badge-info {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.ach-badge-name-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.ach-badge-name {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--text-main);
+  line-height: 1.25;
+}
+
+.ach-badge-status {
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  padding: 1px 6px;
+  border-radius: 999px;
+  border: 1px solid var(--border-subtle);
+  color: var(--text-dim);
+  flex-shrink: 0;
+}
+
+.ach-badge-status.is-earned {
+  border-color: var(--gold-border);
+  background: var(--gold-soft);
+  color: var(--gold-pale);
+}
+
+.ach-badge-desc {
+  font-size: 0.73rem;
+  line-height: 1.36;
+  color: var(--text-sub);
+}
+
+/* =========================================================
+   8. Responsive Crypt Overrides (Desktop & Mobile Viewports)
+   ========================================================= */
+@media (min-width: 960px) {
+  html[data-mode="crypt"]:not([data-crypt-view="battle"]) .app-shell,
+  .app-shell.mode-crypt:not(.crypt-battle) {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto 1fr auto auto;
+    grid-template-areas:
+      "header"
+      "crypt"
+      "coffee"
+      "legal";
+  }
+
+  .crypt-shell {
+    grid-area: crypt;
+    padding: 4px 0 18px;
+  }
+
+  .crypt-layout {
+    max-width: 1014px;
+    margin: 0 auto;
+  }
+
+  .crypt-workspace {
+    grid-template-columns: minmax(460px, 600px) minmax(340px, 390px);
+    gap: 24px;
+    justify-content: center;
+  }
+
+  .crypt-sector-title {
+    font-size: 1.58rem;
+  }
+
+  .crypt-briefing-card {
+    padding: 20px 18px;
+    position: sticky;
+    top: 18px;
+  }
+}
+
+@media (max-width: 959px) {
+  /* Internal Crypt Map scrolling on mobile so browsing the Map never collapses
+     the browser's URL bar before entering a fight (no surprise fullscreen jump). */
+  html[data-mode="crypt"]:not([data-crypt-view="battle"]) .app-shell,
+  .app-shell.mode-crypt:not(.crypt-battle) {
+    height: 100dvh;
+    overflow-y: auto;
+    overflow-x: hidden;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  html[data-mode="crypt"]:not([data-crypt-view="battle"]) .app-shell .arena-viewport,
+  .app-shell.mode-crypt:not(.crypt-battle) .arena-viewport {
+    display: contents;
+  }
+
+  html[data-mode="crypt"]:not([data-crypt-view="battle"]) .app-shell .hud-header,
+  html[data-mode="crypt"]:not([data-crypt-view="battle"]) .app-shell .crypt-shell,
+  html[data-mode="crypt"]:not([data-crypt-view="battle"]) .app-shell .legal-strip,
+  .app-shell.mode-crypt:not(.crypt-battle) .hud-header,
+  .app-shell.mode-crypt:not(.crypt-battle) .crypt-shell,
+  .app-shell.mode-crypt:not(.crypt-battle) .legal-strip {
+    flex: 0 0 auto;
+  }
+
+  /* Mobile Crypt Battle HUD: clean 2-row Boss vs. Player separation (zero name truncation,
+     Boss trait stays bound to Boss Row 1, Player Relics + Pure + Turn stay on Player Row 2) */
+  .app-shell.crypt-battle .boss-bar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 4px;
+    width: 100%;
+    min-width: 0;
+  }
+
+  .app-shell.crypt-battle .boss-identity {
+    width: 100%;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    padding: 3px 8px;
+    border-radius: 9px;
+    border: 1px solid var(--border-subtle);
+    background: linear-gradient(90deg, rgba(22, 22, 28, 0.92), rgba(14, 14, 18, 0.86));
+    box-shadow: inset 0 1px 0 var(--border-hairline);
+    transition: border-color 0.22s ease, background 0.22s ease, box-shadow 0.22s ease;
+  }
+
+  .app-shell.crypt-battle .match-bar-btn {
+    flex: 1 1 auto;
+    min-width: 0;
+    padding: 1px 0;
+    border: none;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+
+  .app-shell.crypt-battle .boss-bar.is-staggered .match-bar-btn,
+  .app-shell.crypt-battle .boss-bar.is-riposte .match-bar-btn {
+    border: none;
+    background: transparent;
+    box-shadow: none;
+    animation: none;
+  }
+
+  .app-shell.crypt-battle .boss-bar.is-staggered .boss-identity {
+    border-color: var(--gold-border-strong);
+    background: linear-gradient(90deg, rgba(198, 156, 78, 0.18), var(--bg-elevated) 72%);
+    box-shadow:
+      inset 0 1px 0 rgba(242, 224, 184, 0.22),
+      0 0 0 1px rgba(198, 156, 78, 0.34),
+      0 0 16px rgba(198, 156, 78, 0.28);
+    animation: bossStaggerPulse 1.6s ease-in-out 3;
+  }
+
+  .app-shell.crypt-battle .boss-bar.is-riposte .boss-identity {
+    border-color: var(--gold-bright);
+    background: linear-gradient(90deg, rgba(232, 194, 118, 0.24), var(--bg-elevated) 75%);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 240, 200, 0.35),
+      0 0 0 1px rgba(232, 194, 118, 0.55),
+      0 0 22px rgba(232, 194, 118, 0.42);
+    animation: riposteFlash 1.45s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  .app-shell.crypt-battle .fight-badges {
+    width: 100%;
+    min-width: 0;
+    justify-content: flex-start;
+    gap: 5px;
+  }
+
+  .app-shell.crypt-battle .fight-badges .nohit-badge {
+    margin-left: auto;
+  }
+
+  /* Compact Board Backlight Halo on Mobile */
+  html[data-crest-tier="gilded"] .board-frame:not(.replay-active) {
+    box-shadow:
+      inset 0 1px 0 rgba(240, 221, 176, 0.2),
+      0 18px 40px rgba(0, 0, 0, 0.66),
+      0 0 14px rgba(198, 156, 78, 0.26),
+      0 0 32px 2px rgba(198, 156, 78, 0.2);
+  }
+
+  html[data-crest-tier="ashen"] .board-frame:not(.replay-active) {
+    box-shadow:
+      inset 0 1px 0 rgba(212, 230, 248, 0.22),
+      0 18px 40px rgba(0, 0, 0, 0.66),
+      0 0 14px rgba(154, 185, 222, 0.28),
+      0 0 34px 2px rgba(126, 168, 216, 0.2);
+  }
+
+  html[data-crest-tier="abyssal"] .board-frame:not(.replay-active) {
+    box-shadow:
+      inset 0 1px 0 rgba(240, 221, 176, 0.24),
+      0 18px 42px rgba(0, 0, 0, 0.7),
+      0 0 16px rgba(182, 158, 232, 0.28),
+      0 0 36px 2px rgba(139, 108, 204, 0.22);
+  }
+}
+
+@media (max-width: 679px) {
+  html[data-mode="crypt"][data-crypt-view="battle"] .hud-top-row .brand-cluster {
+    gap: 7px;
+  }
+
+  html[data-mode="crypt"][data-crypt-view="battle"] .hud-top-row .brand-mark {
+    height: 34px;
+  }
+}
+
+@media (max-width: 540px) {
+  html[data-mode="crypt"][data-crypt-view="battle"] .hud-top-row {
+    column-gap: 5px;
+  }
+
+  html[data-mode="crypt"][data-crypt-view="battle"] .header-icons {
+    gap: 3px;
+  }
+
+  html[data-mode="crypt"][data-crypt-view="battle"] .icon-btn {
+    width: 30px;
+    height: 30px;
+  }
+
+  .app-shell.crypt-battle .boss-bar {
+    gap: 3px;
+  }
+
+  .app-shell.crypt-battle .boss-identity {
+    padding: 2px 7px;
+  }
+
+  .app-shell.crypt-battle .battle-relic-btn {
+    width: 24px;
+    height: 24px;
+    padding: 3.5px;
+  }
+
+  .app-shell.crypt-battle.replay-mode .boss-bar {
+    gap: 3px;
+  }
+
+  .app-shell.crypt-battle.replay-mode .postmortem-panel {
+    padding: 8px 10px;
+    gap: 5px;
+  }
+
+  .app-shell.crypt-battle.replay-mode .pm-btn {
+    padding-top: 6px;
+    padding-bottom: 6px;
+  }
+}
+
+@media (max-width: 480px) {
+  .settings-tabs {
+    padding: 7px 12px;
+    gap: 3px;
+  }
+
+  .settings-tab-btn {
+    padding: 6px 8px;
+    font-size: 0.74rem;
+  }
+
+  .appearance-subpopup {
+    padding: 12px;
+  }
+}
+
+/* Android 360px 6-Icon Crypt Battle Header & Tight Map/Briefing Ergonomics */
+@media (max-width: 420px) {
+  html[data-mode="crypt"][data-crypt-view="battle"] .hud-top-row {
+    column-gap: 4px;
+  }
+
+  html[data-mode="crypt"][data-crypt-view="battle"] .hud-top-row .brand-cluster {
+    gap: 6px;
+  }
+
+  html[data-mode="crypt"][data-crypt-view="battle"] .hud-top-row .brand-mark {
+    height: 31px;
+  }
+
+  html[data-mode="crypt"][data-crypt-view="battle"] .brand-text h1 {
+    font-size: 0.96rem;
+    letter-spacing: 0.02em;
+  }
+
+  html[data-mode="crypt"][data-crypt-view="battle"] .header-icons {
+    gap: 3px;
+  }
+
+  html[data-mode="crypt"][data-crypt-view="battle"] .icon-btn {
+    width: 29px;
+    height: 29px;
+    border-radius: 7px;
+  }
+
+  html[data-mode="crypt"][data-crypt-view="battle"] .icon-btn svg {
+    width: 14px;
+    height: 14px;
+  }
+
+  .crypt-relic-slot {
+    gap: 5px;
+    padding: 5px 6px;
+  }
+
+  .crypt-briefing-card {
+    padding: 14px 12px;
+    gap: 11px;
+  }
+
+  .cb-pips-grid {
+    gap: 5px;
+  }
+
+  .cb-pip-card {
+    padding: 7px 6px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-shell.crypt-battle .boss-bar.is-staggered .boss-identity,
+  .app-shell.crypt-battle .boss-bar.is-riposte .boss-identity {
+    animation: none !important;
+  }
+
+  .settings-tab-btn,
+  .appearance-slot-card,
+  .appearance-picker-option,
+  .crypt-relic-slot,
+  .crypt-relic-card,
+  .crypt-edge,
+  .crypt-node-halo,
+  .crypt-node-outer,
+  .battle-relic-btn {
+    transition: none !important;
+  }
+}

@@ -1106,7 +1106,8 @@ export class CryptMapView {
       attempts: 0,
       bestStreak: 0
     };
-    const isInProgress = state.activeCryptRun?.nodeId === boss.id;
+    const activeRunForThisNode = state.activeCryptRun?.nodeId === boss.id ? state.activeCryptRun : null;
+    const isInProgress = Boolean(activeRunForThisNode);
     const otherActiveNode = state.activeCryptRun?.nodeId && state.activeCryptRun.nodeId !== boss.id
       ? getBoss(state.activeCryptRun.nodeId)
       : null;
@@ -1380,10 +1381,60 @@ export class CryptMapView {
       return;
     }
 
-    if (isInProgress) {
+    // Shared Crypt Rules Strip builder (used for both locked paused runs and new encounters)
+    const buildRulesStrip = (loadout, flasksCount, foresightCount = 1, ironcladUsed = false) => {
+      const rulesMeta = document.createElement('p');
+      rulesMeta.className = 'cb-rules-strip';
+      const baseRules = t('crypt.rulesSummary', {
+        flasks: flasksCount,
+        foresight: foresightCount
+      });
+      const ruleExtras = [];
+      if (hasEquippedRelic(loadout, 'seekers_lens')) {
+        ruleExtras.push(t('crypt.rulesStaggerOn'));
+      }
+      if (hasEquippedRelic(loadout, 'ironclad_seal') && !ironcladUsed) {
+        ruleExtras.push(t('crypt.rulesIroncladOn'));
+      }
+      rulesMeta.textContent = ruleExtras.length > 0
+        ? `${baseRules} · ${ruleExtras.join(' · ')}`
+        : baseRules;
+      return rulesMeta;
+    };
+
+    if (activeRunForThisNode) {
       const activeNote = document.createElement('p');
       activeNote.className = 'cb-active-note';
       activeNote.textContent = t('crypt.activeRunResumeNote');
+      const lockedLoadout = normalizeEquippedRelics(
+        Array.isArray(activeRunForThisNode.loadout) ? activeRunForThisNode.loadout : state.equippedRelics,
+        state.unlockedRelics
+      );
+      const hasHourglass = hasEquippedRelic(lockedLoadout, 'hourglass');
+      const savedRunCap = Number(activeRunForThisNode.runFlaskCap);
+      const defaultFlaskCap = hasHourglass ? Math.max(1, Number(state.flaskMaxCharges) || 1) : 0;
+      const flaskCap = hasHourglass
+        ? (Number.isFinite(savedRunCap) && savedRunCap >= 1 && savedRunCap <= 4
+          ? Math.floor(savedRunCap)
+          : defaultFlaskCap)
+        : 0;
+      const savedFlasksSpent = Number(activeRunForThisNode.flasksSpent);
+      const flasksSpent = Number.isFinite(savedFlasksSpent) && savedFlasksSpent >= 0
+        ? Math.floor(savedFlasksSpent)
+        : 0;
+      const lockedFlasks = Math.max(0, flaskCap - flasksSpent);
+
+      const savedForesightSpent = Number(activeRunForThisNode.foresightSpent);
+      const foresightSpent = Number.isFinite(savedForesightSpent) && savedForesightSpent >= 0
+        ? Math.floor(savedForesightSpent)
+        : 0;
+      const lockedForesight = Math.max(0, 1 - foresightSpent);
+      const lockedRules = buildRulesStrip(
+        lockedLoadout,
+        lockedFlasks,
+        lockedForesight,
+        Boolean(activeRunForThisNode.ironcladUsed)
+      );
       const resumeBtn = document.createElement('button');
       resumeBtn.type = 'button';
       resumeBtn.className = 'primary-btn cb-enter-btn';
@@ -1391,7 +1442,7 @@ export class CryptMapView {
       resumeBtn.addEventListener('click', () => {
         this.onEnterFight(boss.id, { resume: true });
       });
-      actionSec.append(activeNote, resumeBtn);
+      actionSec.append(activeNote, lockedRules, resumeBtn);
       card.append(actionSec);
       return;
     }
@@ -1526,22 +1577,7 @@ export class CryptMapView {
     // Compact Crypt Rules Strip (reflects active top Relic Loadout without duplicating slots)
     const equippedNow = normalizeEquippedRelics(state.equippedRelics, state.unlockedRelics);
     const activeFlasks = hasEquippedRelic(equippedNow, 'hourglass') ? (state.flaskMaxCharges ?? 1) : 0;
-    const rulesMeta = document.createElement('p');
-    rulesMeta.className = 'cb-rules-strip';
-    const baseRules = t('crypt.rulesSummary', {
-      flasks: activeFlasks,
-      foresight: 1
-    });
-    const ruleExtras = [];
-    if (hasEquippedRelic(equippedNow, 'seekers_lens')) {
-      ruleExtras.push(t('crypt.rulesStaggerOn'));
-    }
-    if (hasEquippedRelic(equippedNow, 'ironclad_seal')) {
-      ruleExtras.push(t('crypt.rulesIroncladOn'));
-    }
-    rulesMeta.textContent = ruleExtras.length > 0
-      ? `${baseRules} · ${ruleExtras.join(' · ')}`
-      : baseRules;
+    const rulesMeta = buildRulesStrip(equippedNow, activeFlasks, 1, false);
     actionSec.append(rulesMeta);
 
     if (otherActiveNode) {
