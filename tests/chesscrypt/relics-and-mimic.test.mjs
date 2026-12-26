@@ -149,6 +149,7 @@ suite.test('Pure Victory predicate & Omen Relic loadout rules', async () => {
 suite.test('habit-profiler enforces 12-game eviction, < 1500 byte cap, and builds Mimic counter-plans', async () => {
   const {
     HABIT_WINDOW_SIZE,
+    extractGameHabitSummary,
     updateHabitProfile,
     buildMimicCounterPlan
   } = await importChesscrypt('campaign/habit-profiler.js');
@@ -228,6 +229,27 @@ suite.test('habit-profiler enforces 12-game eviction, < 1500 byte cap, and build
   assert.equal(qtPlanEn.styleOverrides.bossStyle, 'trickster');
   assert.ok(qtPlanPl.calloutText.includes('hetman'), `Expected Polish "hetman" in callout: ${qtPlanPl.calloutText}`);
   assert.equal(/królow[aąeęo]/i.test(qtPlanPl.calloutText), false);
+
+  // Curated non-START_FEN Side Crypts (e.g. drowned_endgame / void_gambit) must NOT pollute habitProfile
+  const customFen = '2r3k1/1p3pp1/p2p3p/8/P2P4/1P2P3/5PPP/2R3K1 w - - 0 24';
+  const sideCryptHistory = [
+    { san: 'Rxc8+', color: 'w', captured: 'r' },
+    { san: 'Kh7', color: 'b' },
+    { san: 'Rc7', color: 'w' },
+    { san: 'Kg6', color: 'b' }
+  ];
+  assert.equal(
+    extractGameHabitSummary({ history: sideCryptHistory, playerColor: 'w', startFen: customFen }),
+    null
+  );
+  const unchanged = updateHabitProfile(rolling, {
+    history: sideCryptHistory,
+    playerColor: 'w',
+    startFen: customFen
+  });
+  assert.equal(unchanged.games, rolling.games);
+  assert.deepEqual(unchanged.openingsW, rolling.openingsW);
+  assert.equal(unchanged.castleSide.none, rolling.castleSide.none);
 });
 
 suite.test('trophies-ui enforces ownership-verified resolveEquippedCosmetics & equipCosmeticInState', async () => {
@@ -304,6 +326,38 @@ suite.test('trophies-ui enforces ownership-verified resolveEquippedCosmetics & e
     resolveEquippedCosmetics({ ...unlockedState, unlockedBadges: tenBadges, equippedCosmetics: abyssalRes.equippedCosmetics }).crestTier,
     'abyssal'
   );
+
+  // All 6 Phase 3B Fashion Souls cosmetics resolve & equip cleanly when unlocked (and fail when locked)
+  const phase3Boards = ['board_ossuary_ash', 'board_sunken_verdigris', 'board_abyssal_amethyst'];
+  const phase3Pieces = ['pieces_ivory_reliquary', 'pieces_verdigris_bronze', 'pieces_sovereign_gilt'];
+  const fullCosmetics = [
+    'pieces_classic',
+    'board_obsidian',
+    'pieces_ashen_iron',
+    'board_cathedral_slate',
+    ...phase3Boards,
+    ...phase3Pieces
+  ];
+  for (const bId of phase3Boards) {
+    assert.equal(equipCosmeticInState(tampered, 'board', bId).reason, 'locked');
+    const r = equipCosmeticInState(
+      { unlockedCosmetics: fullCosmetics, unlockedBadges: tenBadges, equippedCosmetics: { board: 'board_obsidian', pieces: 'pieces_classic', aura: 'abyssal' } },
+      'board',
+      bId
+    );
+    assert.equal(r.changed, true);
+    assert.equal(r.equippedCosmetics.board, bId);
+  }
+  for (const pId of phase3Pieces) {
+    assert.equal(equipCosmeticInState(tampered, 'pieces', pId).reason, 'locked');
+    const r = equipCosmeticInState(
+      { unlockedCosmetics: fullCosmetics, unlockedBadges: tenBadges, equippedCosmetics: { board: 'board_obsidian', pieces: 'pieces_classic', aura: 'abyssal' } },
+      'pieces',
+      pId
+    );
+    assert.equal(r.changed, true);
+    assert.equal(r.equippedCosmetics.pieces, pId);
+  }
 });
 
 suite.test('Phase 3 Relics & Cursed Seals: registry, 3-slot filtering, seal rules, PGN tag & Trophy Ledger counter', async () => {

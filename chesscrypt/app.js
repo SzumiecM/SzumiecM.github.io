@@ -7,23 +7,23 @@
  */
 
 import { Chess, START_FEN } from './chess.js?v=1';
-import { SoulsBoard } from './board.js?v=53';
+import { SoulsBoard } from './board.js?v=54';
 import { SoulsAudio } from './audio.js?v=8';
 import { computeBossMoveTags } from './maia.js?v=8';
 import { evalForColor, evalWinProb, detectBlunder } from './judge.js?v=9';
 import { SaveStore, STORAGE_KEYS, MAX_IMPORT_BYTES } from './adapters/save-store.js?v=7';
 import { AchievementBus } from './adapters/achievement-bus.js?v=7';
-import { EngineAdapter } from './adapters/engine-adapter.js?v=14';
+import { EngineAdapter } from './adapters/engine-adapter.js?v=15';
 import { loc } from './data/loc.js?v=1';
-import { isNodeUnlocked, isSectorUnlocked, resolveActiveSectorId } from './data/sectors.js?v=3';
-import { getBoss } from './data/bosses.js?v=3';
+import { isNodeUnlocked, isSectorUnlocked, resolveActiveSectorId } from './data/sectors.js?v=4';
+import { getBoss } from './data/bosses.js?v=4';
 import { getRelic, isCursedSeal } from './data/relics.js?v=4';
-import { getCosmetic } from './data/cosmetics.js?v=4';
+import { getCosmetic } from './data/cosmetics.js?v=5';
 import {
   CryptMapView,
   buildCryptEncounterConfig,
   applyCryptVictoryProgression
-} from './campaign/map-view.js?v=29';
+} from './campaign/map-view.js?v=31';
 import {
   hasEquippedRelic,
   normalizeEquippedRelics,
@@ -39,11 +39,11 @@ import {
   generateThreeOmensCandidates,
   isPureCryptVictory,
   createRelicIconSvg
-} from './campaign/loadout-ui.js?v=16';
+} from './campaign/loadout-ui.js?v=17';
 import {
   recordCompletedGame,
   buildMimicCounterPlan
-} from './campaign/habit-profiler.js?v=4';
+} from './campaign/habit-profiler.js?v=5';
 import {
   resolveEquippedCosmetics,
   equipCosmeticInState,
@@ -52,7 +52,7 @@ import {
   renderAppearanceSection,
   renderAppearancePickerPopup,
   renderAchievementsSection
-} from './campaign/trophies-ui.js?v=8';
+} from './campaign/trophies-ui.js?v=9';
 import {
   analyzeBlunder,
   analyzeMissedWin,
@@ -63,7 +63,7 @@ import {
   evaluateRiposteEarned,
   hasImmediateTacticalRefutation,
   formatGameSummaryForClipboard
-} from './explainer.js?v=50';
+} from './explainer.js?v=51';
 import {
   BOSS_ROSTER,
   BOSS_STYLE_IDS,
@@ -79,7 +79,7 @@ import {
   pluralPl,
   pluralEn,
   applyDomTranslations
-} from './i18n.js?v=48';
+} from './i18n.js?v=49';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -3203,12 +3203,17 @@ class ChesscryptApp {
 
   _recordHabitGameEnd() {
     if (this._habitRecordedForRun) return;
+    if (this.chess?.startFen && this.chess.startFen !== START_FEN) {
+      this._habitRecordedForRun = true;
+      return;
+    }
     const history = this.chess?.history;
     if (!Array.isArray(history) || history.length < 2) return;
     this._habitRecordedForRun = true;
     recordCompletedGame(this.saveStore, {
       history,
-      playerColor: this._getActivePlayerColor()
+      playerColor: this._getActivePlayerColor(),
+      startFen: this.chess?.startFen || START_FEN
     });
     this.campaignState = this.saveStore.loadCampaignState();
   }
@@ -3568,7 +3573,7 @@ class ChesscryptApp {
             mate: fallbackLogEval.currMate ?? null,
             ply: fallbackLogEval.plyIndex
           };
-        } else if (this.chess.history.length === 1) {
+        } else if (this.chess.history.length === 1 && restoredStartFen === START_FEN) {
           this.evalBeforeBossMove = { cp: 0, mate: null, ply: 0 };
         }
       }

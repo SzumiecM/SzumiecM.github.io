@@ -19,7 +19,7 @@ import { START_FEN } from '../chess.js?v=1';
 import { Maia3Engine, computeBossMoveTags, MOVE_TAG } from '../maia.js?v=8';
 import { StockfishJudge, evalForColor } from '../judge.js?v=9';
 
-const DEFAULT_BOOK_MAX_PLIES = 6;
+const DEFAULT_BOOK_MAX_PLIES = 12;
 const UCI_MOVE_RE = /^[a-h][1-8][a-h][1-8][qrbn]?$/i;
 const MIMIC_MIN_BASE_PROB = 0.025;
 const MIMIC_FORCED_MOVE_BYPASS_PROB = 0.75;
@@ -142,7 +142,7 @@ function resolveBookMoveUci(chess, token, legalMoves) {
 
 /**
  * Match the current `chess` history against an optional array of SAN/UCI opening
- * book lines for the first `maxPlies` plies (default 6).
+ * book lines for the first `maxPlies` plies (default 12).
  * Returns all distinct legal continuation UCIs, or `[]` when no line matches.
  */
 export function matchOpeningBookCandidates(

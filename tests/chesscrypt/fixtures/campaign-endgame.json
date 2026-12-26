@@ -1,0 +1,171 @@
+{
+  "format": "chesscrypt-save-backup",
+  "schemaVersion": 1,
+  "exportedAt": "2026-01-01T00:00:00.000Z",
+  "keys": {
+    "chesscrypt_campaign_v1": {
+      "schemaVersion": 1,
+      "activeMode": "crypt",
+      "lastSectorId": "abyssal_sanctum",
+      "unlockedNodes": [
+        "hollow_pawn",
+        "crypt_knight",
+        "ashen_ambush",
+        "cathedral_bishop",
+        "iron_rook",
+        "choir_inquisitor",
+        "mirror_wraith",
+        "bone_sentry",
+        "grave_lancer",
+        "relic_keeper",
+        "pale_tactician",
+        "ossuary_executioner",
+        "crypt_gambit",
+        "echo_of_bone",
+        "tide_warden",
+        "gilded_corsair",
+        "vault_arbiter",
+        "drowned_endgame",
+        "brine_inquisitor",
+        "drowned_doppelganger",
+        "drowned_regent",
+        "ashen_paladin",
+        "eclipse_knight",
+        "obsidian_matriarch",
+        "void_gambit",
+        "crimson_archon",
+        "abyssal_sovereign"
+      ],
+      "nodeMastery": {
+        "hollow_pawn": { "slain": true, "shadow": true, "pure": true, "firstClearColor": "w", "attempts": 2, "bestStreak": 24 },
+        "crypt_knight": { "slain": true, "shadow": true, "pure": true, "firstClearColor": "w", "attempts": 2, "bestStreak": 21 },
+        "ashen_ambush": { "slain": true, "shadow": true, "pure": true, "firstClearColor": "b", "attempts": 3, "bestStreak": 19 },
+        "cathedral_bishop": { "slain": true, "shadow": true, "pure": true, "firstClearColor": "w", "attempts": 2, "bestStreak": 22 },
+        "iron_rook": { "slain": true, "shadow": true, "pure": true, "firstClearColor": "b", "attempts": 3, "bestStreak": 26 },
+        "choir_inquisitor": { "slain": true, "shadow": true, "pure": true, "firstClearColor": "w", "attempts": 3, "bestStreak": 28 },
+        "mirror_wraith": { "slain": true, "shadow": true, "pure": true, "cursed": true, "firstClearColor": "w", "attempts": 4, "bestStreak": 30 },
+        "bone_sentry": { "slain": true, "shadow": true, "pure": true, "firstClearColor": "w", "attempts": 2, "bestStreak": 25 },
+        "grave_lancer": { "slain": true, "shadow": true, "pure": true, "firstClearColor": "b", "attempts": 2, "bestStreak": 23 },
+        "relic_keeper": { "slain": true, "shadow": true, "pure": true, "firstClearColor": "w", "attempts": 3, "bestStreak": 29 },
+        "pale_tactician": { "slain": true, "shadow": true, "pure": true, "firstClearColor": "b", "attempts": 3, "bestStreak": 24 },
+        "ossuary_executioner": { "slain": true, "shadow": true, "pure": true, "firstClearColor": "w", "attempts": 4, "bestStreak": 27 },
+        "crypt_gambit": { "slain": true, "shadow": true, "pure": true, "firstClearColor": "b", "attempts": 3, "bestStreak": 22 },
+        "echo_of_bone": { "slain": true, "shadow": true, "pure": true, "cursed": true, "firstClearColor": "w", "attempts": 4, "bestStreak": 31 },
+        "tide_warden": { "slain": true, "shadow": true, "pure": true, "firstClearColor": "w", "attempts": 2, "bestStreak": 26 },
+        "gilded_corsair": { "slain": true, "shadow": true, "pure": true, "firstClearColor": "b", "attempts": 3, "bestStreak": 24 },
+        "vault_arbiter": { "slain": true, "shadow": true, "pure": true, "firstClearColor": "w", "attempts": 3, "bestStreak": 30 },
+        "drowned_endgame": { "slain": true, "shadow": true, "pure": true, "firstClearColor": "w", "attempts": 3, "bestStreak": 21 },
+        "brine_inquisitor": { "slain": true, "shadow": true, "pure": true, "firstClearColor": "b", "attempts": 4, "bestStreak": 28 },
+        "drowned_doppelganger": { "slain": true, "shadow": true, "pure": true, "firstClearColor": "w", "attempts": 3, "bestStreak": 27 },
+        "drowned_regent": { "slain": true, "shadow": true, "pure": true, "cursed": true, "firstClearColor": "w", "attempts": 5, "bestStreak": 33 },
+        "ashen_paladin": { "slain": true, "shadow": true, "pure": true, "firstClearColor": "w", "attempts": 3, "bestStreak": 29 },
+        "eclipse_knight": { "slain": true, "shadow": true, "pure": true, "firstClearColor": "b", "attempts": 3, "bestStreak": 26 },
+        "obsidian_matriarch": { "slain": true, "shadow": true, "pure": true, "firstClearColor": "w", "attempts": 4, "bestStreak": 31 },
+        "void_gambit": { "slain": true, "shadow": true, "pure": true, "firstClearColor": "b", "attempts": 4, "bestStreak": 25 },
+        "crimson_archon": { "slain": true, "shadow": true, "pure": true, "firstClearColor": "w", "attempts": 5, "bestStreak": 32 },
+        "abyssal_sovereign": { "slain": true, "shadow": true, "pure": true, "cursed": true, "firstClearColor": "w", "attempts": 6, "bestStreak": 36 }
+      },
+      "flaskMaxCharges": 4,
+      "foresightMaxCharges": 3,
+      "unlockedRelics": [
+        "hourglass",
+        "piece_omen",
+        "seekers_lens",
+        "ironclad_seal",
+        "three_omens",
+        "dread_bell",
+        "focus_censor",
+        "veil_of_shadows",
+        "iron_vow"
+      ],
+      "equippedRelics": [
+        "hourglass",
+        "dread_bell",
+        "focus_censor"
+      ],
+      "equippedCursedSeal": null,
+      "cursedWins": 4,
+      "cursedPureWins": 2,
+      "cursedSealWins": {
+        "veil_of_shadows": 2,
+        "iron_vow": 2
+      },
+      "ironVowLordsSlain": [
+        "mirror_wraith",
+        "abyssal_sovereign"
+      ],
+      "unlockedCosmetics": [
+        "pieces_classic",
+        "board_obsidian",
+        "pieces_ashen_iron",
+        "board_cathedral_slate",
+        "pieces_ivory_reliquary",
+        "board_ossuary_ash",
+        "pieces_verdigris_bronze",
+        "board_sunken_verdigris",
+        "pieces_sovereign_gilt",
+        "board_abyssal_amethyst"
+      ],
+      "equippedCosmetics": {
+        "pieces": "pieces_sovereign_gilt",
+        "board": "board_abyssal_amethyst",
+        "aura": "abyssal",
+        "vfx": "default"
+      },
+      "unlockedBadges": [
+        "first_slay",
+        "side_crypt_cleared",
+        "first_shadow",
+        "first_pure",
+        "mimic_defeated",
+        "outer_nave_cleared",
+        "outer_nave_master",
+        "ossuary_side_crypt",
+        "ossuary_cleared",
+        "ossuary_master",
+        "sunken_side_crypt",
+        "sunken_vault_cleared",
+        "sunken_vault_master",
+        "crypt_conqueror",
+        "abyssal_sanctum_master",
+        "grand_archivist",
+        "cursed_victor",
+        "cursed_pure",
+        "iron_lord"
+      ],
+      "equippedBadgeTier": "abyssal",
+      "habitProfile": {
+        "games": 8,
+        "openingsW": {
+          "e4 e5 Nf3 Nc6": 4
+        },
+        "openingsB": {
+          "e4 c5 Nf3 d6": 3,
+          "d4 Nf6 c4 g6": 1
+        },
+        "castleSide": {
+          "k": 7,
+          "q": 0,
+          "none": 1
+        },
+        "avgCastleMove": 6,
+        "earlyQueenTradeRate": 0,
+        "captureAggressionRate": 0.24,
+        "recent": [
+          { "c": "w", "o": "e4 e5 Nf3 Nc6", "k": "k", "km": 5, "eq": 0, "ca": 0.22 },
+          { "c": "w", "o": "e4 e5 Nf3 Nc6", "k": "k", "km": 6, "eq": 0, "ca": 0.21 },
+          { "c": "b", "o": "e4 c5 Nf3 d6", "k": "k", "km": 6, "eq": 0, "ca": 0.26 },
+          { "c": "b", "o": "e4 c5 Nf3 d6", "k": "k", "km": 7, "eq": 0, "ca": 0.24 },
+          { "c": "w", "o": "e4 e5 Nf3 Nc6", "k": "k", "km": 6, "eq": 0, "ca": 0.23 },
+          { "c": "b", "o": "d4 Nf6 c4 g6", "k": "k", "km": 6, "eq": 0, "ca": 0.25 },
+          { "c": "b", "o": "e4 c5 Nf3 d6", "k": "n", "km": 0, "eq": 0, "ca": 0.24 },
+          { "c": "w", "o": "e4 e5 Nf3 Nc6", "k": "k", "km": 6, "eq": 0, "ca": 0.27 }
+        ]
+      },
+      "activeCryptRun": null
+    },
+    "chesscrypt_prefs_v1": null,
+    "chesscrypt_stats_v1": null,
+    "chesscrypt_active_run_v1": null
+  }
+}

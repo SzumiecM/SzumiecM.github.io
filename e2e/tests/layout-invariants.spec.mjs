@@ -44,6 +44,19 @@ test.describe('Global Layout & Runtime Invariants', () => {
     const viewport = page.viewportSize();
     const isMobile = viewport.width < 960;
 
+    // Match view must NOT scroll vertically, and licenses + support links must stay visible at the bottom
+    const trainerScroll = await page.evaluate(() => ({
+      scrollHeight: document.documentElement.scrollHeight,
+      clientHeight: document.documentElement.clientHeight,
+      legalRect: document.querySelector('.legal-strip').getBoundingClientRect().toJSON()
+    }));
+    expect(
+      trainerScroll.scrollHeight,
+      `Trainer match scrolled vertically on ${testInfo.project.name}: ${trainerScroll.scrollHeight} > ${trainerScroll.clientHeight}`
+    ).toBeLessThanOrEqual(trainerScroll.clientHeight + 1);
+    expect(trainerScroll.legalRect.bottom, `Legal/support strip pushed below viewport on ${testInfo.project.name}`).toBeLessThanOrEqual(viewport.height + 1);
+    await expect(page.locator('#legalCoffeeLink')).toBeVisible();
+
     if (isMobile) {
       await assertMobileHeaderSingleRow(page, {
         expectedMinIcons: 4,
@@ -106,6 +119,33 @@ test.describe('Global Layout & Runtime Invariants', () => {
 
       await page.locator('#btnDismissForesight').click();
       await expect(page.locator('#foresightBanner')).toBeHidden();
+    } else {
+      // Desktop 1280x720 with visible #coffeeBanner must NOT clip/overlap #boardFrame or push .legal-strip offscreen
+      await page.setViewportSize({ width: 1280, height: 720 });
+      await page.evaluate(() => {
+        document.getElementById('coffeeBanner')?.classList.remove('hidden');
+      });
+      await expect(page.locator('#coffeeBanner')).toBeVisible();
+      const desktopCoffeeMetrics = await page.evaluate(() => ({
+        scrollHeight: document.documentElement.scrollHeight,
+        clientHeight: document.documentElement.clientHeight,
+        boardRect: document.getElementById('boardFrame').getBoundingClientRect().toJSON(),
+        coffeeRect: document.getElementById('coffeeBanner').getBoundingClientRect().toJSON(),
+        legalRect: document.querySelector('.legal-strip').getBoundingClientRect().toJSON()
+      }));
+      expect(
+        desktopCoffeeMetrics.scrollHeight,
+        `Desktop 1280x720 scrolled vertically with #coffeeBanner visible`
+      ).toBeLessThanOrEqual(desktopCoffeeMetrics.clientHeight + 1);
+      expect(
+        desktopCoffeeMetrics.boardRect.bottom,
+        `#boardFrame overlapped #coffeeBanner on desktop 1280x720 (${desktopCoffeeMetrics.boardRect.bottom} > ${desktopCoffeeMetrics.coffeeRect.top})`
+      ).toBeLessThanOrEqual(desktopCoffeeMetrics.coffeeRect.top + 1);
+      expect(
+        desktopCoffeeMetrics.legalRect.bottom,
+        `.legal-strip clipped below 720px viewport with #coffeeBanner visible`
+      ).toBeLessThanOrEqual(720 + 1);
+      await page.setViewportSize(viewport);
     }
 
     await assertNoHorizontalOverflow(page, `Trainer post-Foresight (${testInfo.project.name})`);
@@ -167,6 +207,19 @@ test.describe('Global Layout & Runtime Invariants', () => {
 
     const viewport = page.viewportSize();
     const isMobile = viewport.width < 960;
+
+    // Crypt Battle match view must NOT scroll vertically, and licenses + support links must stay visible at the bottom
+    const battleScroll = await page.evaluate(() => ({
+      scrollHeight: document.documentElement.scrollHeight,
+      clientHeight: document.documentElement.clientHeight,
+      legalRect: document.querySelector('.legal-strip').getBoundingClientRect().toJSON()
+    }));
+    expect(
+      battleScroll.scrollHeight,
+      `Crypt Battle scrolled vertically on ${testInfo.project.name}: ${battleScroll.scrollHeight} > ${battleScroll.clientHeight}`
+    ).toBeLessThanOrEqual(battleScroll.clientHeight + 1);
+    expect(battleScroll.legalRect.bottom, `Crypt Battle legal/support strip pushed below viewport on ${testInfo.project.name}`).toBeLessThanOrEqual(viewport.height + 1);
+    await expect(page.locator('#legalCoffeeLink')).toBeVisible();
 
     if (isMobile) {
       // On Android 360x640 (Chromium with Fullscreen supported), verify all 6 header icons stay single-row
@@ -245,6 +298,51 @@ test.describe('Global Layout & Runtime Invariants', () => {
     }));
     expect(mapOrder.headerBottom, 'Crypt Map .hud-header did not sit above #cryptShell').toBeLessThanOrEqual(mapOrder.cryptTop + 1);
     await assertNoHorizontalOverflow(page, `Crypt Map (${testInfo.project.name})`);
+
+    await monitors.assertClean();
+  });
+
+  test('Sectors I–IV Switcher, Completion Crest & Abyssal Fashion Souls: zero overflow across all viewports', async ({ page }, testInfo) => {
+    const monitors = await attachRuntimeMonitors(page);
+    const endgameFixture = loadFixtureJson('campaign-endgame.json');
+
+    await seedStorageOnce(page, {
+      chesscrypt_campaign_v1: endgameFixture.keys.chesscrypt_campaign_v1
+    });
+
+    await page.goto(APP_URL);
+    await waitForAppHydrated(page);
+
+    await expect(page.locator('html')).toHaveAttribute('data-board-theme', 'board_abyssal_amethyst');
+    await expect(page.locator('html')).toHaveAttribute('data-piece-finish', 'pieces_sovereign_gilt');
+    await expect(page.locator('html')).toHaveAttribute('data-crest-tier', 'abyssal');
+
+    // Assert 4-sector switcher stays strictly single-row even at 360px mobile
+    const pillRects = await page.locator('#cryptSectorSwitcher .crypt-sector-pill').evaluateAll((els) =>
+      els.map((el) => {
+        const r = el.getBoundingClientRect();
+        return { top: r.top, bottom: r.bottom, width: r.width };
+      })
+    );
+    expect(pillRects.length).toBe(4);
+    const minTop = Math.min(...pillRects.map((r) => r.top));
+    const maxTop = Math.max(...pillRects.map((r) => r.top));
+    expect(maxTop - minTop, `Sector switcher wrapped onto multiple rows on ${testInfo.project.name}`).toBeLessThanOrEqual(2);
+
+    // Switch through all 4 sectors and verify themes & zero horizontal overflow
+    for (const secId of ['outer_nave', 'ossuary', 'sunken_vault', 'abyssal_sanctum']) {
+      await page.locator(`#cryptSectorSwitcher [data-sector-id="${secId}"]`).click();
+      await expect(page.locator('#cryptShell')).toHaveAttribute('data-sector-theme', secId);
+      await assertNoHorizontalOverflow(page, `Sector ${secId} (${testInfo.project.name})`);
+    }
+
+    await expect(page.locator('#cryptSectorTeaser')).toHaveClass(/crypt-completion-crest/);
+    await expect(page.locator('#cryptCampaignPips')).toHaveText('81 / 81');
+
+    // Switch to Trainer so Abyssal Amethyst + Sovereign Gilt + Abyssal Backlight render on live board cleanly
+    await page.locator('#modeTabTrainer').click();
+    await expect(page.locator('html')).toHaveAttribute('data-mode', 'trainer');
+    await assertNoHorizontalOverflow(page, `Endgame Fashion Souls Trainer (${testInfo.project.name})`);
 
     await monitors.assertClean();
   });

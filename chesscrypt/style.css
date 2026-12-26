@@ -4146,10 +4146,62 @@ html[data-mode="crypt"] #modeTabCrypt {
     align-content: start;
   }
 
+  /* Match views (Trainer & Crypt Battle): non-scrollable 100dvh frame with
+     licenses & support links permanently anchored at the bottom of the screen */
+  html:not([data-mode="crypt"]) .app-shell:not(.mode-crypt),
+  html[data-mode="crypt"][data-crypt-view="battle"] .app-shell,
+  .app-shell.crypt-battle {
+    display: flex;
+    flex-direction: column;
+    height: 100dvh;
+    max-height: 100dvh;
+    overflow: hidden;
+    padding: calc(clamp(12px, 2dvh, 26px) + env(safe-area-inset-top, 0px)) calc(28px + env(safe-area-inset-right, 0px)) calc(12px + env(safe-area-inset-bottom, 0px)) calc(28px + env(safe-area-inset-left, 0px));
+    gap: 0;
+  }
+
+  html:not([data-mode="crypt"]) .app-shell:not(.mode-crypt) .arena-viewport,
+  html[data-mode="crypt"][data-crypt-view="battle"] .app-shell .arena-viewport,
+  .app-shell.crypt-battle .arena-viewport {
+    display: grid;
+    flex: 0 1 auto;
+    min-height: 0;
+    margin-bottom: auto;
+    grid-template-columns: minmax(480px, 620px) minmax(340px, 380px);
+    grid-template-rows: auto auto auto minmax(0, 1fr) auto;
+    grid-template-areas:
+      "header   header"
+      "board    plaque"
+      "board    stats"
+      "board    center"
+      "board    actions";
+    column-gap: 24px;
+    row-gap: 0;
+    justify-content: center;
+    align-content: start;
+  }
+
+  html:not([data-mode="crypt"]) .app-shell:not(.mode-crypt) > .coffee-banner,
+  html[data-mode="crypt"][data-crypt-view="battle"] .app-shell > .coffee-banner,
+  .app-shell.crypt-battle > .coffee-banner {
+    width: 100%;
+    max-width: 1024px;
+    align-self: center;
+    flex: 0 0 auto;
+    margin-top: 8px;
+  }
+
+  html:not([data-mode="crypt"]) .app-shell:not(.mode-crypt) > .legal-strip,
+  html[data-mode="crypt"][data-crypt-view="battle"] .app-shell > .legal-strip,
+  .app-shell.crypt-battle > .legal-strip {
+    flex: 0 0 auto;
+    margin-top: 8px;
+  }
+
   /* Full-Width Header */
   .hud-header {
     grid-area: header;
-    margin-bottom: 18px;
+    margin-bottom: clamp(10px, 1.8dvh, 18px);
   }
 
   .hud-top-row {
@@ -4220,7 +4272,7 @@ html[data-mode="crypt"] #modeTabCrypt {
   .board-frame {
     grid-area: board;
     align-self: start;
-    width: min(100%, calc(100dvh - 155px), 620px);
+    width: min(100%, calc(100dvh - 205px), 620px);
     margin: 0;
     padding: 8px;
     border-radius: 14px;
@@ -4229,8 +4281,14 @@ html[data-mode="crypt"] #modeTabCrypt {
 
   /* Desktop replay keeps exact same width — NEVER shrinks or jumps */
   .board-frame.replay-active {
-    width: min(100%, calc(100dvh - 155px), 620px);
+    width: min(100%, calc(100dvh - 205px), 620px);
     padding: 0 7px 7px;
+  }
+
+  /* Reserve extra vertical room when the subtle coffee banner is visible on 620–760px desktop screens */
+  .app-shell:has(> .coffee-banner:not(.hidden)) .board-frame,
+  .app-shell:has(> .coffee-banner:not(.hidden)) .board-frame.replay-active {
+    width: min(100%, calc(100dvh - 260px), 620px);
   }
 
   .replay-banner {
@@ -4779,24 +4837,34 @@ html[data-mode="crypt"] #modeTabCrypt {
     font-size: 0.72rem;
     gap: 8px;
   }
+
+  @media (max-height: 619px) {
+    html:not([data-mode="crypt"]) .app-shell:not(.mode-crypt),
+    html[data-mode="crypt"][data-crypt-view="battle"] .app-shell,
+    .app-shell.crypt-battle {
+      height: auto;
+      max-height: none;
+      overflow: visible;
+    }
+  }
 }
 
 /* =========================================================
    MOBILE & COMPACT VIEWPORTS (< 960px)
-   Exact container-query flex layout: sizes the board to the exact
-   remaining height in both Trainer and Crypt (live & replay) while
-   keeping html/body natively scrollable for pull-to-refresh and
-   browser address-bar reveal.
+   Exact container-query flex layout: fits the live/replay board,
+   transient banner dock, and bottom licenses/support links cleanly
+   inside 100dvh with ZERO vertical scroll in Trainer & Crypt Battle.
    ========================================================= */
 @media (max-width: 959px) {
   html:not([data-mode="crypt"]) .app-shell:not(.mode-crypt),
   html[data-mode="crypt"][data-crypt-view="battle"] .app-shell,
   .app-shell.crypt-battle {
-    height: auto;
-    min-height: 100dvh;
+    height: 100dvh;
+    max-height: 100dvh;
+    overflow: hidden;
     padding: 0;
     gap: 0;
-    --live-banner-dock-h: clamp(76px, 12dvh, 118px);
+    --live-banner-dock-h: clamp(68px, 11dvh, 108px);
     --board-vitality-h: 42px;
     --board-replay-chrome-h: 56px;
     --board-replay-banner-h: 28px;
@@ -4807,22 +4875,24 @@ html[data-mode="crypt"] #modeTabCrypt {
   .app-shell.crypt-battle .arena-viewport {
     display: flex;
     flex-direction: column;
-    gap: 8px;
-    height: 100dvh;
-    min-height: 100dvh;
-    padding: calc(10px + env(safe-area-inset-top, 0px)) calc(14px + env(safe-area-inset-right, 0px)) calc(12px + env(safe-area-inset-bottom, 0px)) calc(14px + env(safe-area-inset-left, 0px));
+    flex: 1 1 0;
+    min-height: 0;
+    height: auto;
+    overflow: hidden;
+    gap: 6px;
+    padding: calc(8px + env(safe-area-inset-top, 0px)) calc(14px + env(safe-area-inset-right, 0px)) 2px calc(14px + env(safe-area-inset-left, 0px));
   }
 
   html:not([data-mode="crypt"]) .app-shell:not(.mode-crypt) > .coffee-banner,
   html[data-mode="crypt"][data-crypt-view="battle"] .app-shell > .coffee-banner,
   .app-shell.crypt-battle > .coffee-banner {
-    margin: 6px calc(14px + env(safe-area-inset-right, 0px)) 0 calc(14px + env(safe-area-inset-left, 0px));
+    margin: 4px calc(14px + env(safe-area-inset-right, 0px)) 0 calc(14px + env(safe-area-inset-left, 0px));
   }
 
   html:not([data-mode="crypt"]) .app-shell:not(.mode-crypt) > .legal-strip,
   html[data-mode="crypt"][data-crypt-view="battle"] .app-shell > .legal-strip,
   .app-shell.crypt-battle > .legal-strip {
-    padding: 8px calc(14px + env(safe-area-inset-right, 0px)) calc(14px + env(safe-area-inset-bottom, 0px)) calc(14px + env(safe-area-inset-left, 0px));
+    padding: 4px calc(14px + env(safe-area-inset-right, 0px)) calc(8px + env(safe-area-inset-bottom, 0px)) calc(14px + env(safe-area-inset-left, 0px));
   }
 
   /* Clear front-camera cutouts, rounded top corners, and bottom gesture bar in mobile fullscreen */
@@ -4835,9 +4905,19 @@ html[data-mode="crypt"] #modeTabCrypt {
   html:fullscreen[data-mode="crypt"][data-crypt-view="battle"] .app-shell .arena-viewport,
   html:fullscreen .app-shell.crypt-battle .arena-viewport {
     padding-top: max(36px, calc(env(safe-area-inset-top, 0px) + 12px));
-    padding-bottom: max(22px, calc(env(safe-area-inset-bottom, 0px) + 10px));
     padding-left: max(12px, env(safe-area-inset-left, 0px));
     padding-right: max(12px, env(safe-area-inset-right, 0px));
+  }
+
+  html[data-fullscreen="true"] .app-shell.mode-crypt:not(.crypt-battle),
+  html:fullscreen .app-shell.mode-crypt:not(.crypt-battle),
+  html[data-fullscreen="true"]:not([data-mode="crypt"]) .app-shell:not(.mode-crypt) > .legal-strip,
+  html[data-fullscreen="true"][data-mode="crypt"][data-crypt-view="battle"] .app-shell > .legal-strip,
+  html[data-fullscreen="true"] .app-shell.crypt-battle > .legal-strip,
+  html:fullscreen:not([data-mode="crypt"]) .app-shell:not(.mode-crypt) > .legal-strip,
+  html:fullscreen[data-mode="crypt"][data-crypt-view="battle"] .app-shell > .legal-strip,
+  html:fullscreen .app-shell.crypt-battle > .legal-strip {
+    padding-bottom: max(18px, calc(env(safe-area-inset-bottom, 0px) + 8px));
   }
 
   html:not([data-mode="crypt"]) .app-shell:not(.mode-crypt) .hud-header,
@@ -4951,10 +5031,20 @@ html[data-mode="crypt"] #modeTabCrypt {
   }
 
   @media (max-height: 559px) {
+    html:not([data-mode="crypt"]) .app-shell:not(.mode-crypt),
+    html[data-mode="crypt"][data-crypt-view="battle"] .app-shell,
+    .app-shell.crypt-battle {
+      height: auto;
+      max-height: none;
+      overflow: visible;
+    }
+
     html:not([data-mode="crypt"]) .app-shell:not(.mode-crypt) .arena-viewport,
     html[data-mode="crypt"][data-crypt-view="battle"] .app-shell .arena-viewport,
     .app-shell.crypt-battle .arena-viewport {
+      flex: none;
       height: auto;
+      overflow: visible;
     }
 
     html:not([data-mode="crypt"]) .app-shell:not(.mode-crypt) .board-slot,
@@ -5069,7 +5159,7 @@ html[data-mode="crypt"] #modeTabCrypt {
   .app-shell.crypt-battle {
     padding: 0;
     gap: 0;
-    --live-banner-dock-h: clamp(64px, 11.5dvh, 110px);
+    --live-banner-dock-h: clamp(64px, 11dvh, 100px);
     --board-vitality-h: 34px;
     --board-replay-chrome-h: 50px;
     --board-replay-banner-h: 24px;
@@ -5079,19 +5169,19 @@ html[data-mode="crypt"] #modeTabCrypt {
   html[data-mode="crypt"][data-crypt-view="battle"] .app-shell .arena-viewport,
   .app-shell.crypt-battle .arena-viewport {
     gap: 5px;
-    padding: calc(5px + env(safe-area-inset-top, 0px)) calc(10px + env(safe-area-inset-right, 0px)) calc(10px + env(safe-area-inset-bottom, 0px)) calc(10px + env(safe-area-inset-left, 0px));
+    padding: calc(5px + env(safe-area-inset-top, 0px)) calc(10px + env(safe-area-inset-right, 0px)) 2px calc(10px + env(safe-area-inset-left, 0px));
   }
 
   html:not([data-mode="crypt"]) .app-shell:not(.mode-crypt) > .coffee-banner,
   html[data-mode="crypt"][data-crypt-view="battle"] .app-shell > .coffee-banner,
   .app-shell.crypt-battle > .coffee-banner {
-    margin: 5px calc(10px + env(safe-area-inset-right, 0px)) 0 calc(10px + env(safe-area-inset-left, 0px));
+    margin: 4px calc(10px + env(safe-area-inset-right, 0px)) 0 calc(10px + env(safe-area-inset-left, 0px));
   }
 
   html:not([data-mode="crypt"]) .app-shell:not(.mode-crypt) > .legal-strip,
   html[data-mode="crypt"][data-crypt-view="battle"] .app-shell > .legal-strip,
   .app-shell.crypt-battle > .legal-strip {
-    padding: 6px calc(10px + env(safe-area-inset-right, 0px)) calc(10px + env(safe-area-inset-bottom, 0px)) calc(10px + env(safe-area-inset-left, 0px));
+    padding: 3px calc(10px + env(safe-area-inset-right, 0px)) calc(6px + env(safe-area-inset-bottom, 0px)) calc(10px + env(safe-area-inset-left, 0px));
   }
 
   .fight-stage {
@@ -5499,6 +5589,55 @@ html[data-mode="crypt"] #modeTabCrypt {
   .boss-card-icon {
     width: 30px;
     height: 30px;
+  }
+
+  /* Compact short phones (e.g. 360x640, 375x667): tighten non-board chrome so the
+     live chessboard keeps >= 90% viewport width while bottom legal/support links
+     and live banner dock remain visible with zero vertical scroll. */
+  @media (max-height: 700px) {
+    html:not([data-mode="crypt"]) .app-shell:not(.mode-crypt),
+    html[data-mode="crypt"][data-crypt-view="battle"] .app-shell,
+    .app-shell.crypt-battle {
+      --live-banner-dock-h: 50px;
+    }
+
+    html:not([data-mode="crypt"]) .app-shell:not(.mode-crypt) .arena-viewport,
+    html[data-mode="crypt"][data-crypt-view="battle"] .app-shell .arena-viewport,
+    .app-shell.crypt-battle .arena-viewport {
+      gap: 3px;
+      padding-top: calc(3px + env(safe-area-inset-top, 0px));
+    }
+
+    .hud-top-row {
+      row-gap: 3px;
+    }
+
+    .brand-mark {
+      height: 32px;
+    }
+
+    .mode-tab {
+      min-height: 22px;
+      padding: 2px 8px;
+    }
+
+    .status-footer {
+      padding-top: 2px;
+      gap: 2px 6px;
+    }
+
+    .ghost-btn {
+      padding: 4px 6px;
+    }
+
+    html:not([data-mode="crypt"]) .app-shell:not(.mode-crypt) > .legal-strip,
+    html[data-mode="crypt"][data-crypt-view="battle"] .app-shell > .legal-strip,
+    .app-shell.crypt-battle > .legal-strip {
+      padding: 2px calc(10px + env(safe-area-inset-right, 0px)) calc(4px + env(safe-area-inset-bottom, 0px)) calc(10px + env(safe-area-inset-left, 0px));
+      font-size: 0.59rem;
+      line-height: 1.22;
+      gap: 3px;
+    }
   }
 }
 

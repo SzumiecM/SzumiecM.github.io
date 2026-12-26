@@ -22,6 +22,7 @@ export const MAX_TOP_OPENINGS = 3;
 export const OPENING_PREFIX_PLIES = 4;
 export const EARLY_QUEEN_TRADE_MAX_MOVE = 14;
 export const EARLY_QUEEN_TRADE_MAX_PLY = EARLY_QUEEN_TRADE_MAX_MOVE * 2;
+const STANDARD_START_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
 
 const DEFAULT_MIMIC_BOOK = Object.freeze([
   'e4 e5 Nf3 Nc6 Bb5 a6',
@@ -133,10 +134,14 @@ function topCountRecord(countsMap, limit = MAX_TOP_OPENINGS) {
 
 /**
  * Extract a compact per-game habit summary from a completed game's move history.
- * Returns `null` if the player made zero moves (e.g. instant resign on ply 0).
+ * Returns `null` if the player made zero moves (e.g. instant resign on ply 0)
+ * or if the game started from a curated non-standard FEN (e.g. Side Crypts).
  */
-export function extractGameHabitSummary({ history = [], playerColor = 'w' } = {}) {
+export function extractGameHabitSummary({ history = [], playerColor = 'w', startFen = null } = {}) {
   if (!Array.isArray(history) || history.length === 0) return null;
+  if (typeof startFen === 'string' && startFen.trim() && startFen.trim() !== STANDARD_START_FEN) {
+    return null;
+  }
   const pColor = playerColor === 'b' ? 'b' : 'w';
 
   const normalized = [];

@@ -59,6 +59,28 @@ suite.test('openingBook matches SAN and UCI prefixes up to maxPlies and skips Ma
   // Off-book custom startFen returns [] by default
   const customChess = new Chess('rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1');
   assert.deepEqual(matchOpeningBookCandidates(customChess, ['e5 Nf3'], 6), []);
+
+  // Default maxPlies (12) covers Sector II–IV 7–12 ply lines (e.g. crypt_gambit ply-7 Ng5)
+  const deepBook = ['e4 e5 Nf3 Nc6 Bc4 Nf6 Ng5 d5 exd5 Na5 Bb5+ c6'];
+  const deepChess = new Chess();
+  for (const uci of ['e2e4', 'e7e5', 'g1f3', 'b8c6', 'f1c4', 'g8f6']) {
+    assert.ok(deepChess.moveUci(uci));
+  }
+  assert.deepEqual(matchOpeningBookCandidates(deepChess, deepBook), ['f3g5']);
+  const deepPicked = await adapter.pickBossMove(deepChess, {
+    openingBook: deepBook,
+    rng: () => 0
+  });
+  assert.equal(deepPicked.source, 'book');
+  assert.equal(deepPicked.uci, 'f3g5');
+
+  // Reaches ply 11 (12th half-move) under default cap and stops at ply 12
+  for (const uci of ['f3g5', 'd7d5', 'e4d5', 'c6a5', 'c4b5']) {
+    assert.ok(deepChess.moveUci(uci));
+  }
+  assert.deepEqual(matchOpeningBookCandidates(deepChess, deepBook), ['c7c6']);
+  assert.ok(deepChess.moveUci('c7c6'));
+  assert.deepEqual(matchOpeningBookCandidates(deepChess, ['e4 e5 Nf3 Nc6 Bc4 Nf6 Ng5 d5 exd5 Na5 Bb5+ c6 dxc6']), []);
 });
 
 suite.test('applyMimicStyleOverridesToCandidates bypasses forced moves (baseProb >= 0.75)', async () => {

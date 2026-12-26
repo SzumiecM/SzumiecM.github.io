@@ -1480,7 +1480,37 @@ html[data-board-theme="board_cathedral_slate"] {
   --sq-blunder-dark: #471d26;
 }
 
-/* Piece Finishes (Crisp Figure-Ground Contrast on Both Obsidian & Cathedral Slate) */
+html[data-board-theme="board_ossuary_ash"] {
+  --sq-light: #4b463f;
+  --sq-dark: #25221e;
+  --sq-last-light: #6a5e44;
+  --sq-last-dark: #473d28;
+  --sq-selected: rgba(216, 185, 122, 0.36);
+  --sq-blunder-light: #692e30;
+  --sq-blunder-dark: #461c1f;
+}
+
+html[data-board-theme="board_sunken_verdigris"] {
+  --sq-light: #354e4e;
+  --sq-dark: #1a292b;
+  --sq-last-light: #4d6b5e;
+  --sq-last-dark: #2c433c;
+  --sq-selected: rgba(130, 198, 184, 0.34);
+  --sq-blunder-light: #652d36;
+  --sq-blunder-dark: #431b23;
+}
+
+html[data-board-theme="board_abyssal_amethyst"] {
+  --sq-light: #443b57;
+  --sq-dark: #211c2d;
+  --sq-last-light: #665445;
+  --sq-last-dark: #43342c;
+  --sq-selected: rgba(223, 192, 122, 0.36);
+  --sq-blunder-light: #6b2b39;
+  --sq-blunder-dark: #471a26;
+}
+
+/* Piece Finishes (Crisp Figure-Ground Contrast Across All 5 Board Stones) */
 html[data-piece-finish="pieces_ashen_iron"] {
   --piece-w-fill: #dee6f0;
   --piece-w-stroke: #141a24;
@@ -1492,59 +1522,110 @@ html[data-piece-finish="pieces_ashen_iron"] {
   --piece-b-shadow: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.85));
 }
 
-html[data-piece-finish="pieces_ashen_iron"] .sb-piece[data-color="w"] .piece-svg,
-html[data-piece-finish="pieces_ashen_iron"] .sb-drag-ghost[data-color="w"] .piece-svg,
-html[data-piece-finish="pieces_ashen_iron"] .sb-promo-btn[data-color="w"] .piece-svg {
+html[data-piece-finish="pieces_ivory_reliquary"] {
+  --piece-w-fill: #f3ebd8;
+  --piece-w-stroke: #211c16;
+  --piece-w-detail: #3d342a;
+  --piece-b-fill: #1b1714;
+  --piece-b-stroke: #dfd1b8;
+  --piece-b-detail: #b5a48a;
+  --piece-w-shadow: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.72));
+  --piece-b-shadow: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.85));
+}
+
+html[data-piece-finish="pieces_verdigris_bronze"] {
+  --piece-w-fill: #dcebe6;
+  --piece-w-stroke: #102022;
+  --piece-w-detail: #244245;
+  --piece-b-fill: #111e20;
+  --piece-b-stroke: #8fc7ba;
+  --piece-b-detail: #6aa397;
+  --piece-w-shadow: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.72));
+  --piece-b-shadow: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.85));
+}
+
+html[data-piece-finish="pieces_sovereign_gilt"] {
+  --piece-w-fill: #f5e6bf;
+  --piece-w-stroke: #1e160d;
+  --piece-w-detail: #4b391a;
+  --piece-b-fill: #16121b;
+  --piece-b-stroke: #e3bf72;
+  --piece-b-detail: #b89448;
+  --piece-w-shadow: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.74));
+  --piece-b-shadow: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.88));
+}
+
+html:is(
+  [data-piece-finish="pieces_ashen_iron"],
+  [data-piece-finish="pieces_ivory_reliquary"],
+  [data-piece-finish="pieces_verdigris_bronze"],
+  [data-piece-finish="pieces_sovereign_gilt"]
+) :is(.sb-piece, .sb-drag-ghost, .sb-promo-btn)[data-color="w"] .piece-svg {
   filter: var(--piece-w-shadow);
 }
 
-html[data-piece-finish="pieces_ashen_iron"] .sb-piece[data-color="w"] .piece-svg > g,
-html[data-piece-finish="pieces_ashen_iron"] .sb-piece[data-color="w"] .piece-svg > path,
-html[data-piece-finish="pieces_ashen_iron"] .sb-drag-ghost[data-color="w"] .piece-svg > g,
-html[data-piece-finish="pieces_ashen_iron"] .sb-drag-ghost[data-color="w"] .piece-svg > path,
-html[data-piece-finish="pieces_ashen_iron"] .sb-promo-btn[data-color="w"] .piece-svg > g,
-html[data-piece-finish="pieces_ashen_iron"] .sb-promo-btn[data-color="w"] .piece-svg > path {
+html:is(
+  [data-piece-finish="pieces_ashen_iron"],
+  [data-piece-finish="pieces_ivory_reliquary"],
+  [data-piece-finish="pieces_verdigris_bronze"],
+  [data-piece-finish="pieces_sovereign_gilt"]
+) :is(.sb-piece, .sb-drag-ghost, .sb-promo-btn)[data-color="w"] .piece-svg > :is(g, path) {
   fill: var(--piece-w-fill);
   stroke: var(--piece-w-stroke);
 }
 
-html[data-piece-finish="pieces_ashen_iron"] .sb-piece[data-color="w"] .piece-svg [stroke="#1b1a22"],
-html[data-piece-finish="pieces_ashen_iron"] .sb-drag-ghost[data-color="w"] .piece-svg [stroke="#1b1a22"],
-html[data-piece-finish="pieces_ashen_iron"] .sb-promo-btn[data-color="w"] .piece-svg [stroke="#1b1a22"] {
+html:is(
+  [data-piece-finish="pieces_ashen_iron"],
+  [data-piece-finish="pieces_ivory_reliquary"],
+  [data-piece-finish="pieces_verdigris_bronze"],
+  [data-piece-finish="pieces_sovereign_gilt"]
+) :is(.sb-piece, .sb-drag-ghost, .sb-promo-btn)[data-color="w"] .piece-svg [stroke="#1b1a22"] {
   stroke: var(--piece-w-detail);
 }
 
-html[data-piece-finish="pieces_ashen_iron"] .sb-piece[data-color="w"] .piece-svg [fill="#1b1a22"],
-html[data-piece-finish="pieces_ashen_iron"] .sb-drag-ghost[data-color="w"] .piece-svg [fill="#1b1a22"],
-html[data-piece-finish="pieces_ashen_iron"] .sb-promo-btn[data-color="w"] .piece-svg [fill="#1b1a22"] {
+html:is(
+  [data-piece-finish="pieces_ashen_iron"],
+  [data-piece-finish="pieces_ivory_reliquary"],
+  [data-piece-finish="pieces_verdigris_bronze"],
+  [data-piece-finish="pieces_sovereign_gilt"]
+) :is(.sb-piece, .sb-drag-ghost, .sb-promo-btn)[data-color="w"] .piece-svg [fill="#1b1a22"] {
   fill: var(--piece-w-detail);
 }
 
-html[data-piece-finish="pieces_ashen_iron"] .sb-piece[data-color="b"] .piece-svg,
-html[data-piece-finish="pieces_ashen_iron"] .sb-drag-ghost[data-color="b"] .piece-svg,
-html[data-piece-finish="pieces_ashen_iron"] .sb-promo-btn[data-color="b"] .piece-svg {
+html:is(
+  [data-piece-finish="pieces_ashen_iron"],
+  [data-piece-finish="pieces_ivory_reliquary"],
+  [data-piece-finish="pieces_verdigris_bronze"],
+  [data-piece-finish="pieces_sovereign_gilt"]
+) :is(.sb-piece, .sb-drag-ghost, .sb-promo-btn)[data-color="b"] .piece-svg {
   filter: var(--piece-b-shadow);
 }
 
-html[data-piece-finish="pieces_ashen_iron"] .sb-piece[data-color="b"] .piece-svg > g,
-html[data-piece-finish="pieces_ashen_iron"] .sb-piece[data-color="b"] .piece-svg > path,
-html[data-piece-finish="pieces_ashen_iron"] .sb-drag-ghost[data-color="b"] .piece-svg > g,
-html[data-piece-finish="pieces_ashen_iron"] .sb-drag-ghost[data-color="b"] .piece-svg > path,
-html[data-piece-finish="pieces_ashen_iron"] .sb-promo-btn[data-color="b"] .piece-svg > g,
-html[data-piece-finish="pieces_ashen_iron"] .sb-promo-btn[data-color="b"] .piece-svg > path {
+html:is(
+  [data-piece-finish="pieces_ashen_iron"],
+  [data-piece-finish="pieces_ivory_reliquary"],
+  [data-piece-finish="pieces_verdigris_bronze"],
+  [data-piece-finish="pieces_sovereign_gilt"]
+) :is(.sb-piece, .sb-drag-ghost, .sb-promo-btn)[data-color="b"] .piece-svg > :is(g, path) {
   fill: var(--piece-b-fill);
   stroke: var(--piece-b-stroke);
 }
 
-html[data-piece-finish="pieces_ashen_iron"] .sb-piece[data-color="b"] .piece-svg [stroke="#a8a29e"],
-html[data-piece-finish="pieces_ashen_iron"] .sb-drag-ghost[data-color="b"] .piece-svg [stroke="#a8a29e"],
-html[data-piece-finish="pieces_ashen_iron"] .sb-promo-btn[data-color="b"] .piece-svg [stroke="#a8a29e"] {
+html:is(
+  [data-piece-finish="pieces_ashen_iron"],
+  [data-piece-finish="pieces_ivory_reliquary"],
+  [data-piece-finish="pieces_verdigris_bronze"],
+  [data-piece-finish="pieces_sovereign_gilt"]
+) :is(.sb-piece, .sb-drag-ghost, .sb-promo-btn)[data-color="b"] .piece-svg [stroke="#a8a29e"] {
   stroke: var(--piece-b-detail);
 }
 
-html[data-piece-finish="pieces_ashen_iron"] .sb-piece[data-color="b"] .piece-svg [fill="#a8a29e"],
-html[data-piece-finish="pieces_ashen_iron"] .sb-drag-ghost[data-color="b"] .piece-svg [fill="#a8a29e"],
-html[data-piece-finish="pieces_ashen_iron"] .sb-promo-btn[data-color="b"] .piece-svg [fill="#a8a29e"] {
+html:is(
+  [data-piece-finish="pieces_ashen_iron"],
+  [data-piece-finish="pieces_ivory_reliquary"],
+  [data-piece-finish="pieces_verdigris_bronze"],
+  [data-piece-finish="pieces_sovereign_gilt"]
+) :is(.sb-piece, .sb-drag-ghost, .sb-promo-btn)[data-color="b"] .piece-svg [fill="#a8a29e"] {
   fill: var(--piece-b-detail);
 }
 
@@ -1863,8 +1944,35 @@ html[data-crest-tier="abyssal"] .board-frame:not(.replay-active) {
   background: #232a35;
 }
 
+.app-swatch--board_ossuary_ash .app-sq-light {
+  background: #4b463f;
+}
+
+.app-swatch--board_ossuary_ash .app-sq-dark {
+  background: #25221e;
+}
+
+.app-swatch--board_sunken_verdigris .app-sq-light {
+  background: #354e4e;
+}
+
+.app-swatch--board_sunken_verdigris .app-sq-dark {
+  background: #1a292b;
+}
+
+.app-swatch--board_abyssal_amethyst .app-sq-light {
+  background: #443b57;
+}
+
+.app-swatch--board_abyssal_amethyst .app-sq-dark {
+  background: #211c2d;
+}
+
 .app-swatch--pieces_classic,
 .app-swatch--pieces_ashen_iron,
+.app-swatch--pieces_ivory_reliquary,
+.app-swatch--pieces_verdigris_bronze,
+.app-swatch--pieces_sovereign_gilt,
 .app-swatch--none,
 .app-swatch--gilded,
 .app-swatch--ashen,
@@ -1901,6 +2009,36 @@ html[data-crest-tier="abyssal"] .board-frame:not(.replay-active) {
 .app-swatch--pieces_ashen_iron .app-piece-b {
   background: #141920;
   border: 1.5px solid #d2deec;
+}
+
+.app-swatch--pieces_ivory_reliquary .app-piece-w {
+  background: #f3ebd8;
+  border: 1.5px solid #211c16;
+}
+
+.app-swatch--pieces_ivory_reliquary .app-piece-b {
+  background: #1b1714;
+  border: 1.5px solid #dfd1b8;
+}
+
+.app-swatch--pieces_verdigris_bronze .app-piece-w {
+  background: #dcebe6;
+  border: 1.5px solid #102022;
+}
+
+.app-swatch--pieces_verdigris_bronze .app-piece-b {
+  background: #111e20;
+  border: 1.5px solid #8fc7ba;
+}
+
+.app-swatch--pieces_sovereign_gilt .app-piece-w {
+  background: #f5e6bf;
+  border: 1.5px solid #1e160d;
+}
+
+.app-swatch--pieces_sovereign_gilt .app-piece-b {
+  background: #16121b;
+  border: 1.5px solid #e3bf72;
 }
 
 .app-aura-core {
@@ -2694,6 +2832,289 @@ html[data-crest-tier="abyssal"] .board-frame:not(.replay-active) {
   .crypt-cursed-slot {
     flex: 1 1 140px;
   }
+}
+
+/* ==========================================================================
+   Phase 3B: Per-Sector Cohesive Cartography Themes & Sector IV Completion Crest
+   (Locked Section 4.E palettes · Zero external images · Zero infinite animations)
+   ========================================================================== */
+
+/* Interactive jump button inside unsealed next-sector teaser */
+.crypt-sector-teaser:has(> .crypt-teaser-jump-btn) {
+  padding: 0;
+}
+
+.crypt-teaser-jump-btn {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px 10px;
+  width: 100%;
+  padding: 7px 12px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  cursor: pointer;
+}
+
+.crypt-teaser-jump-btn:focus-visible {
+  outline: 2px solid var(--gold-bright);
+  outline-offset: 2px;
+}
+
+.crypt-sector-teaser.is-unsealed:hover {
+  border-color: var(--gold-border-strong);
+  background: linear-gradient(180deg, rgba(198, 156, 78, 0.2), rgba(20, 17, 14, 0.94));
+}
+
+/* Sector IV Completion Crest (Campaign Mastery X / 81) */
+.crypt-sector-teaser.crypt-completion-crest {
+  border-style: solid;
+  border-color: rgba(176, 142, 232, 0.42);
+  background: linear-gradient(180deg, rgba(114, 82, 176, 0.16) 0%, rgba(14, 10, 20, 0.92) 100%);
+  color: #e6ddf2;
+}
+
+.crypt-sector-teaser.crypt-completion-crest .crypt-teaser-label {
+  color: #ece3f8;
+}
+
+.crypt-sector-teaser.crypt-completion-crest .crypt-crest-icon {
+  color: #e5c273;
+}
+
+.crypt-crest-pips {
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  font-variant-numeric: tabular-nums;
+  color: #e5c273;
+}
+
+.crypt-sector-teaser.crypt-completion-crest .crypt-teaser-status {
+  border-color: rgba(176, 142, 232, 0.45);
+  background: rgba(176, 142, 232, 0.12);
+  color: #dfd3f4;
+}
+
+.crypt-sector-teaser.crypt-completion-crest.is-conquered,
+.crypt-sector-teaser.crypt-completion-crest.is-mastered {
+  border-color: rgba(229, 194, 115, 0.64);
+  background: linear-gradient(180deg, rgba(198, 156, 78, 0.18) 0%, rgba(28, 18, 42, 0.92) 100%);
+}
+
+.crypt-sector-teaser.crypt-completion-crest.is-conquered .crypt-teaser-status,
+.crypt-sector-teaser.crypt-completion-crest.is-mastered .crypt-teaser-status {
+  border-color: rgba(229, 194, 115, 0.56);
+  background: rgba(229, 194, 115, 0.14);
+  color: #f4dfab;
+}
+
+/* Sector II — The Ossuary (Charred Umber & Pale Bone) */
+[data-sector-theme="ossuary"] .crypt-map-stage {
+  border-color: rgba(224, 212, 190, 0.18);
+  background: linear-gradient(180deg, #13100e 0%, #090808 100%);
+}
+
+[data-sector-theme="ossuary"] .crypt-map-canvas {
+  background: #090808;
+}
+
+[data-sector-theme="ossuary"] .crypt-art-grid line {
+  stroke: rgba(224, 212, 190, 0.045);
+}
+
+[data-sector-theme="ossuary"] .crypt-art-arch path,
+[data-sector-theme="ossuary"] .crypt-art-arch line {
+  stroke: rgba(224, 212, 190, 0.14);
+}
+
+[data-sector-theme="ossuary"] .crypt-art-rose polygon,
+[data-sector-theme="ossuary"] .crypt-art-rose rect,
+[data-sector-theme="ossuary"] .crypt-art-rose line {
+  fill: none;
+  stroke: rgba(224, 212, 190, 0.14);
+  stroke-width: 1.1;
+}
+
+[data-sector-theme="ossuary"] .crypt-art-compass polygon,
+[data-sector-theme="ossuary"] .crypt-art-compass path,
+[data-sector-theme="ossuary"] .crypt-art-compass circle {
+  fill: none;
+  stroke: rgba(224, 212, 190, 0.22);
+  stroke-width: 1.1;
+}
+
+[data-sector-theme="ossuary"] .crypt-art-frame rect {
+  stroke: rgba(224, 212, 190, 0.2);
+}
+
+[data-sector-theme="ossuary"] .crypt-art-frame circle {
+  fill: rgba(216, 185, 122, 0.36);
+}
+
+[data-sector-theme="ossuary"] .crypt-edge--open:not(.crypt-edge--side) {
+  stroke: #e7dfd0;
+}
+
+[data-sector-theme="ossuary"] .crypt-edge--cleared {
+  stroke: #d8b97a;
+}
+
+[data-sector-theme="ossuary"] .crypt-edge-glow--open {
+  stroke: rgba(231, 223, 208, 0.22);
+}
+
+[data-sector-theme="ossuary"] .crypt-edge-glow--cleared {
+  stroke: rgba(216, 185, 122, 0.28);
+}
+
+[data-sector-theme="ossuary"] .crypt-node.is-open .crypt-node-outer {
+  stroke: #e7dfd0;
+}
+
+/* Sector III — The Sunken Vault (Abyssal Slate-Teal & Verdigris) */
+[data-sector-theme="sunken_vault"] .crypt-map-stage {
+  border-color: rgba(116, 186, 174, 0.2);
+  background: linear-gradient(180deg, #0b1418 0%, #060b0e 100%);
+}
+
+[data-sector-theme="sunken_vault"] .crypt-map-canvas {
+  background: #060b0e;
+}
+
+[data-sector-theme="sunken_vault"] .crypt-art-grid line {
+  stroke: rgba(116, 186, 174, 0.05);
+}
+
+[data-sector-theme="sunken_vault"] .crypt-art-arch path,
+[data-sector-theme="sunken_vault"] .crypt-art-arch line,
+[data-sector-theme="sunken_vault"] .crypt-art-arch rect,
+[data-sector-theme="sunken_vault"] .crypt-art-arch circle {
+  fill: none;
+  stroke: rgba(116, 186, 174, 0.15);
+  stroke-width: 1.25;
+}
+
+[data-sector-theme="sunken_vault"] .crypt-art-rose polygon,
+[data-sector-theme="sunken_vault"] .crypt-art-rose circle,
+[data-sector-theme="sunken_vault"] .crypt-art-rose path {
+  fill: none;
+  stroke: rgba(116, 186, 174, 0.15);
+  stroke-width: 1.15;
+}
+
+[data-sector-theme="sunken_vault"] .crypt-art-compass circle,
+[data-sector-theme="sunken_vault"] .crypt-art-compass path {
+  stroke: rgba(116, 186, 174, 0.24);
+}
+
+[data-sector-theme="sunken_vault"] .crypt-art-frame rect {
+  stroke: rgba(116, 186, 174, 0.22);
+}
+
+[data-sector-theme="sunken_vault"] .crypt-art-frame circle {
+  fill: rgba(223, 185, 104, 0.36);
+}
+
+[data-sector-theme="sunken_vault"] .crypt-edge--open:not(.crypt-edge--side) {
+  stroke: #cfe6e1;
+}
+
+[data-sector-theme="sunken_vault"] .crypt-edge--cleared {
+  stroke: #dfb968;
+}
+
+[data-sector-theme="sunken_vault"] .crypt-edge-glow--open {
+  stroke: rgba(207, 230, 225, 0.22);
+}
+
+[data-sector-theme="sunken_vault"] .crypt-edge-glow--cleared {
+  stroke: rgba(223, 185, 104, 0.28);
+}
+
+[data-sector-theme="sunken_vault"] .crypt-node.is-open .crypt-node-outer {
+  stroke: #cfe6e1;
+}
+
+[data-sector-theme="sunken_vault"] .crypt-sector-pill.is-active {
+  border-color: rgba(116, 186, 174, 0.62);
+  background: linear-gradient(180deg, rgba(84, 152, 142, 0.22) 0%, rgba(11, 20, 23, 0.94) 100%);
+  color: #dcefe9;
+}
+
+/* Sector IV — The Abyssal Sanctum (Obsidian-Violet, Amethyst & Tarnished Gold) */
+[data-sector-theme="abyssal_sanctum"] .crypt-map-stage {
+  border-color: rgba(176, 142, 232, 0.22);
+  background: linear-gradient(180deg, #100b19 0%, #07050b 100%);
+}
+
+[data-sector-theme="abyssal_sanctum"] .crypt-map-canvas {
+  background: #07050b;
+}
+
+[data-sector-theme="abyssal_sanctum"] .crypt-art-grid line {
+  stroke: rgba(176, 142, 232, 0.045);
+}
+
+[data-sector-theme="abyssal_sanctum"] .crypt-art-arch path,
+[data-sector-theme="abyssal_sanctum"] .crypt-art-arch line {
+  stroke: rgba(176, 142, 232, 0.16);
+}
+
+[data-sector-theme="abyssal_sanctum"] .crypt-art-rose circle,
+[data-sector-theme="abyssal_sanctum"] .crypt-art-rose path,
+[data-sector-theme="abyssal_sanctum"] .crypt-art-rose polygon {
+  fill: none;
+  stroke: rgba(176, 142, 232, 0.16);
+  stroke-width: 1.15;
+}
+
+[data-sector-theme="abyssal_sanctum"] .crypt-art-compass circle,
+[data-sector-theme="abyssal_sanctum"] .crypt-art-compass polygon {
+  fill: none;
+  stroke: rgba(229, 194, 115, 0.26);
+  stroke-width: 1.1;
+}
+
+[data-sector-theme="abyssal_sanctum"] .crypt-art-frame rect {
+  stroke: rgba(176, 142, 232, 0.24);
+}
+
+[data-sector-theme="abyssal_sanctum"] .crypt-art-frame polygon {
+  fill: rgba(229, 194, 115, 0.42);
+  stroke: none;
+}
+
+[data-sector-theme="abyssal_sanctum"] .crypt-edge--open:not(.crypt-edge--side) {
+  stroke: #e6ddf2;
+}
+
+[data-sector-theme="abyssal_sanctum"] .crypt-edge--cleared {
+  stroke: #e5c273;
+}
+
+[data-sector-theme="abyssal_sanctum"] .crypt-edge-glow--open {
+  stroke: rgba(230, 221, 242, 0.22);
+}
+
+[data-sector-theme="abyssal_sanctum"] .crypt-edge-glow--cleared {
+  stroke: rgba(229, 194, 115, 0.3);
+}
+
+[data-sector-theme="abyssal_sanctum"] .crypt-node.is-open .crypt-node-outer {
+  stroke: #e6ddf2;
+}
+
+[data-sector-theme="abyssal_sanctum"] .crypt-sector-pill.is-active {
+  border-color: rgba(186, 152, 238, 0.66);
+  background: linear-gradient(180deg, rgba(138, 100, 206, 0.24) 0%, rgba(16, 11, 24, 0.94) 100%);
+  color: #efe5fa;
 }
 
 @media (prefers-reduced-motion: reduce) {

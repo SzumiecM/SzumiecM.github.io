@@ -15,8 +15,8 @@ import {
   applyMimicStyleOverridesToCandidates,
   matchOpeningBookCandidates,
   countBoardPieces
-} from '../adapters/engine-adapter.js?v=14';
-import { buildMimicCounterPlan } from '../campaign/habit-profiler.js?v=4';
+} from '../adapters/engine-adapter.js?v=15';
+import { buildMimicCounterPlan } from '../campaign/habit-profiler.js?v=5';
 
 const MIMIC_ELO = 1200;
 const SF_EVAL_NODES = 24000;

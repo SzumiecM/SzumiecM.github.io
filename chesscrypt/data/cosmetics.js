@@ -1,6 +1,6 @@
 /**
  * SPDX-License-Identifier: AGPL-3.0-or-later
- * Chess Crypt — Pure Appearance Cosmetics & Board Backlight Registry
+ * Chess Crypt — Pure Appearance Cosmetics & Board Backlight Registry (Sectors I–IV)
  *
  * Zero DOM or engine logic. Unlocked board stones, piece finishes, and Board
  * Backlights carry into both Crypt and Trainer modes via CSS custom properties
@@ -11,7 +11,13 @@ export const COSMETIC_ORDER = Object.freeze([
   'pieces_classic',
   'board_obsidian',
   'pieces_ashen_iron',
-  'board_cathedral_slate'
+  'board_cathedral_slate',
+  'pieces_ivory_reliquary',
+  'board_ossuary_ash',
+  'pieces_verdigris_bronze',
+  'board_sunken_verdigris',
+  'pieces_sovereign_gilt',
+  'board_abyssal_amethyst'
 ]);
 
 export const COSMETICS = Object.freeze({
@@ -52,8 +58,8 @@ export const COSMETICS = Object.freeze({
       pl: 'Popielne Żelazo'
     }),
     desc: Object.freeze({
-      en: 'Tempered gunmetal piece finish — slay the Iron Rook to unlock.',
-      pl: 'Hartowane, żelazne wykończenie bierek — pokonaj Żelazną Wieżę, by odblokować.'
+      en: 'Tempered gunmetal finish — slay the Iron Rook to unlock.',
+      pl: 'Hartowane, żelazne wykończenie bierek — pokonaj Żelazną Wieżę.'
     })
   }),
 
@@ -66,8 +72,92 @@ export const COSMETICS = Object.freeze({
       pl: 'Katedralny Łupek'
     }),
     desc: Object.freeze({
-      en: 'Moonlit flagstones of the Outer Nave — slay the Mirror Wraith to unlock.',
-      pl: 'Księżycowe płyty Zewnętrznej Nawy — pokonaj Zwierciadlanego Upiora, by odblokować.'
+      en: 'Moonlit flagstones of the Nave — slay the Mirror Wraith.',
+      pl: 'Księżycowe płyty Nawy — pokonaj Zwierciadlanego Upiora.'
+    })
+  }),
+
+  pieces_ivory_reliquary: Object.freeze({
+    id: 'pieces_ivory_reliquary',
+    slot: 'pieces',
+    isDefault: false,
+    name: Object.freeze({
+      en: 'Ivory Reliquary',
+      pl: 'Kościany Relikwiarz'
+    }),
+    desc: Object.freeze({
+      en: 'Warm bone ivory & umber — slay the Pale Tactician.',
+      pl: 'Ciepła kość i umbra — pokonaj Bladego Taktyka.'
+    })
+  }),
+
+  board_ossuary_ash: Object.freeze({
+    id: 'board_ossuary_ash',
+    slot: 'board',
+    isDefault: false,
+    name: Object.freeze({
+      en: 'Ossuary Ash',
+      pl: 'Popiół Osuarium'
+    }),
+    desc: Object.freeze({
+      en: 'Charred catacomb ash stone — slay the Bone Apparition.',
+      pl: 'Spopielony kamień katakumb — pokonaj Kościaną Zjawę.'
+    })
+  }),
+
+  pieces_verdigris_bronze: Object.freeze({
+    id: 'pieces_verdigris_bronze',
+    slot: 'pieces',
+    isDefault: false,
+    name: Object.freeze({
+      en: 'Verdigris Bronze',
+      pl: 'Patynowany Brąz'
+    }),
+    desc: Object.freeze({
+      en: 'Sea-oxidized bronze finish — slay the Brine Inquisitor.',
+      pl: 'Morska patyna na brązie — pokonaj Solnego Inkwizytora.'
+    })
+  }),
+
+  board_sunken_verdigris: Object.freeze({
+    id: 'board_sunken_verdigris',
+    slot: 'board',
+    isDefault: false,
+    name: Object.freeze({
+      en: 'Sunken Verdigris',
+      pl: 'Zatopiona Patyna'
+    }),
+    desc: Object.freeze({
+      en: 'Drowned teal treasury stone — slay the Drowned Regent.',
+      pl: 'Zatopiony kamień skarbca — pokonaj Zatopionego Regenta.'
+    })
+  }),
+
+  pieces_sovereign_gilt: Object.freeze({
+    id: 'pieces_sovereign_gilt',
+    slot: 'pieces',
+    isDefault: false,
+    name: Object.freeze({
+      en: 'Sovereign Gilt',
+      pl: 'Pozłota Suwerena'
+    }),
+    desc: Object.freeze({
+      en: 'Gilded obsidian regalia — clear the Oathbreaker Side Crypt.',
+      pl: 'Złocone regalia obsydianu — oczyść Boczną Kryptę Wiarołomcy.'
+    })
+  }),
+
+  board_abyssal_amethyst: Object.freeze({
+    id: 'board_abyssal_amethyst',
+    slot: 'board',
+    isDefault: false,
+    name: Object.freeze({
+      en: 'Abyssal Amethyst',
+      pl: 'Otchłanny Ametyst'
+    }),
+    desc: Object.freeze({
+      en: 'Sovereign violet throne stone — slay the Abyssal Sovereign.',
+      pl: 'Ametystowy kamień tronu — pokonaj Otchłannego Suwerena.'
     })
   })
 });
@@ -75,7 +165,7 @@ export const COSMETICS = Object.freeze({
 /**
  * Unlockable, selectable Board Backlight (frame glow) options — uniform with
  * Board Stone and Piece Finish. Default is `'none'` (clean obsidian frame).
- * `abyssal` activates seamlessly once 10+ achievements exist / are earned.
+ * `abyssal` activates cleanly at 10+ earned achievements.
  */
 export const BOARD_AURA_ORDER = Object.freeze([
   'none',
@@ -109,7 +199,7 @@ export const BOARD_AURAS = Object.freeze({
     }),
     desc: Object.freeze({
       en: 'Warm tarnished-gold ambient backlight — unlocks at 3 achievements.',
-      pl: 'Ciepła, patynowana złota poświata planszy — odblokowanie przy 3 osiągnięciach.'
+      pl: 'Ciepła, patynowana złota poświata — odblokowanie przy 3 osiągnięciach.'
     })
   }),
 
@@ -122,8 +212,8 @@ export const BOARD_AURAS = Object.freeze({
       pl: 'Księżycowy Popiół'
     }),
     desc: Object.freeze({
-      en: 'Cool moonlit silver-blue ambient backlight — unlocks at 6 achievements.',
-      pl: 'Chłodna, księżycowa poświata planszy — odblokowanie przy 6 osiągnięciach.'
+      en: 'Cool moonlit silver-blue backlight — unlocks at 6 achievements.',
+      pl: 'Chłodna, księżycowa poświata — odblokowanie przy 6 osiągnięciach.'
     })
   }),
 
@@ -136,7 +226,7 @@ export const BOARD_AURAS = Object.freeze({
       pl: 'Otchłanna Poświata'
     }),
     desc: Object.freeze({
-      en: 'Sovereign amethyst-gold ambient backlight — unlocks at 10 achievements.',
+      en: 'Sovereign amethyst-gold backlight — unlocks at 10 achievements.',
       pl: 'Ametystowo-złota poświata suwerena — odblokowanie przy 10 osiągnięciach.'
     })
   })

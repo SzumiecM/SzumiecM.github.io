@@ -270,7 +270,7 @@ test.describe('Chess Crypt Stateful Integration Flows', () => {
     await expect(page.locator('#settingsModal')).toBeVisible();
 
     await page.locator('#settingsTabAchievements').click();
-    await expect(page.locator('#achievementsMount .ach-summary-count')).toHaveText('6/7');
+    await expect(page.locator('#achievementsMount .ach-summary-count')).toHaveText('6/19');
     await expect(page.locator('#achievementsMount [data-badge-id="mimic_defeated"]')).toHaveClass(/is-earned/);
     await expect(page.locator('#achievementsMount [data-badge-id="outer_nave_cleared"]')).toHaveClass(/is-earned/);
 
@@ -402,6 +402,82 @@ test.describe('Chess Crypt Stateful Integration Flows', () => {
     );
     expect(preservedPrefs.bossElo).toBe(1200);
 
+    await monitors.assertClean();
+  });
+
+  test('5. Endgame Campaign: Sectors I–IV switching, Sector IV Completion Crest (81 / 81), Phase 3B Fashion Souls & Abyssal backlight', async ({ page }) => {
+    const monitors = await attachRuntimeMonitors(page);
+    const endgameFixture = loadFixtureJson('campaign-endgame.json');
+
+    await seedStorageOnce(page, {
+      chesscrypt_campaign_v1: endgameFixture.keys.chesscrypt_campaign_v1
+    });
+
+    await page.goto(APP_URL);
+    await waitForAppHydrated(page);
+
+    // Boot pre-hydrates Abyssal Amethyst + Sovereign Gilt + Abyssal Backlight and opens Sector IV
+    await expect(page.locator('html')).toHaveAttribute('data-mode', 'crypt');
+    await expect(page.locator('html')).toHaveAttribute('data-board-theme', 'board_abyssal_amethyst');
+    await expect(page.locator('html')).toHaveAttribute('data-piece-finish', 'pieces_sovereign_gilt');
+    await expect(page.locator('html')).toHaveAttribute('data-crest-tier', 'abyssal');
+    await expect(page.locator('#cryptShell')).toHaveAttribute('data-sector-theme', 'abyssal_sanctum');
+    await expect(page.locator('#cryptSectorTeaser')).toHaveClass(/crypt-completion-crest/);
+    await expect(page.locator('#cryptCampaignPips')).toHaveText('81 / 81');
+    await expect(page.locator('.crypt-backdrop-art--abyssal_sanctum')).toBeVisible();
+
+    // Switch through Sectors I -> II -> III -> IV via Sector Switcher and verify themes & nodes
+    await page.locator('#cryptSectorSwitcher [data-sector-id="outer_nave"]').click();
+    await expect(page.locator('#cryptShell')).toHaveAttribute('data-sector-theme', 'outer_nave');
+    await expect(page.locator('[data-node-id="mirror_wraith"]')).toBeVisible();
+
+    await page.locator('#cryptSectorSwitcher [data-sector-id="ossuary"]').click();
+    await expect(page.locator('#cryptShell')).toHaveAttribute('data-sector-theme', 'ossuary');
+    await expect(page.locator('.crypt-backdrop-art--ossuary')).toBeVisible();
+    await expect(page.locator('[data-node-id="echo_of_bone"]')).toBeVisible();
+
+    await page.locator('#cryptSectorSwitcher [data-sector-id="sunken_vault"]').click();
+    await expect(page.locator('#cryptShell')).toHaveAttribute('data-sector-theme', 'sunken_vault');
+    await expect(page.locator('.crypt-backdrop-art--sunken_vault')).toBeVisible();
+    await expect(page.locator('[data-node-id="drowned_endgame"]')).toBeVisible();
+    await expect(page.locator('[data-node-id="drowned_doppelganger"]')).toBeVisible();
+
+    // Use unsealed teaser jump button to enter Sector IV
+    await page.locator('#cryptSectorTeaser .crypt-teaser-jump-btn').click();
+    await expect(page.locator('#cryptShell')).toHaveAttribute('data-sector-theme', 'abyssal_sanctum');
+    await expect(page.locator('#cryptCampaignPips')).toHaveText('81 / 81');
+    await expect(page.locator('[data-node-id="abyssal_sovereign"]')).toBeVisible();
+
+    // Verify all 19 Achievements & quiet Cursed Victories counter
+    await page.locator('#btnSettings').click();
+    await page.locator('#settingsTabAchievements').click();
+    await expect(page.locator('#achievementsMount .ach-summary-count')).toHaveText('19/19');
+    await expect(page.locator('#achCursedWinsCount')).toHaveText('4');
+
+    // Equip Sunken Verdigris + Verdigris Bronze + Abyssal Backlight -> reload -> confirm persistence
+    await page.locator('#settingsTabAppearance').click();
+    await page.locator('#appearanceMount [data-appearance-slot="board"]').click();
+    await page.locator('#appearanceSubPopupBody [data-cosmetic-id="board_sunken_verdigris"]').click();
+    await page.locator('#btnCloseAppearanceSubPopup').click();
+
+    await page.locator('#appearanceMount [data-appearance-slot="pieces"]').click();
+    await page.locator('#appearanceSubPopupBody [data-cosmetic-id="pieces_verdigris_bronze"]').click();
+    await page.locator('#btnCloseAppearanceSubPopup').click();
+
+    await page.locator('#appearanceMount [data-appearance-slot="aura"]').click();
+    await expect(page.locator('#appearanceSubPopupBody [data-cosmetic-id="abyssal"]')).toHaveAttribute('aria-checked', 'true');
+    await page.locator('#btnCloseAppearanceSubPopup').click();
+    await page.locator('#btnCloseSettings').click();
+
+    await page.reload();
+    const bootSnap = await page.evaluate(() => window.__bootPrehydration);
+    expect(bootSnap).not.toBeNull();
+    expect(bootSnap.boardTheme).toBe('board_sunken_verdigris');
+    expect(bootSnap.pieceFinish).toBe('pieces_verdigris_bronze');
+    expect(bootSnap.crestTier).toBe('abyssal');
+    await waitForAppHydrated(page);
+
+    await assertNoHorizontalOverflow(page, 'Endgame Campaign reload');
     await monitors.assertClean();
   });
 });

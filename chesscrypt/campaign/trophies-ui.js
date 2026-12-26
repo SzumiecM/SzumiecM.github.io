@@ -18,13 +18,13 @@ import {
   BOARD_AURA_ORDER,
   getCosmetic,
   getBoardAura
-} from '../data/cosmetics.js?v=4';
-import { BADGES, BADGE_ORDER, getBadge } from '../data/badges.js?v=2';
-import { SECTORS } from '../data/sectors.js?v=3';
-import { BOSSES } from '../data/bosses.js?v=3';
+} from '../data/cosmetics.js?v=5';
+import { BADGES, BADGE_ORDER, getBadge } from '../data/badges.js?v=3';
+import { SECTORS } from '../data/sectors.js?v=4';
+import { BOSSES } from '../data/bosses.js?v=4';
 import { RELICS, CURSED_SEAL_ORDER } from '../data/relics.js?v=4';
 import { computeCrestTier, evaluateCampaignBadges } from '../adapters/achievement-bus.js?v=7';
-import { t, getLocale } from '../i18n.js?v=48';
+import { t, getLocale } from '../i18n.js?v=49';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const VALID_COSMETIC_SLOTS = new Set(['board', 'pieces', 'aura']);
@@ -231,7 +231,7 @@ function svgEl(tag, attrs = {}) {
 }
 
 /**
- * Crisp inline SVG icons for the 7 Sector I Achievements.
+ * Crisp inline SVG icons for Crypt Achievements (Option 1 pure geometric primitives).
  */
 export function createBadgeIconSvg(iconId) {
   const svg = svgEl('svg', {
@@ -285,6 +285,18 @@ export function createBadgeIconSvg(iconId) {
         'fill-opacity': '0.22'
       }),
       svgEl('path', { d: 'M4 16.8h12' })
+    );
+  } else if (iconId === 'archive') {
+    svg.append(
+      svgEl('rect', { x: 4, y: 4, width: 12, height: 12, rx: 1.5, fill: 'currentColor', 'fill-opacity': '0.14' }),
+      svgEl('polygon', { points: '10,6.2 13.8,10 10,13.8 6.2,10', fill: 'currentColor', 'fill-opacity': '0.24' }),
+      svgEl('circle', { cx: 10, cy: 10, r: 1.2, fill: 'currentColor', stroke: 'none' })
+    );
+  } else if (iconId === 'oath') {
+    svg.append(
+      svgEl('circle', { cx: 10, cy: 10, r: 6.4, fill: 'currentColor', 'fill-opacity': '0.14' }),
+      svgEl('polygon', { points: '10,4.8 14.4,10 10,15.2 5.6,10', fill: 'currentColor', 'fill-opacity': '0.22' }),
+      svgEl('line', { x1: 10, y1: 7.4, x2: 10, y2: 12.6 })
     );
   } else {
     svg.append(
@@ -605,7 +617,7 @@ export function renderAchievementsSection(containerEl, campaignState) {
 
   containerEl.append(summary);
 
-  // 2. All 7 Sector I Achievements Grid
+  // 2. All Campaign Achievements Grid
   const grid = document.createElement('div');
   grid.className = 'ach-badge-grid';
   grid.setAttribute('role', 'list');

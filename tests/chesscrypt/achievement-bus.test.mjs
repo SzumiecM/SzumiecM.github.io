@@ -100,12 +100,19 @@ suite.test('external sink supports unsubscribe and isolates thrown errors', asyn
   assert.deepEqual(bus.getUnlockedBadges(), ['first_slay', 'first_shadow']);
 });
 
-suite.test('evaluateSectorOneBadges covers all 7 Sector I achievement IDs', async () => {
-  const { BADGE_ORDER } = await importChesscrypt('data/badges.js');
-  const { getSector } = await importChesscrypt('data/sectors.js');
-  const { evaluateSectorOneBadges } = await importChesscrypt('campaign/trophies-ui.js');
+suite.test('evaluateAllCampaignBadges covers all 19 Steam-ready Achievements across Sectors I–IV', async () => {
+  const { BADGE_ORDER, BADGES } = await importChesscrypt('data/badges.js');
+  const { SECTOR_ORDER, getSector } = await importChesscrypt('data/sectors.js');
+  const { RELIC_ORDER } = await importChesscrypt('data/relics.js');
+  const { evaluateSectorOneBadges, evaluateAllCampaignBadges } = await importChesscrypt('campaign/trophies-ui.js');
 
-  assert.equal(BADGE_ORDER.length, 7);
+  assert.equal(BADGE_ORDER.length, 19);
+  const steamIds = new Set(BADGE_ORDER.map((id) => BADGES[id]?.steamId));
+  assert.equal(steamIds.size, 19, 'Every Achievement must have a unique Steam ACH_* ID');
+  for (const sid of steamIds) {
+    assert.ok(/^ACH_[A-Z0-9_]+$/.test(sid), `Invalid Steam achievement ID: ${sid}`);
+  }
+
   assert.deepEqual(evaluateSectorOneBadges({ nodeMastery: {} }), []);
 
   // 1. first_slay
@@ -138,13 +145,40 @@ suite.test('evaluateSectorOneBadges covers all 7 Sector I achievement IDs', asyn
   assert.ok(lordEarned.includes('outer_nave_cleared'));
   assert.ok(!lordEarned.includes('outer_nave_master'));
 
-  // 7. outer_nave_master (all 21 pips across all 7 Sector I nodes)
-  const fullMastery = {};
+  // 7. Full Sector I mastery earns the 7 Sector I badges
+  const s1Mastery = {};
   for (const node of getSector('outer_nave').nodes) {
-    fullMastery[node.id] = { slain: true, shadow: true, pure: true, firstClearColor: 'w' };
+    s1Mastery[node.id] = { slain: true, shadow: true, pure: true, firstClearColor: 'w' };
   }
-  const allEarned = evaluateSectorOneBadges({ nodeMastery: fullMastery });
-  assert.deepEqual([...allEarned].sort(), [...BADGE_ORDER].sort());
+  const s1Earned = evaluateSectorOneBadges({ nodeMastery: s1Mastery });
+  assert.deepEqual(
+    [...s1Earned].sort(),
+    [
+      'first_pure',
+      'first_shadow',
+      'first_slay',
+      'mimic_defeated',
+      'outer_nave_cleared',
+      'outer_nave_master',
+      'side_crypt_cleared'
+    ]
+  );
+
+  // Full 4-Sector mastery + all Relics + Iron Vow Lord Pure win earns ALL 19 badges!
+  const fullMastery = {};
+  for (const secId of SECTOR_ORDER) {
+    for (const node of getSector(secId).nodes) {
+      fullMastery[node.id] = { slain: true, shadow: true, pure: true, firstClearColor: 'w' };
+    }
+  }
+  const all19Earned = evaluateAllCampaignBadges({
+    nodeMastery: fullMastery,
+    unlockedRelics: [...RELIC_ORDER],
+    cursedWins: 1,
+    cursedPureWins: 1,
+    ironVowLordsSlain: ['abyssal_sovereign']
+  });
+  assert.deepEqual([...all19Earned].sort(), [...BADGE_ORDER].sort());
 });
 
 suite.test('multi-sector achievement predicates evaluate sectorCleared, sectorMaster, cursed, ironLord, cryptConqueror & grandArchivist', async () => {

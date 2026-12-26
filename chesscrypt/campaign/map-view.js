@@ -24,27 +24,69 @@ import {
   isNodeUnlocked,
   isSectorUnlocked,
   resolveActiveSectorId
-} from '../data/sectors.js?v=3';
-import { BOSSES, getBoss } from '../data/bosses.js?v=3';
+} from '../data/sectors.js?v=4';
+import { BOSSES, getBoss } from '../data/bosses.js?v=4';
 import { RELICS, getRelic, isCursedSeal } from '../data/relics.js?v=4';
-import { BADGES } from '../data/badges.js?v=2';
-import { getCosmetic } from '../data/cosmetics.js?v=4';
+import { BADGES } from '../data/badges.js?v=3';
+import { getCosmetic } from '../data/cosmetics.js?v=5';
 import { evaluateCampaignBadges } from '../adapters/achievement-bus.js?v=7';
-import { t, getLocale, getBossStyleMeta, pluralEn } from '../i18n.js?v=48';
+import { t, getLocale, getBossStyleMeta, pluralEn } from '../i18n.js?v=49';
 import {
   CryptLoadoutBar,
   normalizeEquippedRelics,
   normalizeEquippedCursedSeal,
   hasEquippedRelic,
   isPureCryptVictory
-} from './loadout-ui.js?v=16';
-import { buildMimicCounterPlan } from './habit-profiler.js?v=4';
+} from './loadout-ui.js?v=17';
+import { buildMimicCounterPlan } from './habit-profiler.js?v=5';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const MAP_W = 600;
 const MAP_H = 740;
 const MAX_CRYPT_FLASKS = 4;
 const MAX_CRYPT_FORESIGHT = 3;
+
+/**
+ * Pure helper: compute total campaign pips earned across all registered Sectors
+ * (e.g. X / 81 across Sectors I–IV) for the Sector IV Completion Crest.
+ */
+export function computeCampaignPipsTotal(
+  campaignState = {},
+  sectorsMap = SECTORS,
+  sectorOrder = SECTOR_ORDER
+) {
+  const mastery = campaignState?.nodeMastery && typeof campaignState.nodeMastery === 'object'
+    ? campaignState.nodeMastery
+    : {};
+  let earned = 0;
+  let total = 0;
+  let lordsSlain = 0;
+  let sectorCount = 0;
+
+  for (const secId of sectorOrder) {
+    const sec = sectorsMap?.[secId];
+    if (!sec || !Array.isArray(sec.nodes)) continue;
+    sectorCount++;
+    total += sec.nodes.length * 3;
+    if (sec.lordNodeId && mastery[sec.lordNodeId]?.slain) {
+      lordsSlain++;
+    }
+    for (const node of sec.nodes) {
+      const m = mastery[node.id];
+      if (!m) continue;
+      if (m.slain) earned++;
+      if (m.shadow) earned++;
+      if (m.pure) earned++;
+    }
+  }
+
+  return {
+    earned,
+    total,
+    lordsSlain,
+    allLordsSlain: sectorCount > 0 && lordsSlain === sectorCount
+  };
+}
 
 /**
  * Pure helper: determine player color ('w' | 'b') for a Crypt encounter.
@@ -684,6 +726,343 @@ function createProceduralNaveBackdropGroup() {
   return g;
 }
 
+/**
+ * Sector II ("The Ossuary") — Inverted Bone Chalice procedural SVG cartography.
+ * Charred Umber canvas (#100e0d -> #090808), Pale Bone rib-vault arcs, stacked
+ * lateral ossuary alcoves, and geometric reliquary diamond behind Lord (50, 14).
+ */
+function createProceduralOssuaryBackdropGroup() {
+  const g = svgEl('g', { class: 'crypt-backdrop-art crypt-backdrop-art--ossuary', 'aria-hidden': 'true' });
+
+  const defs = svgEl('defs');
+
+  const stoneGrad = svgEl('linearGradient', { id: 'cryptOssuaryBg', x1: '0%', y1: '0%', x2: '0%', y2: '100%' });
+  stoneGrad.append(
+    svgEl('stop', { offset: '0%', 'stop-color': '#14110f', 'stop-opacity': '1' }),
+    svgEl('stop', { offset: '52%', 'stop-color': '#100e0d', 'stop-opacity': '1' }),
+    svgEl('stop', { offset: '100%', 'stop-color': '#090808', 'stop-opacity': '1' })
+  );
+
+  const lordGlow = svgEl('radialGradient', { id: 'cryptOssuaryLordGlow', cx: '50%', cy: '14%', r: '32%' });
+  lordGlow.append(
+    svgEl('stop', { offset: '0%', 'stop-color': '#d8b97a', 'stop-opacity': '0.18' }),
+    svgEl('stop', { offset: '58%', 'stop-color': '#9c8668', 'stop-opacity': '0.06' }),
+    svgEl('stop', { offset: '100%', 'stop-color': '#090808', 'stop-opacity': '0' })
+  );
+
+  const gateGlow = svgEl('radialGradient', { id: 'cryptOssuaryGateGlow', cx: '50%', cy: '88%', r: '30%' });
+  gateGlow.append(
+    svgEl('stop', { offset: '0%', 'stop-color': '#e7dfd0', 'stop-opacity': '0.11' }),
+    svgEl('stop', { offset: '100%', 'stop-color': '#090808', 'stop-opacity': '0' })
+  );
+
+  const sideGlow = svgEl('radialGradient', { id: 'cryptOssuarySideGlow', cx: '84%', cy: '41%', r: '18%' });
+  sideGlow.append(
+    svgEl('stop', { offset: '0%', 'stop-color': '#a83c42', 'stop-opacity': '0.18' }),
+    svgEl('stop', { offset: '100%', 'stop-color': '#090808', 'stop-opacity': '0' })
+  );
+
+  defs.append(stoneGrad, lordGlow, gateGlow, sideGlow);
+  g.append(defs);
+
+  g.append(
+    svgEl('rect', { x: 0, y: 0, width: MAP_W, height: MAP_H, fill: 'url(#cryptOssuaryBg)' }),
+    svgEl('rect', { x: 0, y: 0, width: MAP_W, height: MAP_H, fill: 'url(#cryptOssuaryLordGlow)' }),
+    svgEl('rect', { x: 0, y: 0, width: MAP_W, height: MAP_H, fill: 'url(#cryptOssuaryGateGlow)' }),
+    svgEl('rect', { x: 0, y: 0, width: MAP_W, height: MAP_H, fill: 'url(#cryptOssuarySideGlow)' })
+  );
+
+  // Catacomb stone courses
+  const grid = svgEl('g', { class: 'crypt-art-grid' });
+  for (let y = 76; y < MAP_H - 40; y += 58) {
+    grid.append(svgEl('line', { x1: 38, y1: y, x2: MAP_W - 38, y2: y }));
+  }
+  g.append(grid);
+
+  // Pointed catacomb rib-vault arcs & stacked lateral ossuary niche alcoves
+  const arches = svgEl('g', { class: 'crypt-art-arch' });
+  arches.append(
+    // Inverted Bone Chalice outer vault ribs rising from the single base gate
+    svgEl('path', { d: 'M 300 694 Q 158 588 86 430 Q 48 310 92 174 Q 168 82 300 44' }),
+    svgEl('path', { d: 'M 300 694 Q 442 588 514 430 Q 552 310 508 174 Q 432 82 300 44' }),
+    // Inner pointed bone ribs
+    svgEl('path', { d: 'M 300 658 Q 204 548 156 392 Q 134 268 300 104' }),
+    svgEl('path', { d: 'M 300 658 Q 396 548 444 392 Q 466 268 300 104' }),
+    // Transverse catacomb rib spans
+    svgEl('path', { d: 'M 94 522 Q 300 444 506 522' }),
+    svgEl('path', { d: 'M 90 342 Q 300 264 510 342' }),
+    // Base entry plinth under Bone Sentry (50, 88)
+    svgEl('line', { x1: 186, y1: 696, x2: 414, y2: 696 }),
+    svgEl('line', { x1: 218, y1: 708, x2: 382, y2: 708 })
+  );
+
+  // Stacked lateral ossuary niche alcoves along left and right margins
+  for (const alcoveY of [186, 290, 394, 498, 602]) {
+    arches.append(
+      svgEl('path', { d: `M 36 ${alcoveY + 52} L 36 ${alcoveY + 14} Q 36 ${alcoveY} 56 ${alcoveY} Q 76 ${alcoveY} 76 ${alcoveY + 14} L 76 ${alcoveY + 52} Z` }),
+      svgEl('path', { d: `M 524 ${alcoveY + 52} L 524 ${alcoveY + 14} Q 524 ${alcoveY} 544 ${alcoveY} Q 564 ${alcoveY} 564 ${alcoveY + 14} L 564 ${alcoveY + 52} Z` })
+    );
+  }
+  g.append(arches);
+
+  // Geometric reliquary diamond behind Sector II Lord (50, 14) -> (300, 103.6)
+  const reliquary = svgEl('g', { class: 'crypt-art-rose', transform: 'translate(300 104)' });
+  reliquary.append(
+    svgEl('polygon', { points: '0,-76 76,0 0,76 -76,0' }),
+    svgEl('polygon', { points: '0,-54 54,0 0,54 -54,0' }),
+    svgEl('rect', { x: -38, y: -38, width: 76, height: 76 }),
+    svgEl('line', { x1: 0, y1: -86, x2: 0, y2: 86 }),
+    svgEl('line', { x1: -86, y1: 0, x2: 86, y2: 0 })
+  );
+  g.append(reliquary);
+
+  // Minimal reliquary compass ornament in bottom-right
+  const compass = svgEl('g', { class: 'crypt-art-compass', transform: 'translate(534 676)' });
+  compass.append(
+    svgEl('polygon', { points: '0,-20 20,0 0,20 -20,0' }),
+    svgEl('path', { d: 'M 0 -26 L 0 26 M -26 0 L 26 0' }),
+    svgEl('circle', { cx: 0, cy: 0, r: 3.5 })
+  );
+  g.append(compass);
+
+  const frame = svgEl('g', { class: 'crypt-art-frame' });
+  frame.append(
+    svgEl('rect', { x: 14, y: 14, width: MAP_W - 28, height: MAP_H - 28, rx: 12 }),
+    svgEl('rect', { x: 22, y: 22, width: MAP_W - 44, height: MAP_H - 44, rx: 8 })
+  );
+  for (const [cx, cy] of [[22, 22], [MAP_W - 22, 22], [22, MAP_H - 22], [MAP_W - 22, MAP_H - 22]]) {
+    frame.append(svgEl('circle', { cx, cy, r: 4 }));
+  }
+  g.append(frame);
+
+  return g;
+}
+
+/**
+ * Sector III ("The Sunken Vault") — Braided Flooded Delta procedural SVG cartography.
+ * Abyssal Slate-Teal canvas (#091114 -> #060b0e), fluted treasury columns, quiet
+ * horizontal tide waterlines & depth rings, and octagonal submerged seal behind Lord.
+ */
+function createProceduralSunkenVaultBackdropGroup() {
+  const g = svgEl('g', { class: 'crypt-backdrop-art crypt-backdrop-art--sunken_vault', 'aria-hidden': 'true' });
+
+  const defs = svgEl('defs');
+
+  const stoneGrad = svgEl('linearGradient', { id: 'cryptSunkenBg', x1: '0%', y1: '0%', x2: '0%', y2: '100%' });
+  stoneGrad.append(
+    svgEl('stop', { offset: '0%', 'stop-color': '#0c161a', 'stop-opacity': '1' }),
+    svgEl('stop', { offset: '50%', 'stop-color': '#091114', 'stop-opacity': '1' }),
+    svgEl('stop', { offset: '100%', 'stop-color': '#060b0e', 'stop-opacity': '1' })
+  );
+
+  const lordGlow = svgEl('radialGradient', { id: 'cryptSunkenLordGlow', cx: '50%', cy: '14%', r: '32%' });
+  lordGlow.append(
+    svgEl('stop', { offset: '0%', 'stop-color': '#74baae', 'stop-opacity': '0.18' }),
+    svgEl('stop', { offset: '54%', 'stop-color': '#dfb968', 'stop-opacity': '0.07' }),
+    svgEl('stop', { offset: '100%', 'stop-color': '#060b0e', 'stop-opacity': '0' })
+  );
+
+  const basinGlow = svgEl('radialGradient', { id: 'cryptSunkenBasinGlow', cx: '42%', cy: '65%', r: '34%' });
+  basinGlow.append(
+    svgEl('stop', { offset: '0%', 'stop-color': '#5ca29a', 'stop-opacity': '0.11' }),
+    svgEl('stop', { offset: '100%', 'stop-color': '#060b0e', 'stop-opacity': '0' })
+  );
+
+  const sideGlow = svgEl('radialGradient', { id: 'cryptSunkenSideGlow', cx: '84%', cy: '65%', r: '18%' });
+  sideGlow.append(
+    svgEl('stop', { offset: '0%', 'stop-color': '#a83c42', 'stop-opacity': '0.16' }),
+    svgEl('stop', { offset: '100%', 'stop-color': '#060b0e', 'stop-opacity': '0' })
+  );
+
+  defs.append(stoneGrad, lordGlow, basinGlow, sideGlow);
+  g.append(defs);
+
+  g.append(
+    svgEl('rect', { x: 0, y: 0, width: MAP_W, height: MAP_H, fill: 'url(#cryptSunkenBg)' }),
+    svgEl('rect', { x: 0, y: 0, width: MAP_W, height: MAP_H, fill: 'url(#cryptSunkenLordGlow)' }),
+    svgEl('rect', { x: 0, y: 0, width: MAP_W, height: MAP_H, fill: 'url(#cryptSunkenBasinGlow)' }),
+    svgEl('rect', { x: 0, y: 0, width: MAP_W, height: MAP_H, fill: 'url(#cryptSunkenSideGlow)' })
+  );
+
+  // Quiet horizontal tide waterlines spanning the flooded treasury
+  const grid = svgEl('g', { class: 'crypt-art-grid' });
+  for (let y = 112; y < MAP_H - 36; y += 38) {
+    grid.append(svgEl('line', { x1: 78, y1: y, x2: MAP_W - 78, y2: y }));
+  }
+  g.append(grid);
+
+  // Fluted treasury columns on margins & concentric submerged depth rings
+  const arches = svgEl('g', { class: 'crypt-art-arch' });
+  // Left fluted column + capital/plinth
+  arches.append(
+    svgEl('rect', { x: 38, y: 54, width: 34, height: 14 }),
+    svgEl('rect', { x: 38, y: 676, width: 34, height: 16 }),
+    svgEl('line', { x1: 44, y1: 68, x2: 44, y2: 676 }),
+    svgEl('line', { x1: 55, y1: 68, x2: 55, y2: 676 }),
+    svgEl('line', { x1: 66, y1: 68, x2: 66, y2: 676 }),
+    // Right fluted column + capital/plinth
+    svgEl('rect', { x: MAP_W - 72, y: 54, width: 34, height: 14 }),
+    svgEl('rect', { x: MAP_W - 72, y: 676, width: 34, height: 16 }),
+    svgEl('line', { x1: MAP_W - 66, y1: 68, x2: MAP_W - 66, y2: 676 }),
+    svgEl('line', { x1: MAP_W - 55, y1: 68, x2: MAP_W - 55, y2: 676 }),
+    svgEl('line', { x1: MAP_W - 44, y1: 68, x2: MAP_W - 44, y2: 676 }),
+    // Submerged aqueduct vault header & stepped threshold
+    svgEl('path', { d: 'M 72 162 Q 300 42 528 162' }),
+    svgEl('line', { x1: 72, y1: 692, x2: 528, y2: 692 }),
+    // Concentric depth rings rippling around central sunken basin
+    svgEl('circle', { cx: 252, cy: 481, r: 82 }),
+    svgEl('circle', { cx: 252, cy: 481, r: 128 }),
+    svgEl('circle', { cx: 252, cy: 481, r: 174 })
+  );
+  g.append(arches);
+
+  // Octagonal submerged seal behind Sector III Lord (50, 14) -> (300, 104)
+  const seal = svgEl('g', { class: 'crypt-art-rose', transform: 'translate(300 104)' });
+  seal.append(
+    svgEl('polygon', { points: '-32,-76 32,-76 76,-32 76,32 32,76 -32,76 -76,32 -76,-32' }),
+    svgEl('polygon', { points: '-22,-54 22,-54 54,-22 54,22 22,54 -22,54 -54,22 -54,-22' }),
+    svgEl('circle', { cx: 0, cy: 0, r: 36 }),
+    svgEl('path', { d: 'M 0 -84 L 0 84 M -84 0 L 84 0 M -58 -58 L 58 58 M 58 -58 L -58 58' })
+  );
+  g.append(seal);
+
+  // Minimal depth compass in bottom-right
+  const compass = svgEl('g', { class: 'crypt-art-compass', transform: 'translate(534 676)' });
+  compass.append(
+    svgEl('circle', { cx: 0, cy: 0, r: 20 }),
+    svgEl('circle', { cx: 0, cy: 0, r: 11 }),
+    svgEl('path', { d: 'M 0 -26 L 0 26 M -26 0 L 26 0' })
+  );
+  g.append(compass);
+
+  const frame = svgEl('g', { class: 'crypt-art-frame' });
+  frame.append(
+    svgEl('rect', { x: 14, y: 14, width: MAP_W - 28, height: MAP_H - 28, rx: 12 }),
+    svgEl('rect', { x: 22, y: 22, width: MAP_W - 44, height: MAP_H - 44, rx: 8 })
+  );
+  for (const [cx, cy] of [[22, 22], [MAP_W - 22, 22], [22, MAP_H - 22], [MAP_W - 22, MAP_H - 22]]) {
+    frame.append(svgEl('circle', { cx, cy, r: 4 }));
+  }
+  g.append(frame);
+
+  return g;
+}
+
+/**
+ * Sector IV ("The Abyssal Sanctum") — Hourglass Throne Spire procedural SVG cartography.
+ * Obsidian-Violet canvas (#0d0914 -> #07050b), steep lancet nave rays converging on
+ * throne dais, stepped altar base, and eclipsing double-ring celestial rose behind Final Lord.
+ */
+function createProceduralAbyssalSanctumBackdropGroup() {
+  const g = svgEl('g', { class: 'crypt-backdrop-art crypt-backdrop-art--abyssal_sanctum', 'aria-hidden': 'true' });
+
+  const defs = svgEl('defs');
+
+  const stoneGrad = svgEl('linearGradient', { id: 'cryptAbyssalBg', x1: '0%', y1: '0%', x2: '0%', y2: '100%' });
+  stoneGrad.append(
+    svgEl('stop', { offset: '0%', 'stop-color': '#130d1e', 'stop-opacity': '1' }),
+    svgEl('stop', { offset: '48%', 'stop-color': '#0d0914', 'stop-opacity': '1' }),
+    svgEl('stop', { offset: '100%', 'stop-color': '#07050b', 'stop-opacity': '1' })
+  );
+
+  const throneGlow = svgEl('radialGradient', { id: 'cryptAbyssalThroneGlow', cx: '50%', cy: '14%', r: '36%' });
+  throneGlow.append(
+    svgEl('stop', { offset: '0%', 'stop-color': '#e5c273', 'stop-opacity': '0.2' }),
+    svgEl('stop', { offset: '44%', 'stop-color': '#b08ee8', 'stop-opacity': '0.13' }),
+    svgEl('stop', { offset: '100%', 'stop-color': '#07050b', 'stop-opacity': '0' })
+  );
+
+  const crucibleGlow = svgEl('radialGradient', { id: 'cryptAbyssalCrucibleGlow', cx: '50%', cy: '63%', r: '28%' });
+  crucibleGlow.append(
+    svgEl('stop', { offset: '0%', 'stop-color': '#9c78d6', 'stop-opacity': '0.11' }),
+    svgEl('stop', { offset: '100%', 'stop-color': '#07050b', 'stop-opacity': '0' })
+  );
+
+  const sideGlow = svgEl('radialGradient', { id: 'cryptAbyssalSideGlow', cx: '20%', cy: '39%', r: '18%' });
+  sideGlow.append(
+    svgEl('stop', { offset: '0%', 'stop-color': '#b0344c', 'stop-opacity': '0.18' }),
+    svgEl('stop', { offset: '100%', 'stop-color': '#07050b', 'stop-opacity': '0' })
+  );
+
+  defs.append(stoneGrad, throneGlow, crucibleGlow, sideGlow);
+  g.append(defs);
+
+  g.append(
+    svgEl('rect', { x: 0, y: 0, width: MAP_W, height: MAP_H, fill: 'url(#cryptAbyssalBg)' }),
+    svgEl('rect', { x: 0, y: 0, width: MAP_W, height: MAP_H, fill: 'url(#cryptAbyssalThroneGlow)' }),
+    svgEl('rect', { x: 0, y: 0, width: MAP_W, height: MAP_H, fill: 'url(#cryptAbyssalCrucibleGlow)' }),
+    svgEl('rect', { x: 0, y: 0, width: MAP_W, height: MAP_H, fill: 'url(#cryptAbyssalSideGlow)' })
+  );
+
+  // Subtle sanctum radial & horizontal floor lines
+  const grid = svgEl('g', { class: 'crypt-art-grid' });
+  for (let y = 120; y < MAP_H - 60; y += 68) {
+    grid.append(svgEl('line', { x1: 42, y1: y, x2: MAP_W - 42, y2: y }));
+  }
+  g.append(grid);
+
+  // Steep lancet nave rays converging on throne dais + Hourglass spire waist + stepped altar base
+  const arches = svgEl('g', { class: 'crypt-art-arch' });
+  arches.append(
+    // Steep outer lancet spire rays
+    svgEl('line', { x1: 54, y1: 684, x2: 300, y2: 36 }),
+    svgEl('line', { x1: 546, y1: 684, x2: 300, y2: 36 }),
+    svgEl('line', { x1: 126, y1: 696, x2: 300, y2: 52 }),
+    svgEl('line', { x1: 474, y1: 696, x2: 300, y2: 52 }),
+    // Hourglass spire waist crossing behind central Obsidian Matriarch (300, 466)
+    svgEl('path', { d: 'M 86 672 L 244 466 L 106 184 Q 300 58 494 184 L 356 466 L 514 672' }),
+    // Central throne spine
+    svgEl('line', { x1: 300, y1: 104, x2: 300, y2: 684 }),
+    // Stepped obsidian altar base
+    svgEl('line', { x1: 112, y1: 672, x2: 488, y2: 672 }),
+    svgEl('line', { x1: 86, y1: 686, x2: 514, y2: 686 }),
+    svgEl('line', { x1: 60, y1: 700, x2: 540, y2: 700 })
+  );
+  g.append(arches);
+
+  // Eclipsing double-ring celestial rose behind Final Lord (50, 14) -> (300, 104)
+  const rose = svgEl('g', { class: 'crypt-art-rose', transform: 'translate(300 104)' });
+  rose.append(
+    svgEl('circle', { cx: 0, cy: 0, r: 84 }),
+    svgEl('circle', { cx: 0, cy: -8, r: 62 }),
+    svgEl('circle', { cx: 0, cy: 0, r: 42 }),
+    svgEl('polygon', { points: '0,-92 14,-50 0,-36 -14,-50' }),
+    svgEl('polygon', { points: '0,92 14,50 0,36 -14,50' }),
+    svgEl('polygon', { points: '-92,0 -50,14 -36,0 -50,-14' }),
+    svgEl('polygon', { points: '92,0 50,14 36,0 50,-14' }),
+    svgEl('path', { d: 'M -64 -64 L 64 64 M 64 -64 L -64 64' })
+  );
+  g.append(rose);
+
+  // Eclipse star ornament in bottom-right
+  const compass = svgEl('g', { class: 'crypt-art-compass', transform: 'translate(534 676)' });
+  compass.append(
+    svgEl('circle', { cx: 0, cy: 0, r: 21 }),
+    svgEl('circle', { cx: 0, cy: -4, r: 12 }),
+    svgEl('polygon', { points: '0,-26 4,-4 26,0 4,4 0,26 -4,4 -26,0 -4,-4' })
+  );
+  g.append(compass);
+
+  const frame = svgEl('g', { class: 'crypt-art-frame' });
+  frame.append(
+    svgEl('rect', { x: 14, y: 14, width: MAP_W - 28, height: MAP_H - 28, rx: 12 }),
+    svgEl('rect', { x: 22, y: 22, width: MAP_W - 44, height: MAP_H - 44, rx: 8 })
+  );
+  for (const [cx, cy] of [[22, 22], [MAP_W - 22, 22], [22, MAP_H - 22], [MAP_W - 22, MAP_H - 22]]) {
+    frame.append(svgEl('polygon', { points: `${cx},${cy - 5} ${cx + 5},${cy} ${cx},${cy + 5} ${cx - 5},${cy}` }));
+  }
+  g.append(frame);
+
+  return g;
+}
+
+function createProceduralSectorBackdropGroup(sectorId) {
+  if (sectorId === 'ossuary') return createProceduralOssuaryBackdropGroup();
+  if (sectorId === 'sunken_vault') return createProceduralSunkenVaultBackdropGroup();
+  if (sectorId === 'abyssal_sanctum') return createProceduralAbyssalSanctumBackdropGroup();
+  return createProceduralNaveBackdropGroup();
+}
+
 function buildEdgePathD(fromNode, toNode, isSidePath = false) {
   const x1 = (fromNode.x / 100) * MAP_W;
   const y1 = (fromNode.y / 100) * MAP_H;
@@ -695,8 +1074,9 @@ function buildEdgePathD(fromNode, toNode, isSidePath = false) {
   }
 
   const midY = (y1 + y2) / 2;
-  if (isSidePath) {
-    const ctrlX = Math.min(x1, x2) - 22;
+  if (isSidePath && Math.abs(x2 - x1) < 120) {
+    const rawCtrlX = x2 < x1 ? Math.min(x1, x2) - 22 : Math.max(x1, x2) + 22;
+    const ctrlX = Math.max(28, Math.min(MAP_W - 28, rawCtrlX));
     return `M ${x1.toFixed(1)} ${y1.toFixed(1)} Q ${ctrlX.toFixed(1)} ${midY.toFixed(1)} ${x2.toFixed(1)} ${y2.toFixed(1)}`;
   }
 
@@ -1042,13 +1422,61 @@ export class CryptMapView {
     const teaserData = sector.nextSectorTeaser;
     const el = this._dom.teaser;
     el.replaceChildren();
+    el.classList.remove('hidden', 'is-unsealed', 'crypt-completion-crest', 'is-conquered', 'is-mastered');
+
+    // Final Sector (Sector IV): Dignified Campaign Mastery / Completion Crest (X / 81)
     if (!teaserData) {
-      el.classList.add('hidden');
+      const totals = computeCampaignPipsTotal(this.campaignState, SECTORS, SECTOR_ORDER);
+      const finalLordSlain = Boolean(this.campaignState?.nodeMastery?.[sector.lordNodeId]?.slain);
+      const isMastered = totals.total > 0 && totals.earned >= totals.total;
+
+      el.classList.add('crypt-completion-crest');
+      if (finalLordSlain) el.classList.add('is-conquered');
+      if (isMastered) el.classList.add('is-mastered');
+
+      const crestIcon = svgEl('svg', {
+        class: 'crypt-teaser-icon crypt-crest-icon',
+        viewBox: '0 0 16 16',
+        fill: 'none',
+        stroke: 'currentColor',
+        'stroke-width': '1.5',
+        'stroke-linecap': 'round',
+        'stroke-linejoin': 'round',
+        'aria-hidden': 'true'
+      });
+      crestIcon.append(
+        svgEl('polygon', {
+          points: '2.2,12 3.6,5.2 6.6,7.8 8,3.2 9.4,7.8 12.4,5.2 13.8,12',
+          fill: 'currentColor',
+          'fill-opacity': '0.2'
+        }),
+        svgEl('line', { x1: 3, y1: 13.8, x2: 13, y2: 13.8 })
+      );
+
+      const label = document.createElement('span');
+      label.className = 'crypt-teaser-label';
+      label.textContent = t('crypt.completionCrestLabel');
+
+      const pips = document.createElement('strong');
+      pips.className = 'crypt-crest-pips';
+      pips.id = 'cryptCampaignPips';
+      pips.textContent = `${totals.earned} / ${totals.total}`;
+
+      const status = document.createElement('span');
+      status.className = 'crypt-teaser-status';
+      status.textContent = isMastered
+        ? t('crypt.completionCrestMastered')
+        : finalLordSlain
+          ? t('crypt.completionCrestConquered')
+          : t('crypt.completionCrestFinal');
+
+      el.title = t('crypt.completionCrestHint');
+      el.append(crestIcon, label, pips, status);
       return;
     }
 
-    el.classList.remove('hidden');
     const lordSlain = Boolean(this.campaignState?.nodeMastery?.[sector.lordNodeId]?.slain);
+    const canJump = Boolean(lordSlain && teaserData.id && SECTORS[teaserData.id]);
     el.classList.toggle('is-unsealed', lordSlain);
 
     const icon = svgEl('svg', {
@@ -1086,7 +1514,20 @@ export class CryptMapView {
     status.textContent = lordSlain ? t('crypt.teaserUnsealed') : t('crypt.teaserSealed');
 
     el.title = loc(lordSlain ? teaserData.unsealedHint : teaserData.lockedHint, locale);
-    el.append(icon, label, elo, status);
+    if (canJump) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'crypt-teaser-jump-btn';
+      btn.dataset.targetSectorId = teaserData.id;
+      btn.append(icon, label, elo, status);
+      btn.addEventListener('click', () => {
+        this.selectedNodeId = null;
+        this.onSelectSector(teaserData.id);
+      });
+      el.append(btn);
+    } else {
+      el.append(icon, label, elo, status);
+    }
   }
 
   _renderMapSvg() {
@@ -1101,14 +1542,14 @@ export class CryptMapView {
     svg.setAttribute('aria-label', `${loc(sector.name, locale)} — ${sector.eloLabel}`);
     svg.replaceChildren();
 
-    // Bottom layer: swappable image OR procedural gothic nave SVG cartography
+    // Bottom layer: swappable image OR per-sector procedural gothic SVG cartography
     if (sector.backdropImg) {
       this._dom.backdropImgEl.src = sector.backdropImg;
       this._dom.backdropImgEl.classList.remove('hidden');
     } else {
       this._dom.backdropImgEl.classList.add('hidden');
       this._dom.backdropImgEl.removeAttribute('src');
-      svg.append(createProceduralNaveBackdropGroup());
+      svg.append(createProceduralSectorBackdropGroup(sector.id));
     }
 
     const nodeById = new Map(sector.nodes.map((n) => [n.id, n]));
@@ -1270,7 +1711,13 @@ export class CryptMapView {
       const labelY = pipY + 19;
       const nameChars = Math.max(8, bossName.length);
       const pillW = Math.min(168, Math.max(92, nameChars * 7.2 + 18));
-      const labelG = svgEl('g', { class: 'crypt-node-label-group', transform: `translate(0 ${labelY})` });
+      const minLabelDx = 28 + pillW / 2 - cx;
+      const maxLabelDx = MAP_W - 28 - pillW / 2 - cx;
+      const labelDx = Math.max(minLabelDx, Math.min(maxLabelDx, 0));
+      const labelG = svgEl('g', {
+        class: 'crypt-node-label-group',
+        transform: `translate(${labelDx.toFixed(1)} ${labelY})`
+      });
       labelG.append(
         svgEl('rect', { x: -(pillW / 2), y: -11, width: pillW, height: 21, rx: 6, class: 'crypt-node-label-bg' }),
         Object.assign(svgEl('text', { x: 0, y: 3.5, 'text-anchor': 'middle', class: 'crypt-node-label-text' }), {
