@@ -27,6 +27,7 @@ export const SECTORS = Object.freeze({
     // Option A (Phase 2B-1): procedural gothic SVG/CSS cartography.
     // Swappable 1:1 to a .webp asset URL later with zero layout changes.
     backdropImg: null,
+    unlockRequirement: null,
     startingNodes: Object.freeze(['hollow_pawn', 'crypt_knight']),
     lordNodeId: 'mirror_wraith',
     nextSectorTeaser: Object.freeze({
@@ -67,8 +68,62 @@ export const SECTORS = Object.freeze({
   })
 });
 
-export function getSector(sectorId = 'outer_nave') {
-  return SECTORS[sectorId] || SECTORS.outer_nave;
+export function getSector(sectorId = 'outer_nave', sectorsMap = SECTORS) {
+  return sectorsMap[sectorId] || sectorsMap.outer_nave || Object.values(sectorsMap)[0] || null;
+}
+
+/**
+ * Evaluate whether a sector is unlocked given `campaignState`.
+ * Supports `unlockRequirement: null | { lordSlain: string } | { allNodesSlain: string[] }`.
+ */
+export function isSectorUnlocked(sectorOrId, campaignState = {}, sectorsMap = SECTORS) {
+  const sector = typeof sectorOrId === 'string' ? sectorsMap[sectorOrId] : sectorOrId;
+  if (!sector) return false;
+  const req = sector.unlockRequirement;
+  if (!req || typeof req !== 'object') return true;
+  const mastery = campaignState?.nodeMastery && typeof campaignState.nodeMastery === 'object'
+    ? campaignState.nodeMastery
+    : {};
+  if (typeof req.lordSlain === 'string' && req.lordSlain.trim()) {
+    return Boolean(mastery[req.lordSlain.trim()]?.slain);
+  }
+  if (Array.isArray(req.allNodesSlain) && req.allNodesSlain.length > 0) {
+    return req.allNodesSlain.every((id) => Boolean(mastery[id]?.slain));
+  }
+  return true;
+}
+
+/**
+ * Resolve which sector should be selected when rendering the Crypt Map:
+ *  1. Explicit `requestedSectorId` (if registered & unlocked)
+ *  2. Active run's sector (`campaignState.activeCryptRun.sectorId`, if registered & unlocked)
+ *  3. Persisted `campaignState.lastSectorId` (if registered & unlocked)
+ *  4. First unlocked sector in `sectorOrder` (fallback `'outer_nave'`)
+ */
+export function resolveActiveSectorId(
+  campaignState = {},
+  {
+    requestedSectorId = null,
+    sectorsMap = SECTORS,
+    sectorOrder = SECTOR_ORDER
+  } = {}
+) {
+  const tryPick = (id) => {
+    if (typeof id !== 'string' || !id.trim()) return null;
+    const clean = id.trim();
+    if (sectorsMap[clean] && isSectorUnlocked(sectorsMap[clean], campaignState, sectorsMap)) {
+      return clean;
+    }
+    return null;
+  };
+
+  return (
+    tryPick(requestedSectorId) ||
+    tryPick(campaignState?.activeCryptRun?.sectorId) ||
+    tryPick(campaignState?.lastSectorId) ||
+    sectorOrder.find((id) => Boolean(tryPick(id))) ||
+    'outer_nave'
+  );
 }
 
 export function getSectorNode(sectorId, nodeId) {
@@ -111,14 +166,18 @@ export function computeReachableNodes(sectorId = 'outer_nave') {
 
 /**
  * OR-gate unlock predicate:
- * A node is unlocked if it is a starting node, explicitly in `unlockedNodes`,
- * or has at least one slain incoming predecessor.
+ * A node is unlocked only if its sector is unlocked AND the node is a starting node,
+ * explicitly in `unlockedNodes`, or has at least one slain incoming predecessor.
  */
-export function isNodeUnlocked(sectorId, nodeId, unlockedNodes = [], nodeMastery = {}) {
-  const sector = getSector(sectorId);
+export function isNodeUnlocked(sectorId, nodeId, unlockedNodes = [], nodeMastery = {}, sectorsMap = SECTORS) {
+  const sector = sectorsMap?.[sectorId] || null;
+  if (!sector) return false;
+  if (!isSectorUnlocked(sector, { nodeMastery }, sectorsMap)) return false;
   if (!sector.nodes.some((n) => n.id === nodeId)) return false;
   if (sector.startingNodes.includes(nodeId)) return true;
   if (Array.isArray(unlockedNodes) && unlockedNodes.includes(nodeId)) return true;
-  const preds = getIncomingSources(sector.id, nodeId);
+  const preds = sector.edges
+    .filter((edge) => edge.to === nodeId)
+    .map((edge) => edge.from);
   return preds.some((predId) => Boolean(nodeMastery?.[predId]?.slain));
 }

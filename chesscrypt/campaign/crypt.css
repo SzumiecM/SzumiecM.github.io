@@ -260,18 +260,10 @@ html[data-mode="crypt"] #settingsModal .modal-footer {
   color: var(--text-main);
 }
 
-.crypt-relic-slot.is-filled.relic-cat--omen {
-  border-color: rgba(157, 188, 224, 0.48);
+.crypt-relic-slot.is-filled.relic-cat--omen,
+.crypt-relic-slot.is-filled.relic-id--focus_censor {
+  border-color: rgba(157, 188, 224, 0.52);
   background: linear-gradient(180deg, rgba(157, 188, 224, 0.14) 0%, rgba(16, 19, 25, 0.92) 100%);
-}
-
-.crypt-relic-slot.is-filled.relic-cat--intel {
-  border-color: rgba(216, 174, 88, 0.52);
-}
-
-.crypt-relic-slot.is-filled.relic-id--ironclad_seal {
-  border-color: rgba(212, 114, 108, 0.48);
-  background: linear-gradient(180deg, rgba(159, 42, 51, 0.16) 0%, rgba(20, 15, 17, 0.92) 100%);
 }
 
 .crypt-relic-slot-icon {
@@ -289,12 +281,9 @@ html[data-mode="crypt"] #settingsModal .modal-footer {
   opacity: 0.72;
 }
 
-.crypt-relic-slot.relic-cat--omen .crypt-relic-slot-icon {
+.crypt-relic-slot.relic-cat--omen .crypt-relic-slot-icon,
+.crypt-relic-slot.relic-id--focus_censor .crypt-relic-slot-icon {
   color: #b4d0f0;
-}
-
-.crypt-relic-slot.relic-id--ironclad_seal .crypt-relic-slot-icon {
-  color: #e8a49c;
 }
 
 .relic-icon-svg {
@@ -375,18 +364,15 @@ html[data-mode="crypt"] #settingsModal .modal-footer {
   background: linear-gradient(180deg, rgba(198, 156, 78, 0.16) 0%, rgba(18, 16, 14, 0.94) 100%);
 }
 
-.crypt-relic-card.is-equipped.relic-cat--omen {
+.crypt-relic-card.is-equipped.relic-cat--omen,
+.crypt-relic-card.is-equipped.relic-id--focus_censor {
   border-color: rgba(157, 188, 224, 0.62);
   background: linear-gradient(180deg, rgba(157, 188, 224, 0.16) 0%, rgba(16, 19, 25, 0.94) 100%);
 }
 
-.crypt-relic-card.is-equipped.relic-id--ironclad_seal {
-  border-color: rgba(212, 114, 108, 0.56);
-  background: linear-gradient(180deg, rgba(159, 42, 51, 0.18) 0%, rgba(20, 15, 17, 0.94) 100%);
-}
-
-.crypt-relic-card.relic-id--ironclad_seal .crypt-relic-card-icon {
-  color: #e8a49c;
+.crypt-relic-card.is-unlocked.relic-cat--omen:hover:not(:disabled),
+.crypt-relic-card.is-unlocked.relic-id--focus_censor:hover:not(:disabled) {
+  border-color: rgba(157, 188, 224, 0.68);
 }
 
 .crypt-relic-card.is-slots-full,
@@ -411,7 +397,8 @@ html[data-mode="crypt"] #settingsModal .modal-footer {
   color: var(--gold-bright);
 }
 
-.crypt-relic-card.relic-cat--omen .crypt-relic-card-icon {
+.crypt-relic-card.relic-cat--omen .crypt-relic-card-icon,
+.crypt-relic-card.relic-id--focus_censor .crypt-relic-card-icon {
   color: #b4d0f0;
 }
 
@@ -445,6 +432,19 @@ html[data-mode="crypt"] #settingsModal .modal-footer {
   border-color: var(--gold-border-strong);
   background: rgba(198, 156, 78, 0.18);
   color: var(--gold-bright);
+}
+
+.crypt-relic-card.relic-cat--omen .crypt-relic-card-state.is-equipped,
+.crypt-relic-card.relic-id--focus_censor .crypt-relic-card-state.is-equipped {
+  border-color: rgba(157, 188, 224, 0.58);
+  background: rgba(157, 188, 224, 0.16);
+  color: #c2dcf7;
+}
+
+.crypt-relic-card.relic-cat--cursed .crypt-relic-card-state.is-equipped {
+  border-color: rgba(218, 102, 118, 0.68);
+  background: rgba(168, 44, 62, 0.22);
+  color: #f4b6be;
 }
 
 .crypt-relic-card-state.is-ready {
@@ -492,16 +492,11 @@ html[data-mode="crypt"] #settingsModal .modal-footer {
   box-shadow: 0 0 0 1px currentColor;
 }
 
-.battle-relic-btn.relic-cat--omen {
-  border-color: rgba(157, 188, 224, 0.48);
+.battle-relic-btn.relic-cat--omen,
+.battle-relic-btn.relic-id--focus_censor {
+  border-color: rgba(157, 188, 224, 0.5);
   background: rgba(157, 188, 224, 0.13);
   color: #b4d0f0;
-}
-
-.battle-relic-btn.relic-id--ironclad_seal {
-  border-color: rgba(212, 114, 108, 0.5);
-  background: rgba(159, 42, 51, 0.18);
-  color: #e8a49c;
 }
 
 .battle-relic-btn.is-spent {
@@ -536,16 +531,11 @@ html[data-mode="crypt"] #settingsModal .modal-footer {
   flex-shrink: 0;
 }
 
-.brp-icon.relic-cat--omen {
+.brp-icon.relic-cat--omen,
+.brp-icon.relic-id--focus_censor {
   border-color: rgba(157, 188, 224, 0.5);
   background: rgba(157, 188, 224, 0.14);
   color: #b4d0f0;
-}
-
-.brp-icon.relic-id--ironclad_seal {
-  border-color: rgba(212, 114, 108, 0.5);
-  background: rgba(159, 42, 51, 0.18);
-  color: #e8a49c;
 }
 
 .brp-desc {
@@ -1877,7 +1867,8 @@ html[data-crest-tier="abyssal"] .board-frame:not(.replay-active) {
 .app-swatch--pieces_ashen_iron,
 .app-swatch--none,
 .app-swatch--gilded,
-.app-swatch--ashen {
+.app-swatch--ashen,
+.app-swatch--abyssal {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1947,6 +1938,16 @@ html[data-crest-tier="abyssal"] .board-frame:not(.replay-active) {
 .app-swatch--ashen .app-aura-core {
   border-color: #c8dcf2;
   box-shadow: 0 0 8px rgba(154, 185, 222, 0.48);
+}
+
+.app-swatch--abyssal {
+  border-color: rgba(182, 158, 232, 0.68);
+  box-shadow: inset 0 0 10px rgba(176, 142, 232, 0.34);
+}
+
+.app-swatch--abyssal .app-aura-core {
+  border-color: #dfc07a;
+  box-shadow: 0 0 8px rgba(182, 158, 232, 0.56);
 }
 
 .app-tile-mark {
@@ -2430,6 +2431,271 @@ html[data-crest-tier="abyssal"] .board-frame:not(.replay-active) {
   }
 }
 
+/* ==========================================================================
+   Phase 3A: Multi-Sector Switcher, Dedicated Cursed Oath, Dread Bell & Ledger
+   (Zero infinite animations — strict battery & 360px/390px mobile hygiene)
+   ========================================================================== */
+
+.crypt-sector-switcher {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
+}
+
+.crypt-sector-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 6px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border-subtle);
+  background: linear-gradient(180deg, #14141a 0%, #0e0e13 100%);
+  color: var(--text-sub);
+  font-size: 0.76rem;
+  font-weight: 600;
+  cursor: pointer;
+  min-width: 0;
+  flex: 1 1 0;
+  transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
+}
+
+.crypt-sector-pill.is-unlocked:hover {
+  border-color: var(--gold-border);
+  color: var(--text-main);
+}
+
+.crypt-sector-pill.is-active {
+  border-color: var(--gold-border-strong);
+  background: linear-gradient(180deg, rgba(198, 156, 78, 0.2) 0%, rgba(20, 18, 15, 0.94) 100%);
+  color: var(--gold-pale);
+  box-shadow: inset 0 1px 0 rgba(235, 206, 146, 0.22);
+}
+
+.crypt-sector-pill.has-active-run:not(.is-active) {
+  border-color: rgba(198, 156, 78, 0.45);
+}
+
+.crypt-sector-pill.is-locked {
+  flex: 0 0 auto;
+  padding: 6px 10px;
+  background: rgba(12, 12, 16, 0.65);
+  border-style: dashed;
+  color: var(--text-dim);
+  cursor: not-allowed;
+  opacity: 0.72;
+}
+
+.crypt-sector-pill-roman {
+  font-family: var(--font-serif);
+  font-size: 0.84rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  flex-shrink: 0;
+}
+
+.crypt-sector-pill-name {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+
+.crypt-sector-pill-lock {
+  width: 13px;
+  height: 13px;
+  flex-shrink: 0;
+  opacity: 0.8;
+}
+
+/* Dedicated 1-Slot Cursed Oath Toggle & Suppressed Incompatible Relics */
+.crypt-cursed-slot {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 36px;
+  padding: 5px 10px;
+  border-radius: 9px;
+  border: 1px dashed rgba(186, 86, 98, 0.42);
+  background: rgba(24, 12, 16, 0.76);
+  color: var(--text-sub);
+  cursor: pointer;
+  text-align: left;
+  flex: 0 1 auto;
+  min-width: 0;
+  transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
+}
+
+.crypt-cursed-slot:hover {
+  border-color: rgba(214, 104, 118, 0.72);
+  color: var(--text-main);
+}
+
+.crypt-cursed-slot:hover .crypt-relic-slot-clear {
+  color: var(--crimson-bright);
+}
+
+.crypt-cursed-slot.is-active {
+  border-style: solid;
+  border-color: rgba(214, 96, 112, 0.72);
+  background: linear-gradient(180deg, rgba(159, 42, 58, 0.24) 0%, rgba(22, 12, 16, 0.94) 100%);
+  color: #f4d6da;
+}
+
+.crypt-cursed-slot .crypt-relic-slot-icon {
+  color: #e48e9a;
+}
+
+.crypt-cursed-slot-kicker {
+  display: block;
+  font-family: var(--font-mono);
+  font-size: 0.56rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #d9828e;
+  line-height: 1.05;
+}
+
+.crypt-relic-slot.is-cursed-suppressed,
+.crypt-relic-card.is-cursed-suppressed {
+  opacity: 0.44;
+  filter: saturate(0.35);
+}
+
+.crypt-relic-card-state.is-suppressed {
+  color: var(--text-dim);
+  border-color: var(--border-subtle);
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.crypt-cursed-tray {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(186, 86, 98, 0.28);
+}
+
+.crypt-cursed-tray-heading {
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: #e4949f;
+}
+
+.crypt-cursed-tray-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(225px, 1fr));
+  gap: 8px;
+}
+
+.crypt-relic-card.relic-cat--cursed {
+  border-color: rgba(186, 86, 98, 0.36);
+  background: linear-gradient(180deg, rgba(159, 42, 58, 0.12) 0%, rgba(16, 12, 15, 0.92) 100%);
+}
+
+.crypt-relic-card.relic-cat--cursed.is-unlocked:hover:not(:disabled) {
+  border-color: rgba(218, 102, 118, 0.72);
+}
+
+.crypt-relic-card.relic-cat--cursed.is-equipped {
+  border-color: rgba(218, 102, 118, 0.78);
+  background: linear-gradient(180deg, rgba(168, 44, 62, 0.24) 0%, rgba(22, 12, 16, 0.96) 100%);
+}
+
+.crypt-relic-card.relic-cat--cursed .crypt-relic-card-icon,
+.battle-relic-btn.relic-cat--cursed,
+.brp-icon.relic-cat--cursed {
+  color: #ea98a4;
+}
+
+.battle-relic-btn.relic-cat--cursed,
+.brp-icon.relic-cat--cursed {
+  border-color: rgba(214, 96, 112, 0.6);
+  background: rgba(159, 42, 58, 0.22);
+}
+
+/* Dread Bell urgent danger alert styling (reuses #bossStaggerBanner, zero infinite animation) */
+.stagger-banner.is-dread-bell {
+  border-color: rgba(218, 76, 86, 0.72);
+  background: linear-gradient(90deg, rgba(140, 24, 36, 0.32) 0%, rgba(24, 11, 14, 0.94) 100%);
+  box-shadow: 0 6px 20px rgba(140, 24, 36, 0.28), inset 0 1px 0 rgba(244, 134, 142, 0.22);
+}
+
+.stagger-banner.is-dread-bell .stagger-sigil,
+.stagger-banner.is-dread-bell .stagger-badge {
+  color: #f28b94;
+}
+
+.stagger-banner.is-dread-bell .stagger-prompt {
+  color: #f4d9dc;
+}
+
+/* Quiet Cursed Victories Counter inside Achievements Ledger (zero 4th map pip) */
+.ach-cursed-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 6px;
+  margin-top: 2px;
+  border-top: 1px solid var(--border-subtle);
+  font-size: 0.74rem;
+}
+
+.ach-cursed-label {
+  color: var(--text-sub);
+}
+
+.ach-cursed-val {
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: #e89ca6;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Mobile 360px/390px: keep Sector Switcher single-row with zero wrapping or overflow */
+@media (max-width: 600px) {
+  .crypt-sector-switcher {
+    gap: 5px;
+  }
+
+  .crypt-sector-pill {
+    padding: 6px 8px;
+    font-size: 0.72rem;
+    gap: 4px;
+  }
+
+  .crypt-sector-pill.is-unlocked:not(.is-active) {
+    flex: 0 0 auto;
+    padding: 6px 10px;
+  }
+
+  .crypt-sector-pill.is-unlocked:not(.is-active) .crypt-sector-pill-name {
+    display: none;
+  }
+
+  .crypt-sector-pill.is-active {
+    flex: 1 1 auto;
+  }
+
+  .crypt-sector-pill.is-locked {
+    padding: 6px 8px;
+  }
+
+  .crypt-cursed-slot {
+    flex: 1 1 140px;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .app-shell.crypt-battle .boss-bar.is-staggered .boss-identity,
   .app-shell.crypt-battle .boss-bar.is-riposte .boss-identity {
@@ -2439,6 +2705,8 @@ html[data-crest-tier="abyssal"] .board-frame:not(.replay-active) {
   .settings-tab-btn,
   .appearance-slot-card,
   .appearance-picker-option,
+  .crypt-sector-pill,
+  .crypt-cursed-slot,
   .crypt-relic-slot,
   .crypt-relic-card,
   .crypt-edge,

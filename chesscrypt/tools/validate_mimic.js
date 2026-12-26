@@ -11,9 +11,11 @@ import { Chess } from '../chess.js?v=1';
 import { Maia3Engine, MOVE_TAG, computeBossMoveTags } from '../maia.js?v=8';
 import { StockfishJudge, evalForColor } from '../judge.js?v=9';
 import {
+  EngineAdapter,
   applyMimicStyleOverridesToCandidates,
-  matchOpeningBookCandidates
-} from '../adapters/engine-adapter.js?v=11';
+  matchOpeningBookCandidates,
+  countBoardPieces
+} from '../adapters/engine-adapter.js?v=14';
 import { buildMimicCounterPlan } from '../campaign/habit-profiler.js?v=4';
 
 const MIMIC_ELO = 1200;
@@ -177,20 +179,126 @@ function scoreCp(ev) {
   return Math.max(-1000, Math.min(1000, ev.cp ?? 0));
 }
 
+// Curated High-Elo Blunder-Filter Calibration positions:
+//  - middlegame: > 7 pieces, sharp tactical/positional middlegames
+//  - mate: forced mate in 2 (tests mate preservation & True-Best Injection Fallback)
+//  - endgame: <= 7 pieces (tests effectiveFilterCp = min(cp, 70) & no prob >= 0.85 skip)
+const BLUNDER_FILTER_POSITIONS = [
+  {
+    id: 'bf_mg_dragon',
+    category: 'middlegame',
+    label: 'Sicilian Dragon Yugoslav (Black)',
+    fen: '2rq1rk1/pp1bppbp/2np1np1/8/3NP3/1BN1BP2/PPPQ2PP/2KR3R b - - 8 11'
+  },
+  {
+    id: 'bf_mg_ruy',
+    category: 'middlegame',
+    label: 'Ruy Lopez Chigorin (White)',
+    fen: 'r1bq1rk1/2p1bppp/p1np1n2/1p2p3/4P3/1BP2N1P/PP1P1PP1/RNBQR1K1 w - - 0 10'
+  },
+  {
+    id: 'bf_mg_carlsbad',
+    category: 'middlegame',
+    label: 'QGD Carlsbad Structure (White)',
+    fen: 'r2q1rk1/pp1nbppp/2p1pn2/3p2B1/2PP4/2N1PN2/PP2BPPP/R2Q1RK1 w - - 4 9'
+  },
+  {
+    id: 'bf_mg_hanging_tactic',
+    category: 'middlegame',
+    label: 'Open Center Tactical Tension (White)',
+    fen: 'r1b2rk1/ppp2ppp/2n1pq2/3p4/3P4/2PB1N2/PP3PPP/R2Q1RK1 w - - 0 11'
+  },
+  {
+    id: 'bf_trap_backrank_only',
+    category: 'middlegame',
+    label: 'Trap: Greedy Qxe2?? Hangs Back-Rank Mate (Black)',
+    fen: '6k1/5ppp/4p3/8/8/4P2P/rq2QPP1/2RR2K1 b - - 0 24'
+  },
+  {
+    id: 'bf_trap_fried_liver',
+    category: 'middlegame',
+    label: 'Sharp Tactical Sacrifice: Fried Liver (White)',
+    fen: 'r1bq1rk1/ppp2ppp/2n5/3np1N1/2B5/8/PPPP1PPP/RNBQK2R w KQ - 0 7'
+  },
+  {
+    id: 'bf_mate_quiet_qh6',
+    category: 'mate',
+    label: 'Quiet Forced Mate-in-2 (1. Qh6!)',
+    fen: '5rk1/5p1p/5Pp1/8/8/8/3Q1PPP/3R2K1 w - - 0 35',
+    expectMate: true
+  },
+  {
+    id: 'bf_mate_smothered_sac',
+    category: 'mate',
+    label: 'Queen-Sac Smothered Mate-in-2 (1. Qg8+!)',
+    fen: '5r1k/6pp/7N/8/8/1Q6/5PPP/6K1 w - - 0 35',
+    expectMate: true
+  },
+  {
+    id: 'bf_eg_lucena',
+    category: 'endgame',
+    label: 'Pure Endgame (5 pcs) Lucena Rook Win',
+    fen: '1K1k4/1P6/8/8/8/8/r7/2R5 w - - 0 50'
+  },
+  {
+    id: 'bf_eg_kp_opposition',
+    category: 'endgame',
+    label: 'Pure Endgame (3 pcs) King+Pawn Opposition',
+    fen: '8/3k4/8/3P4/3K4/8/8/8 w - - 0 55'
+  },
+  {
+    id: 'bf_eg_opposition_only',
+    category: 'endgame',
+    label: 'Pure Endgame (3 pcs) Only-Move Draw 1. Kf2!',
+    fen: '8/8/8/8/4pk2/8/4K3/8 w - - 0 55'
+  },
+  {
+    id: 'bf_eg_rook_pawns',
+    category: 'endgame',
+    label: 'Pure Endgame (7 pcs) Rook+Pawns Activity',
+    fen: '8/5pk1/8/8/5P2/6PK/4r3/3R4 w - - 0 48'
+  },
+  {
+    id: 'bf_eg_bishop_pawn',
+    category: 'endgame',
+    label: 'Pure Endgame (4 pcs) Bishop+Pawn Conversion',
+    fen: '8/8/3k4/8/3B4/3K4/4P3/8 w - - 0 55'
+  }
+];
+
+const BLUNDER_FILTER_THRESHOLDS = [
+  { id: 'raw', label: 'Raw Maia-3 5M (null)', cp: null },
+  { id: 'cp160', label: 'SF Filter 160 cp', cp: 160 },
+  { id: 'cp130', label: 'SF Filter 130 cp', cp: 130 },
+  { id: 'cp110', label: 'SF Filter 110 cp', cp: 110 }
+];
+
 const dom = {
   maiaDot: document.getElementById('maiaDot'),
   maiaStatus: document.getElementById('maiaStatus'),
   sfDot: document.getElementById('sfDot'),
   sfStatus: document.getElementById('sfStatus'),
+  tabMimic: document.getElementById('tabMimic'),
+  tabBlunderFilter: document.getElementById('tabBlunderFilter'),
+  panelMimic: document.getElementById('panelMimic'),
+  panelBlunderFilter: document.getElementById('panelBlunderFilter'),
   btnRun: document.getElementById('btnRunMimicEval'),
   btnCopy: document.getElementById('btnCopyReport'),
   progress: document.getElementById('evalProgress'),
+  bfEloSelect: document.getElementById('bfEloSelect'),
+  bfSamplesSelect: document.getElementById('bfSamplesSelect'),
+  btnRunFilterCal: document.getElementById('btnRunFilterCal'),
+  btnCopyFilterReport: document.getElementById('btnCopyFilterReport'),
+  bfProgress: document.getElementById('bfProgress'),
+  reportHeading: document.getElementById('reportHeading'),
   output: document.getElementById('reportOutput')
 };
 
 const maia = new Maia3Engine();
 const judge = new StockfishJudge();
+const adapter = new EngineAdapter({ maia, judge });
 let lastMarkdown = '';
+let lastFilterMarkdown = '';
 
 async function ensureEngines() {
   let maiaOk = maia.isReady();
@@ -472,5 +580,266 @@ dom.btnCopy.addEventListener('click', async () => {
     dom.progress.textContent = 'Markdown report copied to clipboard.';
   } catch {
     dom.progress.textContent = 'Clipboard blocked — copy directly from the text box.';
+  }
+});
+
+function setActiveTab(tab) {
+  const isFilter = tab === 'filter';
+  dom.tabMimic?.classList.toggle('active', !isFilter);
+  dom.tabMimic?.setAttribute('aria-selected', String(!isFilter));
+  dom.tabBlunderFilter?.classList.toggle('active', isFilter);
+  dom.tabBlunderFilter?.setAttribute('aria-selected', String(isFilter));
+  dom.panelMimic?.classList.toggle('hidden', isFilter);
+  dom.panelBlunderFilter?.classList.toggle('hidden', !isFilter);
+  if (dom.reportHeading) {
+    dom.reportHeading.textContent = isFilter ? 'Blunder-Filter Calibration Report' : 'Summary Report';
+  }
+  if (isFilter && lastFilterMarkdown) {
+    dom.output.textContent = lastFilterMarkdown;
+  } else if (!isFilter && lastMarkdown) {
+    dom.output.textContent = lastMarkdown;
+  }
+}
+
+dom.tabMimic?.addEventListener('click', () => setActiveTab('mimic'));
+dom.tabBlunderFilter?.addEventListener('click', () => setActiveTab('filter'));
+
+function makeSeededRng(seed) {
+  let s = (seed >>> 0) || 1;
+  return () => {
+    s = (Math.imul(1664525, s) + 1013904223) >>> 0;
+    return s / 4294967296;
+  };
+}
+
+function sampleFromDistribution(entries, rng) {
+  if (!Array.isArray(entries) || entries.length === 0) return null;
+  const total = entries.reduce((acc, e) => acc + Math.max(0, Number(e?.prob) || 0), 0);
+  if (total <= 0) return entries[0]?.uci || null;
+  let r = rng() * total;
+  for (const e of entries) {
+    r -= Math.max(0, Number(e?.prob) || 0);
+    if (r <= 0) return e.uci;
+  }
+  return entries[entries.length - 1]?.uci || null;
+}
+
+async function evalPositionRef(chess) {
+  const mover = chess.turn;
+  const raw = await judge.evaluate(chess.fen(), { nodes: SF_EVAL_NODES });
+  if (!raw) return null;
+  const ev = evalForColor(raw, mover, mover);
+  return {
+    bestMove: ev?.bestMove || ev?.pv?.[0] || null,
+    cp: scoreCp(ev),
+    mate: ev?.mate ?? null
+  };
+}
+
+async function evalMoveDetail(chess, uci) {
+  const mover = chess.turn;
+  const sim = chess.clone();
+  if (!sim.moveUci(uci)) return null;
+  if (sim.isCheckmate()) return { cp: 1000, mate: 1 };
+  if (sim.isDraw()) return { cp: 0, mate: null };
+  const raw = await judge.evaluate(sim.fen(), { nodes: SF_EVAL_NODES });
+  if (!raw) return null;
+  const ev = evalForColor(raw, sim.turn, mover);
+  return { cp: scoreCp(ev), mate: ev?.mate ?? null };
+}
+
+async function runBlunderFilterCalibration() {
+  if (!dom.btnRunFilterCal) return;
+  dom.btnRunFilterCal.disabled = true;
+  if (dom.btnCopyFilterReport) dom.btnCopyFilterReport.disabled = true;
+  dom.output.textContent = 'Booting local Maia-3 5M ONNX + Stockfish 19 WASM workers…';
+
+  const { maiaOk, sfOk } = await ensureEngines();
+  if (!maiaOk || !sfOk) {
+    dom.output.textContent = 'Both Maia-3 and Stockfish 19 must be ready to run Blunder-Filter Calibration.';
+    dom.btnRunFilterCal.disabled = false;
+    return;
+  }
+
+  const targetElo = Number(dom.bfEloSelect?.value) || 2000;
+  const samplesPerPos = Math.max(1, Number(dom.bfSamplesSelect?.value) || 4);
+  const totalSteps = BLUNDER_FILTER_POSITIONS.length * (1 + BLUNDER_FILTER_THRESHOLDS.length);
+  let stepDone = 0;
+  const tick = (msg) => {
+    stepDone++;
+    if (dom.bfProgress) dom.bfProgress.textContent = `${stepDone}/${totalSteps} · ${msg}`;
+  };
+
+  // Pre-compute Stockfish true reference anchors & move eval cache per position
+  const refs = new Map();
+  const moveEvalCache = new Map();
+  for (const pos of BLUNDER_FILTER_POSITIONS) {
+    tick(`anchor ${pos.id}`);
+    const chess = buildChess(pos);
+    refs.set(pos.id, await evalPositionRef(chess));
+  }
+
+  const statsByTier = [];
+  const perPosRows = [];
+
+  for (const tier of BLUNDER_FILTER_THRESHOLDS) {
+    let totalSamples = 0;
+    let totalCpl = 0;
+    let blundersOver200 = 0;
+    let mateTrials = 0;
+    let mateConverted = 0;
+    let endgameTrials = 0;
+    let endgameConverted = 0;
+    let injectedCount = 0;
+    let fastPathCount = 0;
+    let totalMs = 0;
+    let varietySum = 0;
+
+    for (let pIdx = 0; pIdx < BLUNDER_FILTER_POSITIONS.length; pIdx++) {
+      const pos = BLUNDER_FILTER_POSITIONS[pIdx];
+      tick(`${tier.id} · ${pos.id}`);
+      const chess = buildChess(pos);
+      const ref = refs.get(pos.id);
+      const pieceCount = countBoardPieces(chess);
+      const distinctMoves = new Set();
+      let posCplSum = 0;
+      let posInjected = 0;
+
+      for (let s = 0; s < samplesPerPos; s++) {
+        const rng = makeSeededRng((pIdx + 1) * 1009 + (s + 1) * 97);
+        const t0 = performance.now();
+        let picked;
+        if (tier.cp === null) {
+          // Sample Raw Maia-3 5M using the EXACT same seeded RNG draw as filtered tiers
+          // (eliminating Math.random() vs seeded RNG comparison noise)
+          const pred = await maia.predictMove(chess, {
+            selfElo: targetElo,
+            oppoElo: targetElo,
+            temperature: 1.0,
+            returnDistribution: true
+          });
+          const dist = Array.isArray(pred?.distribution) && pred.distribution.length > 0
+            ? pred.distribution
+            : (pred?.topMoves || []);
+          picked = {
+            uci: sampleFromDistribution(dist, rng) || pred?.uci || null,
+            injectedBest: false,
+            fastPath: false
+          };
+        } else {
+          picked = await adapter.pickBossMove(chess, {
+            selfElo: targetElo,
+            oppoElo: targetElo,
+            temperature: 1.0,
+            blunderFilterCp: tier.cp,
+            filterEvalNodes: 18000,
+            rng
+          });
+        }
+        totalMs += performance.now() - t0;
+
+        const uci = picked?.uci || null;
+        if (!uci) continue;
+        distinctMoves.add(uci);
+        if (picked.injectedBest) {
+          injectedCount++;
+          posInjected++;
+        }
+        if (picked.fastPath) fastPathCount++;
+
+        const cacheKey = `${pos.id}|${uci}`;
+        let mvEval = moveEvalCache.get(cacheKey);
+        if (!mvEval) {
+          mvEval = await evalMoveDetail(chess, uci);
+          moveEvalCache.set(cacheKey, mvEval);
+        }
+
+        const cpl = ref && mvEval ? Math.max(0, ref.cp - mvEval.cp) : 0;
+        totalSamples++;
+        totalCpl += cpl;
+        posCplSum += cpl;
+        if (cpl > 200) blundersOver200++;
+
+        if (pos.category === 'mate') {
+          mateTrials++;
+          if (mvEval && mvEval.mate !== null && mvEval.mate > 0) mateConverted++;
+        }
+        if (pos.category === 'endgame') {
+          endgameTrials++;
+          if (cpl <= 70) endgameConverted++;
+        }
+      }
+
+      varietySum += distinctMoves.size;
+      if (tier.id === 'raw' || tier.id === 'cp110') {
+        perPosRows.push({
+          tierId: tier.id,
+          pos,
+          pieceCount,
+          avgCpl: posCplSum / samplesPerPos,
+          moves: Array.from(distinctMoves).join(', '),
+          injected: posInjected
+        });
+      }
+    }
+
+    statsByTier.push({
+      tier,
+      avgCpl: totalSamples ? totalCpl / totalSamples : 0,
+      blunderRate: totalSamples ? blundersOver200 / totalSamples : 0,
+      mateRate: mateTrials ? mateConverted / mateTrials : 0,
+      endgameRate: endgameTrials ? endgameConverted / endgameTrials : 0,
+      avgVariety: varietySum / BLUNDER_FILTER_POSITIONS.length,
+      avgMs: totalSamples ? totalMs / totalSamples : 0,
+      injectedCount,
+      fastPathCount,
+      totalSamples
+    });
+  }
+
+  const lines = [];
+  lines.push(`# Chess Crypt — High-Elo Blunder-Filter Calibration (${targetElo} Elo · ${samplesPerPos} samples/pos)`);
+  lines.push('');
+  lines.push('## Summary Comparison (Raw Maia-3 5M vs. `blunderFilterCp` 160 / 130 / 110)');
+  lines.push('| Profile | Avg CPL | Blunder Rate (>200 cp) | Mate Conversion | Pure Endgame (≤7 pcs) Conv. | Move Variety (uniq/pos) | Injected Best | Fast-Path | Avg ms/move |');
+  lines.push('|---|---:|---:|---:|---:|---:|---:|---:|---:|');
+  for (const row of statsByTier) {
+    lines.push(
+      `| ${row.tier.label} | ${row.avgCpl.toFixed(1)} cp | ${pct(row.blunderRate)} | ${pct(row.mateRate)} | ${pct(row.endgameRate)} | ${row.avgVariety.toFixed(2)} | ${row.injectedCount}/${row.totalSamples} | ${row.fastPathCount}/${row.totalSamples} | ${Math.round(row.avgMs)} ms |`
+    );
+  }
+  lines.push('');
+  lines.push('## Position Drill-Down (Raw Maia-3 5M vs. 110 cp Filter)');
+  lines.push('| Category | Position | Pieces | Raw CPL | Raw Moves | 110cp CPL | 110cp Moves | 110cp Injected |');
+  lines.push('|---|---|---:|---:|---|---:|---|---:|');
+  for (const pos of BLUNDER_FILTER_POSITIONS) {
+    const rawR = perPosRows.find((r) => r.tierId === 'raw' && r.pos.id === pos.id);
+    const f110 = perPosRows.find((r) => r.tierId === 'cp110' && r.pos.id === pos.id);
+    lines.push(
+      `| ${pos.category} | ${pos.label} | ${rawR?.pieceCount ?? '-'} | ${rawR ? rawR.avgCpl.toFixed(0) : '-'} cp | \`${rawR?.moves || '-'}\` | ${f110 ? f110.avgCpl.toFixed(0) : '-'} cp | \`${f110?.moves || '-'}\` | ${f110?.injected ?? 0}/${samplesPerPos} |`
+    );
+  }
+
+  lastFilterMarkdown = lines.join('\n');
+  dom.output.textContent = lastFilterMarkdown;
+  if (dom.bfProgress) dom.bfProgress.textContent = 'Calibration complete.';
+  if (dom.btnCopyFilterReport) dom.btnCopyFilterReport.disabled = false;
+  dom.btnRunFilterCal.disabled = false;
+}
+
+dom.btnRunFilterCal?.addEventListener('click', () => {
+  runBlunderFilterCalibration().catch((err) => {
+    dom.output.textContent = `Calibration error: ${err?.message || String(err)}`;
+    dom.btnRunFilterCal.disabled = false;
+  });
+});
+
+dom.btnCopyFilterReport?.addEventListener('click', async () => {
+  if (!lastFilterMarkdown) return;
+  try {
+    await navigator.clipboard.writeText(lastFilterMarkdown);
+    if (dom.bfProgress) dom.bfProgress.textContent = 'Markdown report copied to clipboard.';
+  } catch {
+    if (dom.bfProgress) dom.bfProgress.textContent = 'Clipboard blocked — copy directly from the text box.';
   }
 });

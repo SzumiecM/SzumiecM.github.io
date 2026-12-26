@@ -202,6 +202,315 @@ suite.test('Trainer null passthrough preserves exact Maia prediction without dis
   assert.deepEqual(noneRes, { uci: null, source: 'none', prob: null, wdl: null, topMoves: null });
 });
 
+suite.test('blunderFilterCp prunes high-CPL blunders vs Stockfish true refBestCp and renormalizes surviving probs', async () => {
+  const { Chess } = await importChesscrypt('chess.js');
+  const { EngineAdapter } = await importChesscrypt('adapters/engine-adapter.js');
+
+  const chess = new Chess(); // 32 pieces (middlegame/opening)
+  const rootFen = chess.fen();
+  const fenAfter = (uci) => {
+    const c = chess.clone();
+    assert.ok(c.moveUci(uci));
+    return c.fen();
+  };
+
+  // True Stockfish refBestMove is e2e4 (+40 cp for White).
+  // d2d4 is +10 cp (loss 30 cp <= 130 -> survives).
+  // g1f3 is -50 cp (loss 90 cp <= 130 -> survives).
+  // f2f3 is -250 cp (loss 290 cp > 130 -> PRUNED!).
+  const evalByFen = new Map([
+    [rootFen, { cp: 40, mate: null, bestMove: 'e2e4', pv: ['e2e4'] }],
+    // Side-to-move after White's move is Black -> negate White's cp!
+    [fenAfter('d2d4'), { cp: -10, mate: null, bestMove: 'd7d5', pv: ['d7d5'] }],
+    [fenAfter('g1f3'), { cp: 50, mate: null, bestMove: 'd7d5', pv: ['d7d5'] }],
+    [fenAfter('f2f3'), { cp: 250, mate: null, bestMove: 'e7e5', pv: ['e7e5'] }]
+  ]);
+
+  let sfCalls = 0;
+  const adapter = new EngineAdapter({
+    maia: {
+      isReady: () => true,
+      predictMove: async () => ({
+        uci: 'f2f3',
+        prob: 0.55,
+        distribution: [
+          { uci: 'f2f3', prob: 0.55 }, // blunder!
+          { uci: 'd2d4', prob: 0.30 }, // survives (0.30 / 0.45 = 2/3)
+          { uci: 'g1f3', prob: 0.15 }  // survives (0.15 / 0.45 = 1/3)
+        ]
+      })
+    },
+    judge: {
+      isReady: () => true,
+      evaluate: async (fen) => {
+        sfCalls++;
+        return evalByFen.get(fen) || { cp: 0, mate: null, bestMove: null, pv: [] };
+      }
+    }
+  });
+
+  // rng=0.1 picks first surviving move (d2d4); rng=0.9 picks second surviving move (g1f3)
+  const r1 = await adapter.pickBossMove(chess, { selfElo: 1850, blunderFilterCp: 130, rng: () => 0.1 });
+  assert.equal(r1.source, 'maia_sf_filter');
+  assert.equal(r1.injectedBest, false);
+  assert.equal(r1.fastPath, false);
+  assert.equal(r1.uci, 'd2d4');
+  assert.equal(r1.topMoves.length, 2);
+  assert.ok(!r1.topMoves.some((m) => m.uci === 'f2f3'), 'Blunder f2f3 must be pruned');
+  assert.ok(Math.abs(r1.topMoves[0].prob - 2 / 3) < 1e-6);
+  assert.ok(Math.abs(r1.topMoves[1].prob - 1 / 3) < 1e-6);
+  assert.ok(sfCalls >= 4, 'Expected root anchor + candidate evaluations');
+
+  const r2 = await adapter.pickBossMove(chess, { selfElo: 1850, blunderFilterCp: 130, rng: () => 0.9 });
+  assert.equal(r2.uci, 'g1f3');
+});
+
+suite.test('blunderFilterCp triggers True-Best Injection Fallback when all Maia candidates miss only-move or forced mate', async () => {
+  const { Chess } = await importChesscrypt('chess.js');
+  const { EngineAdapter } = await importChesscrypt('adapters/engine-adapter.js');
+
+  // Quiet forced Mate-in-2 (1. Qh6! threatens Qg7#; 20+ pieces)
+  const mateFen = '5rk1/5p1p/5Pp1/8/8/8/3Q1PPP/3R2K1 w - - 0 35';
+  const chess = new Chess(mateFen);
+  const fenAfter = (uci) => {
+    const c = chess.clone();
+    assert.ok(c.moveUci(uci));
+    return c.fen();
+  };
+
+  // Maia misses d2h6 completely and suggests non-mating moves d2d7 / d1e1
+  const evalByFen = new Map([
+    [mateFen, { cp: null, mate: 2, bestMove: 'd2h6', pv: ['d2h6'] }],
+    [fenAfter('d2d7'), { cp: -180, mate: null, bestMove: 'f8a8', pv: ['f8a8'] }],
+    [fenAfter('d1e1'), { cp: -120, mate: null, bestMove: 'f8a8', pv: ['f8a8'] }]
+  ]);
+
+  const adapter = new EngineAdapter({
+    maia: {
+      isReady: () => true,
+      predictMove: async () => ({
+        uci: 'd2d7',
+        prob: 0.6,
+        distribution: [
+          { uci: 'd2d7', prob: 0.60 },
+          { uci: 'd1e1', prob: 0.40 }
+        ]
+      })
+    },
+    judge: {
+      isReady: () => true,
+      evaluate: async (fen) => evalByFen.get(fen) || { cp: 0, mate: null, bestMove: null, pv: [] }
+    }
+  });
+
+  const res = await adapter.pickBossMove(chess, { selfElo: 2000, blunderFilterCp: 110, rng: () => 0.2 });
+  assert.equal(res.source, 'maia_sf_filter');
+  assert.equal(res.injectedBest, true);
+  assert.equal(res.uci, 'd2h6', 'Must inject Stockfish refBestMove d2h6 when Maia misses forced mate');
+
+  // Also test non-mate only-move defense where every Maia candidate loses > 110 cp vs refBestCp
+  const onlyChess = new Chess();
+  const rootFen = onlyChess.fen();
+  const onlyAdapter = new EngineAdapter({
+    maia: {
+      isReady: () => true,
+      predictMove: async () => ({
+        uci: 'a2a3',
+        prob: 0.5,
+        distribution: [
+          { uci: 'a2a3', prob: 0.50 },
+          { uci: 'h2h3', prob: 0.50 }
+        ]
+      })
+    },
+    judge: {
+      isReady: () => true,
+      evaluate: async (fen) => {
+        if (fen === rootFen) return { cp: 150, mate: null, bestMove: 'e2e4', pv: ['e2e4'] };
+        // Every Maia candidate drops to -200 cp for White (i.e. +200 cp for Black to move)
+        return { cp: 200, mate: null, bestMove: 'e7e5', pv: ['e7e5'] };
+      }
+    }
+  });
+  const onlyRes = await onlyAdapter.pickBossMove(onlyChess, { selfElo: 2000, blunderFilterCp: 110 });
+  assert.equal(onlyRes.injectedBest, true);
+  assert.equal(onlyRes.uci, 'e2e4');
+});
+
+suite.test('blunderFilterCp enforces <=7-piece endgame tighten (min(cp, 70), no 0.85 skip) while keeping middlegame 0.85 fast-path', async () => {
+  const { Chess } = await importChesscrypt('chess.js');
+  const { EngineAdapter, countBoardPieces } = await importChesscrypt('adapters/engine-adapter.js');
+
+  // 1. Middlegame (> 7 pieces) with top Maia prob >= 0.85 -> fast-path skips Stockfish completely!
+  const midChess = new Chess();
+  assert.equal(countBoardPieces(midChess), 32);
+  let midSfCalls = 0;
+  const midAdapter = new EngineAdapter({
+    maia: {
+      isReady: () => true,
+      predictMove: async () => ({
+        uci: 'e2e4',
+        prob: 0.90,
+        distribution: [
+          { uci: 'e2e4', prob: 0.90 },
+          { uci: 'd2d4', prob: 0.10 }
+        ]
+      })
+    },
+    judge: {
+      isReady: () => true,
+      evaluate: async () => {
+        midSfCalls++;
+        return { cp: 0, mate: null, bestMove: 'd2d4', pv: ['d2d4'] };
+      }
+    }
+  });
+  const midRes = await midAdapter.pickBossMove(midChess, { selfElo: 1850, blunderFilterCp: 160 });
+  assert.equal(midRes.fastPath, true);
+  assert.equal(midRes.isPureEndgame, false);
+  assert.equal(midRes.effectiveFilterCp, 160);
+  assert.equal(midRes.uci, 'e2e4');
+  assert.equal(midSfCalls, 0, 'Middlegame prob >= 0.85 fast path must make 0 Stockfish calls');
+
+  // 2. Pure Endgame (<= 7 pieces, 3 pieces K+P vs K) with top Maia prob = 0.92:
+  //    MUST NOT skip Stockfish! Must tighten effectiveFilterCp from 160 -> 70 cp!
+  //    Natural-looking d5d6 (loss 120 cp: would survive 160 cp, MUST BE PRUNED at 70 cp!) -> injects d4e5!
+  const egFen = '8/3k4/8/3P4/3K4/8/8/8 w - - 0 55';
+  const egChess = new Chess(egFen);
+  assert.equal(countBoardPieces(egChess), 3);
+
+  const egAfterD6 = egChess.clone();
+  assert.ok(egAfterD6.moveUci('d5d6'));
+
+  let egSfCalls = 0;
+  const egAdapter = new EngineAdapter({
+    maia: {
+      isReady: () => true,
+      predictMove: async () => ({
+        uci: 'd5d6',
+        prob: 0.92,
+        distribution: [
+          { uci: 'd5d6', prob: 0.92 }, // loses 120 cp (0 vs +120) -> pruned by tightened 70 cp cap!
+          { uci: 'd4c4', prob: 0.08 }  // loses 100 cp (+20 vs +120) -> also pruned at 70 cp!
+        ]
+      })
+    },
+    judge: {
+      isReady: () => true,
+      evaluate: async (fen) => {
+        egSfCalls++;
+        if (fen === egFen) return { cp: 120, mate: null, bestMove: 'd4e5', pv: ['d4e5'] };
+        if (fen === egAfterD6.fen()) return { cp: 0, mate: null, bestMove: 'd7d6', pv: ['d7d6'] };
+        return { cp: -20, mate: null, bestMove: 'd7d6', pv: ['d7d6'] };
+      }
+    }
+  });
+
+  const egRes = await egAdapter.pickBossMove(egChess, { selfElo: 1750, blunderFilterCp: 160 });
+  assert.equal(egRes.isPureEndgame, true);
+  assert.equal(egRes.effectiveFilterCp, 70);
+  assert.equal(egRes.fastPath, false, 'Pure endgame (<= 7 pcs) must NEVER take the prob >= 0.85 fast path');
+  assert.equal(egRes.injectedBest, true);
+  assert.equal(egRes.uci, 'd4e5', 'Tightened 70 cp endgame filter must inject refBestMove d4e5');
+  assert.ok(egSfCalls >= 2);
+});
+
+suite.test('blunderFilterCp cancels cleanly on cancelAll() with zero leaked worker calls', async () => {
+  const { Chess } = await importChesscrypt('chess.js');
+  const { EngineAdapter } = await importChesscrypt('adapters/engine-adapter.js');
+
+  const chess = new Chess();
+  let evalCalls = 0;
+  const adapter = new EngineAdapter({
+    maia: {
+      isReady: () => true,
+      predictMove: async () => ({
+        uci: 'e2e4',
+        prob: 0.4,
+        distribution: [
+          { uci: 'e2e4', prob: 0.4 },
+          { uci: 'd2d4', prob: 0.3 },
+          { uci: 'g1f3', prob: 0.3 }
+        ]
+      })
+    },
+    judge: {
+      isReady: () => true,
+      cancelAll: () => {},
+      evaluate: async () => {
+        evalCalls++;
+        // Cancel immediately after first root anchor call starts
+        adapter.cancelAll();
+        return { cp: 20, mate: null, bestMove: 'c2c4', pv: ['c2c4'] };
+      }
+    }
+  });
+
+  const res = await adapter.pickBossMove(chess, { selfElo: 1900, blunderFilterCp: 120 });
+  assert.equal(res, null, 'Cancelled pickBossMove must resolve to null');
+  assert.equal(evalCalls, 1, 'Cancelled filter loop must not issue any subsequent Stockfish calls');
+});
+
+suite.test('blunderFilterCp falls back to raw Maia move when Stockfish fails without cancellation', async () => {
+  const { Chess } = await importChesscrypt('chess.js');
+  const { EngineAdapter } = await importChesscrypt('adapters/engine-adapter.js');
+
+  const chess = new Chess();
+
+  // Case 1: Root anchor Stockfish call fails (returns null) without user cancellation
+  const rootFailAdapter = new EngineAdapter({
+    maia: {
+      isReady: () => true,
+      predictMove: async () => ({
+        uci: 'e2e4',
+        prob: 0.45,
+        distribution: [
+          { uci: 'e2e4', prob: 0.45 },
+          { uci: 'd2d4', prob: 0.35 }
+        ]
+      })
+    },
+    judge: {
+      isReady: () => true,
+      evaluate: async () => null
+    }
+  });
+
+  const rootFailRes = await rootFailAdapter.pickBossMove(chess, { selfElo: 1850, blunderFilterCp: 130 });
+  assert.ok(rootFailRes, 'Non-cancel Stockfish failure on root anchor must NOT return null and stall boss turn');
+  assert.equal(rootFailRes.uci, 'e2e4');
+  assert.equal(rootFailRes.source, 'maia');
+
+  // Case 2: Candidate Stockfish call throws mid-filter without user cancellation
+  let calls = 0;
+  const candFailAdapter = new EngineAdapter({
+    maia: {
+      isReady: () => true,
+      predictMove: async () => ({
+        uci: 'd2d4',
+        prob: 0.5,
+        distribution: [
+          { uci: 'd2d4', prob: 0.5 },
+          { uci: 'e2e4', prob: 0.5 }
+        ]
+      })
+    },
+    judge: {
+      isReady: () => true,
+      evaluate: async () => {
+        calls++;
+        if (calls === 1) return { cp: 25, mate: null, bestMove: 'c2c4', pv: ['c2c4'] };
+        throw new Error('Stockfish worker crashed');
+      }
+    }
+  });
+
+  const candFailRes = await candFailAdapter.pickBossMove(chess, { selfElo: 1850, blunderFilterCp: 130 });
+  assert.ok(candFailRes, 'Non-cancel Stockfish crash mid-filter must fall back to Maia instead of stalling');
+  assert.equal(candFailRes.uci, 'd2d4');
+  assert.equal(candFailRes.source, 'maia');
+});
+
 export const run = suite.run;
 if (isMainModule(import.meta.url)) {
   await runStandalone(suite);

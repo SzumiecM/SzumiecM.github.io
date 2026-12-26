@@ -147,6 +147,91 @@ suite.test('evaluateSectorOneBadges covers all 7 Sector I achievement IDs', asyn
   assert.deepEqual([...allEarned].sort(), [...BADGE_ORDER].sort());
 });
 
+suite.test('multi-sector achievement predicates evaluate sectorCleared, sectorMaster, cursed, ironLord, cryptConqueror & grandArchivist', async () => {
+  const {
+    sectorCleared,
+    sectorMaster,
+    cursedVictor,
+    cursedPure,
+    ironLord,
+    cryptConqueror,
+    grandArchivist,
+    evaluateCampaignBadges
+  } = await importChesscrypt('adapters/achievement-bus.js');
+  const { RELICS, RELIC_ORDER } = await importChesscrypt('data/relics.js');
+
+  const mockSectors = {
+    outer_nave: { id: 'outer_nave', lordNodeId: 'mirror_wraith', nodes: [{ id: 'hollow_pawn' }, { id: 'mirror_wraith' }] },
+    ossuary: { id: 'ossuary', lordNodeId: 'echo_of_bone', nodes: [{ id: 'bone_sentry' }, { id: 'crypt_gambit' }, { id: 'echo_of_bone' }] },
+    sunken_vault: { id: 'sunken_vault', lordNodeId: 'drowned_regent', nodes: [{ id: 'drowned_endgame' }, { id: 'drowned_regent' }] },
+    abyssal_sanctum: { id: 'abyssal_sanctum', lordNodeId: 'abyssal_sovereign', nodes: [{ id: 'abyssal_sovereign' }] }
+  };
+
+  const mockState = {
+    nodeMastery: {
+      hollow_pawn: { slain: true, shadow: true, pure: true },
+      mirror_wraith: { slain: true, shadow: true, pure: true },
+      bone_sentry: { slain: true, shadow: true, pure: true },
+      crypt_gambit: { slain: true, shadow: true, pure: true },
+      echo_of_bone: { slain: true, shadow: true, pure: true },
+      drowned_endgame: { slain: true, shadow: false, pure: false },
+      drowned_regent: { slain: true, shadow: false, pure: false },
+      abyssal_sovereign: { slain: true, shadow: false, pure: false }
+    },
+    unlockedRelics: [...RELIC_ORDER],
+    cursedWins: 2,
+    cursedPureWins: 1,
+    ironVowLordsSlain: ['mirror_wraith']
+  };
+
+  assert.equal(sectorCleared(mockState, mockSectors.ossuary), true);
+  assert.equal(sectorMaster(mockState, mockSectors.ossuary), true);
+  assert.equal(sectorMaster(mockState, mockSectors.sunken_vault), false);
+  assert.equal(cursedVictor(mockState), true);
+  assert.equal(cursedPure(mockState), true);
+  assert.equal(ironLord(mockState, mockSectors), true);
+  assert.equal(cryptConqueror(mockState, mockSectors), true);
+  assert.equal(grandArchivist(mockState, RELICS), true);
+
+  // ironLord false when only a non-lord was listed
+  assert.equal(ironLord({ ironVowLordsSlain: ['hollow_pawn'] }, mockSectors), false);
+  // grandArchivist false when missing 1 relic
+  assert.equal(grandArchivist({ unlockedRelics: RELIC_ORDER.slice(0, -1) }, RELICS), false);
+  // cryptConqueror false when a prior sector lord wasn't slain
+  assert.equal(
+    cryptConqueror({ nodeMastery: { abyssal_sovereign: { slain: true } } }, mockSectors),
+    false
+  );
+
+  // evaluateCampaignBadges without badge filter returns all earned multi-sector IDs
+  const earned = evaluateCampaignBadges(mockState, {
+    sectors: mockSectors,
+    bosses: { mirror_wraith: { isMimic: true } },
+    relics: RELICS
+  });
+  for (const expectedId of [
+    'first_slay',
+    'first_shadow',
+    'first_pure',
+    'mimic_defeated',
+    'outer_nave_cleared',
+    'outer_nave_master',
+    'ossuary_side_crypt',
+    'ossuary_cleared',
+    'ossuary_master',
+    'sunken_side_crypt',
+    'sunken_vault_cleared',
+    'crypt_conqueror',
+    'grand_archivist',
+    'cursed_victor',
+    'cursed_pure',
+    'iron_lord'
+  ]) {
+    assert.ok(earned.includes(expectedId), `Expected multi-sector badge "${expectedId}" to be earned`);
+  }
+  assert.ok(!earned.includes('sunken_vault_master'));
+});
+
 export const run = suite.run;
 if (isMainModule(import.meta.url)) {
   await runStandalone(suite);

@@ -1,9 +1,9 @@
 /**
  * SPDX-License-Identifier: AGPL-3.0-or-later
- * Chess Crypt — Pure Relics Metadata Registry (Sector I)
+ * Chess Crypt — Pure Relics & Cursed Seals Metadata Registry
  *
- * Zero DOM or engine logic. Relics modify information, lifelines, and
- * risk/reward without ever breaking FIDE chess rules.
+ * Zero DOM or engine logic. Relics & Cursed Seals modify information, lifelines,
+ * and risk/reward without ever breaking FIDE chess rules.
  */
 
 export const RELIC_ORDER = Object.freeze([
@@ -11,7 +11,16 @@ export const RELIC_ORDER = Object.freeze([
   'piece_omen',
   'seekers_lens',
   'ironclad_seal',
-  'three_omens'
+  'three_omens',
+  'dread_bell',
+  'focus_censor',
+  'veil_of_shadows',
+  'iron_vow'
+]);
+
+export const CURSED_SEAL_ORDER = Object.freeze([
+  'veil_of_shadows',
+  'iron_vow'
 ]);
 
 export const RELICS = Object.freeze({
@@ -113,9 +122,93 @@ export const RELICS = Object.freeze({
       en: 'Upgrades Foresight to draw three identical moonlit arrows — one best move and two plausible decoys.',
       pl: 'Ulepsza Intuicję o trzy jednakowe księżycowe strzałki — jeden najlepszy ruch i dwie wiarygodne zmyłki.'
     })
+  }),
+
+  dread_bell: Object.freeze({
+    id: 'dread_bell',
+    tier: 2,
+    category: 'intel',
+    icon: 'bell',
+    breaksPureWhenUsed: true,
+    name: Object.freeze({
+      en: 'Dread Bell',
+      pl: 'Dzwon Grozy'
+    }),
+    shortDesc: Object.freeze({
+      en: 'Tolls when forced checkmate looms, never revealing the defense.',
+      pl: 'Bije, gdy grozi przymusowy mat — bez zdradzania obrony.'
+    }),
+    desc: Object.freeze({
+      en: 'Tolls on your turn whenever the boss threatens forced checkmate in 3 or fewer moves — never revealing the defense.',
+      pl: 'Bije w Twojej turze, gdy boss grozi przymusowym matem w 3 lub mniej ruchach — bez zdradzania obrony.'
+    })
+  }),
+
+  focus_censor: Object.freeze({
+    id: 'focus_censor',
+    tier: 2,
+    category: 'lifeline',
+    icon: 'censor',
+    breaksPureWhenUsed: true,
+    name: Object.freeze({
+      en: 'Censer of Focus',
+      pl: 'Kadzielnica Skupienia'
+    }),
+    shortDesc: Object.freeze({
+      en: 'Six clean moves restore one spent Foresight once per fight.',
+      pl: 'Sześć czystych ruchów odnawia zużytą Intuicję raz na walkę.'
+    }),
+    desc: Object.freeze({
+      en: 'Once a Foresight charge is spent, chaining 6 consecutive clean moves restores +1 Foresight (up to your cap, once per fight).',
+      pl: 'Po zużyciu Intuicji seria 6 czystych ruchów z rzędu odnawia +1 Intuicję do limitu (raz na walkę).'
+    })
+  }),
+
+  veil_of_shadows: Object.freeze({
+    id: 'veil_of_shadows',
+    tier: 3,
+    category: 'cursed',
+    icon: 'veil',
+    breaksPureWhenUsed: false,
+    name: Object.freeze({
+      en: 'Veil of Shadows',
+      pl: 'Zasłona Cienia'
+    }),
+    shortDesc: Object.freeze({
+      en: 'Play Black without Foresight or Vitality bar. Preserves Pure.',
+      pl: 'Graj czarnymi bez Intuicji i paska Witalności. Zachowuje Bez skazy.'
+    }),
+    desc: Object.freeze({
+      en: 'Cursed Oath: forces Black on any node, disables Foresight, and hides the Vitality bar. Never breaks Pure Victory.',
+      pl: 'Przeklęta Pieczęć: wymusza grę czarnymi, wyłącza Intuicję i ukrywa pasek Witalności. Nie odbiera pieczęci Bez skazy.'
+    })
+  }),
+
+  iron_vow: Object.freeze({
+    id: 'iron_vow',
+    tier: 3,
+    category: 'cursed',
+    icon: 'iron_vow',
+    breaksPureWhenUsed: false,
+    name: Object.freeze({
+      en: 'Iron Vow',
+      pl: 'Żelazna Przysięga'
+    }),
+    shortDesc: Object.freeze({
+      en: 'No Hourglasses, no Foresight, instant death on any blunder.',
+      pl: 'Bez Klepsydr i Intuicji; pierwsza podstawka kończy walkę.'
+    }),
+    desc: Object.freeze({
+      en: 'Cursed Oath: 0 Hourglasses, 0 Foresight, disables Ironclad Seal — any blunder ends the fight immediately. Never breaks Pure Victory.',
+      pl: 'Przeklęta Pieczęć: 0 Klepsydr, 0 Intuicji, wyłącza Żelazną Pieczęć — pierwsza podstawka kończy walkę. Nie odbiera pieczęci Bez skazy.'
+    })
   })
 });
 
 export function getRelic(relicId) {
   return RELICS[relicId] || null;
+}
+
+export function isCursedSeal(relicId) {
+  return Boolean(relicId && RELICS[relicId]?.category === 'cursed');
 }

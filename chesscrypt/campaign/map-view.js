@@ -13,39 +13,52 @@
  * Zero inline styles (`style-src 'self'` strict CSP compliant).
  */
 
+import { START_FEN } from '../chess.js?v=1';
 import { loc } from '../data/loc.js?v=1';
 import {
+  SECTOR_ORDER,
+  SECTORS,
   getSector,
   getOutgoingTargets,
   getIncomingSources,
-  isNodeUnlocked
-} from '../data/sectors.js?v=1';
-import { BOSSES, getBoss } from '../data/bosses.js?v=2';
-import { getRelic } from '../data/relics.js?v=3';
-import { getBadge } from '../data/badges.js?v=2';
-import { getCosmetic } from '../data/cosmetics.js?v=3';
-import { t, getLocale, getBossStyleMeta, pluralEn } from '../i18n.js?v=46';
+  isNodeUnlocked,
+  isSectorUnlocked,
+  resolveActiveSectorId
+} from '../data/sectors.js?v=3';
+import { BOSSES, getBoss } from '../data/bosses.js?v=3';
+import { RELICS, getRelic, isCursedSeal } from '../data/relics.js?v=4';
+import { BADGES } from '../data/badges.js?v=2';
+import { getCosmetic } from '../data/cosmetics.js?v=4';
+import { evaluateCampaignBadges } from '../adapters/achievement-bus.js?v=7';
+import { t, getLocale, getBossStyleMeta, pluralEn } from '../i18n.js?v=48';
 import {
   CryptLoadoutBar,
   normalizeEquippedRelics,
+  normalizeEquippedCursedSeal,
   hasEquippedRelic,
   isPureCryptVictory
-} from './loadout-ui.js?v=14';
+} from './loadout-ui.js?v=16';
 import { buildMimicCounterPlan } from './habit-profiler.js?v=4';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const MAP_W = 600;
 const MAP_H = 740;
 const MAX_CRYPT_FLASKS = 4;
+const MAX_CRYPT_FORESIGHT = 3;
 
 /**
  * Pure helper: determine player color ('w' | 'b') for a Crypt encounter.
+ * - `veil_of_shadows` Cursed Seal ALWAYS forces Black ('b') on any node.
  * - Shadow Rematch (once slain): plays opposite color of `firstClearColor`.
  *   (Unlocks White on Black-only Side Crypts like `ashen_ambush`.)
  * - Initial clear / normal Challenge: enforces fixed `colorBias` ('w'|'b'),
  *   or honors explicit `opts.playerColor` for 'random' bosses.
  */
 export function resolveEncounterPlayerColor(boss, mastery = null, opts = {}, rng = Math.random) {
+  if (opts.cursedSeal === 'veil_of_shadows') {
+    return 'b';
+  }
+
   const isShadow = Boolean(opts.shadowRematch && mastery?.slain);
   if (isShadow) {
     if (mastery?.firstClearColor === 'w') return 'b';
@@ -79,36 +92,91 @@ export function resolveEncounterPlayerColor(boss, mastery = null, opts = {}, rng
 }
 
 /**
+ * Pure helper: resolve whether the Briefing Card should show the
+ * [Rematch | Shadow] segmented toggle and whether entering counts as Shadow.
+ * Under `veil_of_shadows`, side is forced to Black:
+ *  - If `firstClearColor === 'b'`, Shadow requires White (impossible under Veil) -> hide toggle, `isShadow: false`.
+ *  - If `firstClearColor === 'w'`, Shadow requires Black (guaranteed under Veil) -> hide toggle, `isShadow: true`.
+ */
+export function resolveBriefingShadowUiState(mastery = null, equippedCursedSeal = null, challengeMode = 'shadow') {
+  const needsShadow = Boolean(mastery?.slain && !mastery?.shadow);
+  if (!needsShadow) {
+    return { needsShadow: false, showModeToggle: false, isShadow: false };
+  }
+  if (equippedCursedSeal === 'veil_of_shadows') {
+    return {
+      needsShadow: true,
+      showModeToggle: false,
+      isShadow: mastery?.firstClearColor === 'w'
+    };
+  }
+  return {
+    needsShadow: true,
+    showModeToggle: true,
+    isShadow: challengeMode === 'shadow'
+  };
+}
+
+/**
  * Pure helper: construct an isolated Crypt encounter rule configuration.
  * Never mutates Trainer prefs (`chesscrypt_prefs_v1`).
  */
 export function buildCryptEncounterConfig(boss, campaignState = {}, opts = {}, rng = Math.random) {
   if (!boss) return null;
   const mastery = campaignState?.nodeMastery?.[boss.id] || null;
-  const isShadowRematch = Boolean(opts.shadowRematch && mastery?.slain);
+  const rawSeal = opts.cursedSeal !== undefined
+    ? opts.cursedSeal
+    : campaignState?.equippedCursedSeal;
+  const cursedSeal = normalizeEquippedCursedSeal(rawSeal, campaignState?.unlockedRelics);
+  const isCursed = Boolean(cursedSeal);
+  const isShadowRematch = cursedSeal === 'veil_of_shadows'
+    ? Boolean(
+      mastery?.slain &&
+      (mastery?.firstClearColor === 'w'
+        ? !mastery?.shadow
+        : (mastery?.firstClearColor !== 'b' && opts.shadowRematch))
+    )
+    : Boolean(opts.shadowRematch && mastery?.slain);
+
   const playerColor = resolveEncounterPlayerColor(boss, mastery, {
     playerColor: opts.playerColor,
-    shadowRematch: isShadowRematch
+    shadowRematch: isShadowRematch,
+    cursedSeal
   }, rng);
   const loadout = normalizeEquippedRelics(
     campaignState?.equippedRelics,
     campaignState?.unlockedRelics
   );
   const maxFlasks = Math.max(1, Math.min(MAX_CRYPT_FLASKS, Number(campaignState?.flaskMaxCharges) || 1));
-  const flaskCap = hasEquippedRelic(loadout, 'hourglass') ? maxFlasks : 0;
+  const flaskCap = cursedSeal === 'iron_vow'
+    ? 0
+    : (hasEquippedRelic(loadout, 'hourglass') ? maxFlasks : 0);
+
+  const maxForesight = Math.max(1, Math.min(MAX_CRYPT_FORESIGHT, Number(campaignState?.foresightMaxCharges) || 1));
+  const foresightCap = (cursedSeal === 'veil_of_shadows' || cursedSeal === 'iron_vow')
+    ? 0
+    : maxForesight;
+
+  const startFen = typeof boss.startFen === 'string' && boss.startFen.trim()
+    ? boss.startFen.trim()
+    : START_FEN;
+
   const isMimic = Boolean(boss.isMimic || boss.aiMode === 'mimic');
   const mimicPlan = isMimic
     ? buildMimicCounterPlan(campaignState?.habitProfile, playerColor, opts.locale || getLocale())
     : null;
-  const effectiveOpeningBook = mimicPlan?.openingCounterBook?.length
-    ? mimicPlan.openingCounterBook
-    : (Array.isArray(boss.openingBook) ? boss.openingBook : null);
+  const effectiveOpeningBook = startFen !== START_FEN
+    ? null
+    : (mimicPlan?.openingCounterBook?.length
+      ? mimicPlan.openingCounterBook
+      : (Array.isArray(boss.openingBook) && boss.openingBook.length > 0 ? boss.openingBook : null));
   const effectiveBossStyle = mimicPlan?.styleOverrides?.bossStyle || boss.styleProfile;
 
   return {
     sectorId: boss.sectorId || 'outer_nave',
     nodeId: boss.id,
     boss,
+    startFen,
     bossElo: boss.elo,
     bossStyle: effectiveBossStyle,
     openingBook: effectiveOpeningBook,
@@ -117,9 +185,13 @@ export function buildCryptEncounterConfig(boss, campaignState = {}, opts = {}, r
     styleOverrides: mimicPlan?.styleOverrides || null,
     playerColor,
     isShadowRematch,
+    cursedSeal,
+    isCursed,
+    hideVitalityBar: cursedSeal === 'veil_of_shadows',
+    disableIronclad: cursedSeal === 'iron_vow',
     deathMode: 'blunder',
     flaskCap,
-    foresightCap: 1,
+    foresightCap,
     bossStagger: hasEquippedRelic(loadout, 'seekers_lens'),
     showThreat: false,
     loadout,
@@ -129,7 +201,7 @@ export function buildCryptEncounterConfig(boss, campaignState = {}, opts = {}, r
 
 /**
  * Pure helper: apply Crypt Victory 3-pip mastery, OR-gate node unlocks,
- * Side Crypt Hourglass Shard increments, and Relic/Cosmetic/Badge drops.
+ * Hourglass & Foresight Shard increments, Relic/Cosmetic drops, and Cursed Seal tracking.
  * Does NOT mutate the input `campaignState`.
  */
 export function applyCryptVictoryProgression(
@@ -137,16 +209,18 @@ export function applyCryptVictoryProgression(
   {
     sectorId = 'outer_nave',
     nodeId,
+    bossOverride = null,
     playerColor,
     noHitEligible = false,
     flasksSpent = 0,
     relicsUsed = 0,
     cleanMoves = 0,
     judgeReady = true,
-    isShadowRematch = false
+    isShadowRematch = false,
+    cursedSeal = null
   }
 ) {
-  const boss = getBoss(nodeId);
+  const boss = bossOverride || getBoss(nodeId);
   if (!boss) {
     return { nextState: campaignState, summary: null };
   }
@@ -163,6 +237,7 @@ export function applyCryptVictoryProgression(
   };
 
   const resolvedColor = playerColor === 'b' ? 'b' : 'w';
+  const activeCursedSeal = isCursedSeal(cursedSeal) ? cursedSeal : null;
   const wasSlain = Boolean(prev.slain);
   const firstClearColor = prev.firstClearColor === 'w' || prev.firstClearColor === 'b'
     ? prev.firstClearColor
@@ -173,6 +248,7 @@ export function applyCryptVictoryProgression(
       (!prev.firstClearColor && isShadowRematch)
     )
   );
+  // Cursed Seals NEVER break Pure Victory (`breaksPureWhenUsed: false`)
   const earnedPureNow = isPureCryptVictory({
     judgeReady,
     noHitEligible,
@@ -184,6 +260,7 @@ export function applyCryptVictoryProgression(
     slain: true,
     shadow: Boolean(prev.shadow || earnedShadowNow),
     pure: Boolean(prev.pure || earnedPureNow),
+    ...(prev.cursed || activeCursedSeal ? { cursed: true } : {}),
     firstClearColor,
     attempts: Math.max(1, Number(prev.attempts) || 0),
     bestStreak: Math.max(Number(prev.bestStreak) || 0, Math.max(0, Math.floor(Number(cleanMoves) || 0)))
@@ -222,6 +299,14 @@ export function applyCryptVictoryProgression(
     flaskMaxCharges = nextCap;
   }
 
+  let foresightMaxCharges = Math.max(1, Math.min(MAX_CRYPT_FORESIGHT, Number(campaignState?.foresightMaxCharges) || 1));
+  let foresightShardGained = 0;
+  if (!wasSlain && Number(slayReward.foresightShard) > 0) {
+    const nextFCap = Math.min(MAX_CRYPT_FORESIGHT, foresightMaxCharges + Math.floor(Number(slayReward.foresightShard)));
+    foresightShardGained = Math.max(0, nextFCap - foresightMaxCharges);
+    foresightMaxCharges = nextFCap;
+  }
+
   const unlockedRelics = [...(Array.isArray(campaignState?.unlockedRelics) ? campaignState.unlockedRelics : ['hourglass'])];
   const newlyUnlockedRelics = [];
   if (slayReward.relicId && !unlockedRelics.includes(slayReward.relicId)) {
@@ -238,25 +323,28 @@ export function applyCryptVictoryProgression(
     newlyUnlockedCosmetics.push(slayReward.cosmeticId);
   }
 
-  // Qualifying milestone badge IDs (persisted through achievementBus by caller)
-  const earnedBadgeIds = ['first_slay'];
-  if (slayReward.badgeId && !earnedBadgeIds.includes(slayReward.badgeId)) {
-    earnedBadgeIds.push(slayReward.badgeId);
-  }
-  if (boss.isSideCrypt) earnedBadgeIds.push('side_crypt_cleared');
-  if (nextEntry.shadow) earnedBadgeIds.push('first_shadow');
-  if (nextEntry.pure) earnedBadgeIds.push('first_pure');
-  if (boss.isMimic) earnedBadgeIds.push('mimic_defeated');
-  if (nodeId === sector.lordNodeId && !earnedBadgeIds.includes('outer_nave_cleared')) {
-    earnedBadgeIds.push('outer_nave_cleared');
-  }
+  // Quiet Cursed Victory tracking (zero 4th map pip!)
+  let cursedWins = Math.max(0, Math.floor(Number(campaignState?.cursedWins) || 0));
+  let cursedPureWins = Math.max(0, Math.floor(Number(campaignState?.cursedPureWins) || 0));
+  const prevSealWins = campaignState?.cursedSealWins || {};
+  const cursedSealWins = {
+    veil_of_shadows: Math.max(0, Math.floor(Number(prevSealWins.veil_of_shadows) || 0)),
+    iron_vow: Math.max(0, Math.floor(Number(prevSealWins.iron_vow) || 0))
+  };
+  const ironVowLordsSlain = [
+    ...(Array.isArray(campaignState?.ironVowLordsSlain) ? campaignState.ironVowLordsSlain : [])
+  ];
 
-  const allPipsDone = sector.nodes.every((n) => {
-    const m = nextNodeMastery[n.id];
-    return Boolean(m?.slain && m?.shadow && m?.pure);
-  });
-  if (allPipsDone) {
-    earnedBadgeIds.push('outer_nave_master');
+  if (activeCursedSeal) {
+    cursedWins += 1;
+    cursedSealWins[activeCursedSeal] = (cursedSealWins[activeCursedSeal] || 0) + 1;
+    if (earnedPureNow) {
+      cursedPureWins += 1;
+    }
+    const isLord = nodeId === sector.lordNodeId || boss.tier === 'lord';
+    if (activeCursedSeal === 'iron_vow' && isLord && !ironVowLordsSlain.includes(nodeId)) {
+      ironVowLordsSlain.push(nodeId);
+    }
   }
 
   const nextState = {
@@ -264,9 +352,22 @@ export function applyCryptVictoryProgression(
     unlockedNodes: Array.from(unlockedNodesSet),
     nodeMastery: nextNodeMastery,
     flaskMaxCharges,
+    foresightMaxCharges,
     unlockedRelics,
-    unlockedCosmetics
+    unlockedCosmetics,
+    cursedWins,
+    cursedPureWins,
+    cursedSealWins,
+    ironVowLordsSlain
   };
+
+  // Multi-sector achievement badge evaluation (via achievement-bus predicates)
+  const earnedBadgeIds = evaluateCampaignBadges(nextState, {
+    sectors: SECTORS,
+    bosses: BOSSES,
+    relics: RELICS,
+    badges: BADGES
+  });
 
   return {
     nextState,
@@ -279,8 +380,12 @@ export function applyCryptVictoryProgression(
       newlyUnlockedNodes,
       flaskShardGained,
       flaskMaxCharges,
+      foresightShardGained,
+      foresightMaxCharges,
       newlyUnlockedRelics,
       newlyUnlockedCosmetics,
+      cursedSeal: activeCursedSeal,
+      cursedWins,
       earnedBadgeIds
     }
   };
@@ -288,6 +393,11 @@ export function applyCryptVictoryProgression(
 
 /**
  * Pure helper: resolve a boss's declared reward drops into displayable descriptors.
+ * Boss Loot Card Hygiene (Stage B locked rule):
+ *  - Strictly functional loot (`flaskShard`, `foresightShard`, `relicId` / Cursed Seal)
+ *    and/or cosmetic loot (`cosmeticId`).
+ *  - Never renders achievement badges (`badgeId`) or "Unlocks Next Sector / Key" pseudo-items.
+ *  - Returns `[]` cleanly on path-opener bosses with `{}` rewards so the box is omitted.
  */
 export function resolveBossRewardsList(boss, campaignState = {}, locale = 'en') {
   if (!boss?.rewards?.slay) return [];
@@ -295,7 +405,6 @@ export function resolveBossRewardsList(boss, campaignState = {}, locale = 'en') 
   const mastery = campaignState?.nodeMastery?.[boss.id] || null;
   const unlockedRelics = Array.isArray(campaignState?.unlockedRelics) ? campaignState.unlockedRelics : [];
   const unlockedCosmetics = Array.isArray(campaignState?.unlockedCosmetics) ? campaignState.unlockedCosmetics : [];
-  const unlockedBadges = Array.isArray(campaignState?.unlockedBadges) ? campaignState.unlockedBadges : [];
   const items = [];
 
   if (slay.flaskShard) {
@@ -308,11 +417,21 @@ export function resolveBossRewardsList(boss, campaignState = {}, locale = 'en') 
     });
   }
 
+  if (slay.foresightShard) {
+    items.push({
+      kind: 'foresight_shard',
+      id: 'foresight_shard',
+      name: t('crypt.rewardForesightShardName', { n: slay.foresightShard }),
+      detail: t('crypt.rewardForesightShardDetail'),
+      claimed: Boolean(mastery?.slain)
+    });
+  }
+
   if (slay.relicId) {
     const relic = getRelic(slay.relicId);
     if (relic) {
       items.push({
-        kind: 'relic',
+        kind: relic.category === 'cursed' ? 'cursed_seal' : 'relic',
         id: relic.id,
         name: loc(relic.name, locale),
         detail: loc(relic.shortDesc, locale),
@@ -330,19 +449,6 @@ export function resolveBossRewardsList(boss, campaignState = {}, locale = 'en') 
         name: loc(cos.name, locale),
         detail: loc(cos.desc, locale),
         claimed: unlockedCosmetics.includes(cos.id)
-      });
-    }
-  }
-
-  if (slay.badgeId) {
-    const badge = getBadge(slay.badgeId);
-    if (badge) {
-      items.push({
-        kind: 'badge',
-        id: badge.id,
-        name: loc(badge.name, locale),
-        detail: loc(badge.desc, locale),
-        claimed: unlockedBadges.includes(badge.id)
       });
     }
   }
@@ -598,10 +704,12 @@ function buildEdgePathD(fromNode, toNode, isSidePath = false) {
 }
 
 export class CryptMapView {
-  constructor(rootEl, { onEnterFight, onChangeLoadout } = {}) {
+  constructor(rootEl, { onEnterFight, onChangeLoadout, onChangeCursedSeal, onSelectSector } = {}) {
     this.rootEl = rootEl;
     this.onEnterFight = onEnterFight || (() => {});
     this.onChangeLoadout = onChangeLoadout || (() => {});
+    this.onChangeCursedSeal = onChangeCursedSeal || (() => {});
+    this.onSelectSector = onSelectSector || (() => {});
 
     this.sectorId = 'outer_nave';
     this.campaignState = null;
@@ -654,7 +762,7 @@ export class CryptMapView {
   render(campaignState, { sectorId = null, focusNodeId = null } = {}) {
     if (!this.rootEl) return;
     this.campaignState = campaignState;
-    this.sectorId = sectorId || campaignState?.lastSectorId || 'outer_nave';
+    this.sectorId = resolveActiveSectorId(campaignState, { requestedSectorId: sectorId });
     const sector = getSector(this.sectorId);
 
     if (focusNodeId && sector.nodes.some((n) => n.id === focusNodeId)) {
@@ -672,6 +780,11 @@ export class CryptMapView {
       this._mounted = true;
     }
 
+    this.rootEl.dataset.sectorTheme = sector.id;
+    if (this._dom.layoutWrap) this._dom.layoutWrap.dataset.sectorTheme = sector.id;
+    if (this._dom.mapCanvas) this._dom.mapCanvas.dataset.sectorTheme = sector.id;
+
+    this._renderSectorSwitcher();
     this._renderHeader();
     this.loadoutBar?.render(this.campaignState);
     this._renderSectorTeaser();
@@ -684,6 +797,12 @@ export class CryptMapView {
 
     const wrap = document.createElement('div');
     wrap.className = 'crypt-layout';
+
+    // Multi-Sector Switcher Strip (dynamically built from SECTOR_ORDER / SECTORS)
+    const sectorSwitcher = document.createElement('nav');
+    sectorSwitcher.className = 'crypt-sector-switcher';
+    sectorSwitcher.id = 'cryptSectorSwitcher';
+    sectorSwitcher.setAttribute('aria-label', t('crypt.sectorSwitcherAria'));
 
     // Top Sector Header Strip
     const header = document.createElement('section');
@@ -722,12 +841,13 @@ export class CryptMapView {
 
     header.append(titleGroup, rightControls);
 
-    // Compact 3-slot Relic Loadout Bar + collapsible Vault Tray
+    // Compact 3-slot Relic Loadout Bar + dedicated Cursed Oath toggle + collapsible Vault Tray
     const loadoutBarEl = document.createElement('section');
     loadoutBarEl.className = 'crypt-loadout-bar';
     loadoutBarEl.id = 'cryptLoadoutBar';
     this.loadoutBar = new CryptLoadoutBar(loadoutBarEl, {
-      onChangeLoadout: (nextEquipped) => this.onChangeLoadout(nextEquipped)
+      onChangeLoadout: (nextEquipped) => this.onChangeLoadout(nextEquipped),
+      onChangeCursedSeal: (nextSeal) => this.onChangeCursedSeal(nextSeal)
     });
 
     // Main 2-column Workspace (Map Canvas + Briefing Rail)
@@ -769,20 +889,109 @@ export class CryptMapView {
     briefingCard.id = 'cryptBriefingCard';
 
     workspace.append(mapStage, briefingCard);
-    wrap.append(header, loadoutBarEl, workspace);
+    wrap.append(sectorSwitcher, header, loadoutBarEl, workspace);
     this.rootEl.append(wrap);
 
     this._dom = {
+      layoutWrap: wrap,
+      sectorSwitcher,
       eyebrow,
       title,
       mPips,
       loadoutBarEl,
       teaser,
+      mapCanvas,
       backdropImgEl,
       mapSvg,
       legend,
       briefingCard
     };
+  }
+
+  _renderSectorSwitcher() {
+    const nav = this._dom.sectorSwitcher;
+    if (!nav) return;
+    const locale = getLocale();
+    const state = this.campaignState || {};
+    nav.replaceChildren();
+    nav.setAttribute('aria-label', t('crypt.sectorSwitcherAria'));
+
+    // Hide the strip only if there's nothing to switch yet AND no multi-sector entries exist
+    if (SECTOR_ORDER.length <= 1) {
+      nav.classList.add('hidden');
+      return;
+    }
+    nav.classList.remove('hidden');
+
+    const makeLockIcon = () => {
+      const icon = svgEl('svg', {
+        class: 'crypt-sector-pill-lock',
+        viewBox: '0 0 16 16',
+        fill: 'none',
+        stroke: 'currentColor',
+        'stroke-width': '1.6',
+        'stroke-linecap': 'round',
+        'stroke-linejoin': 'round',
+        'aria-hidden': 'true'
+      });
+      icon.append(
+        svgEl('rect', { x: 3.5, y: 7.4, width: 9, height: 6, rx: 1.4 }),
+        svgEl('path', { d: 'M5.6 7.4V5.3a2.4 2.4 0 0 1 4.8 0v2.1' })
+      );
+      return icon;
+    };
+
+    for (const secId of SECTOR_ORDER) {
+      const sec = SECTORS[secId];
+      if (!sec) continue;
+      const unlocked = isSectorUnlocked(sec, state, SECTORS);
+      const isActive = sec.id === this.sectorId;
+      const hasActiveRun = state.activeCryptRun?.sectorId === sec.id;
+
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = [
+        'crypt-sector-pill',
+        unlocked ? 'is-unlocked' : 'is-locked',
+        isActive ? 'is-active' : '',
+        hasActiveRun ? 'has-active-run' : ''
+      ].filter(Boolean).join(' ');
+      btn.dataset.sectorId = sec.id;
+      btn.disabled = !unlocked;
+      btn.setAttribute('aria-current', isActive ? 'page' : 'false');
+
+      const romanEl = document.createElement('span');
+      romanEl.className = 'crypt-sector-pill-roman';
+      romanEl.textContent = sec.roman;
+      btn.append(romanEl);
+
+      if (unlocked) {
+        const nameEl = document.createElement('span');
+        nameEl.className = 'crypt-sector-pill-name';
+        nameEl.textContent = loc(sec.name, locale);
+        btn.append(nameEl);
+        btn.title = `${t('crypt.sectorPrefix')} ${sec.roman} · ${loc(sec.name, locale)} (${sec.eloLabel})`;
+        btn.setAttribute('aria-label', `${t('crypt.sectorPrefix')} ${sec.roman}: ${loc(sec.name, locale)}`);
+        btn.addEventListener('click', () => {
+          if (sec.id !== this.sectorId) {
+            this.selectedNodeId = null;
+            this.onSelectSector(sec.id);
+          }
+        });
+      } else {
+        // Minimal locked pill: Roman numeral + lock icon + unlock tooltip (zero spoilers!)
+        btn.append(makeLockIcon());
+        const reqLordId = sec.unlockRequirement?.lordSlain;
+        const reqBoss = reqLordId ? getBoss(reqLordId) : null;
+        const reqTip = reqBoss
+          ? t('crypt.sectorLockedByBoss', { roman: sec.roman, boss: loc(reqBoss.name, locale) })
+          : t('crypt.sectorLockedGeneric', { roman: sec.roman });
+        btn.title = reqTip;
+        btn.setAttribute('aria-label', reqTip);
+      }
+
+      nav.append(btn);
+    }
   }
 
   _renderHeader() {
@@ -801,7 +1010,7 @@ export class CryptMapView {
       if (m.pure) earnedPips++;
     }
 
-    this._dom.eyebrow.textContent = t('crypt.sectorEyebrow');
+    this._dom.eyebrow.textContent = `${t('crypt.sectorPrefix')} ${sector.roman} · ${sector.eloLabel}`;
     this._dom.title.textContent = loc(sector.name, locale);
     this._dom.mPips.lbl.textContent = t('crypt.metricPips');
     this._dom.mPips.val.textContent = `${earnedPips}/${totalPips}`;
@@ -1325,9 +1534,10 @@ export class CryptMapView {
 
       const kindLabelMap = {
         shard: 'crypt.dropKindShard',
+        foresight_shard: 'crypt.dropKindForesightShard',
         relic: 'crypt.dropKindRelic',
-        cosmetic: 'crypt.dropKindCosmetic',
-        badge: 'crypt.dropKindBadge'
+        cursed_seal: 'crypt.dropKindCursedSeal',
+        cosmetic: 'crypt.dropKindCosmetic'
       };
 
       for (const r of rewards) {
@@ -1382,7 +1592,7 @@ export class CryptMapView {
     }
 
     // Shared Crypt Rules Strip builder (used for both locked paused runs and new encounters)
-    const buildRulesStrip = (loadout, flasksCount, foresightCount = 1, ironcladUsed = false) => {
+    const buildRulesStrip = (loadout, flasksCount, foresightCount = 1, ironcladUsed = false, cursedSealId = null) => {
       const rulesMeta = document.createElement('p');
       rulesMeta.className = 'cb-rules-strip';
       const baseRules = t('crypt.rulesSummary', {
@@ -1390,11 +1600,21 @@ export class CryptMapView {
         foresight: foresightCount
       });
       const ruleExtras = [];
+      if (cursedSealId) {
+        const seal = getRelic(cursedSealId);
+        if (seal) ruleExtras.push(loc(seal.name, locale));
+      }
       if (hasEquippedRelic(loadout, 'seekers_lens')) {
         ruleExtras.push(t('crypt.rulesStaggerOn'));
       }
-      if (hasEquippedRelic(loadout, 'ironclad_seal') && !ironcladUsed) {
+      if (hasEquippedRelic(loadout, 'ironclad_seal') && !ironcladUsed && cursedSealId !== 'iron_vow') {
         ruleExtras.push(t('crypt.rulesIroncladOn'));
+      }
+      if (hasEquippedRelic(loadout, 'dread_bell')) {
+        ruleExtras.push(t('crypt.rulesDreadBellOn'));
+      }
+      if (hasEquippedRelic(loadout, 'focus_censor') && foresightCount > 0) {
+        ruleExtras.push(t('crypt.rulesFocusCensorOn'));
       }
       rulesMeta.textContent = ruleExtras.length > 0
         ? `${baseRules} · ${ruleExtras.join(' · ')}`
@@ -1410,30 +1630,51 @@ export class CryptMapView {
         Array.isArray(activeRunForThisNode.loadout) ? activeRunForThisNode.loadout : state.equippedRelics,
         state.unlockedRelics
       );
+      const lockedCursedSeal = normalizeEquippedCursedSeal(
+        activeRunForThisNode.cursedSeal,
+        state.unlockedRelics
+      );
       const hasHourglass = hasEquippedRelic(lockedLoadout, 'hourglass');
       const savedRunCap = Number(activeRunForThisNode.runFlaskCap);
-      const defaultFlaskCap = hasHourglass ? Math.max(1, Number(state.flaskMaxCharges) || 1) : 0;
-      const flaskCap = hasHourglass
-        ? (Number.isFinite(savedRunCap) && savedRunCap >= 1 && savedRunCap <= 4
-          ? Math.floor(savedRunCap)
-          : defaultFlaskCap)
-        : 0;
+      const defaultFlaskCap = lockedCursedSeal === 'iron_vow'
+        ? 0
+        : (hasHourglass ? Math.max(1, Number(state.flaskMaxCharges) || 1) : 0);
+      const flaskCap = lockedCursedSeal === 'iron_vow'
+        ? 0
+        : (hasHourglass
+          ? (Number.isFinite(savedRunCap) && savedRunCap >= 1 && savedRunCap <= MAX_CRYPT_FLASKS
+            ? Math.floor(savedRunCap)
+            : defaultFlaskCap)
+          : 0);
       const savedFlasksSpent = Number(activeRunForThisNode.flasksSpent);
       const flasksSpent = Number.isFinite(savedFlasksSpent) && savedFlasksSpent >= 0
         ? Math.floor(savedFlasksSpent)
         : 0;
       const lockedFlasks = Math.max(0, flaskCap - flasksSpent);
 
+      const savedFCap = Number(activeRunForThisNode.runForesightCap);
+      const defaultFCap = lockedCursedSeal ? 0 : Math.max(1, Math.min(MAX_CRYPT_FORESIGHT, Number(state.foresightMaxCharges) || 1));
+      const foresightCap = lockedCursedSeal
+        ? 0
+        : (Number.isFinite(savedFCap) && savedFCap >= 0 && savedFCap <= MAX_CRYPT_FORESIGHT
+          ? Math.floor(savedFCap)
+          : defaultFCap);
+      const savedFLeft = Number(activeRunForThisNode.foresightLeft);
       const savedForesightSpent = Number(activeRunForThisNode.foresightSpent);
       const foresightSpent = Number.isFinite(savedForesightSpent) && savedForesightSpent >= 0
         ? Math.floor(savedForesightSpent)
         : 0;
-      const lockedForesight = Math.max(0, 1 - foresightSpent);
+      const lockedForesight = lockedCursedSeal
+        ? 0
+        : (Number.isFinite(savedFLeft) && savedFLeft >= 0
+          ? Math.min(foresightCap, Math.floor(savedFLeft))
+          : Math.max(0, foresightCap - foresightSpent));
       const lockedRules = buildRulesStrip(
         lockedLoadout,
         lockedFlasks,
         lockedForesight,
-        Boolean(activeRunForThisNode.ironcladUsed)
+        Boolean(activeRunForThisNode.ironcladUsed),
+        lockedCursedSeal
       );
       const resumeBtn = document.createElement('button');
       resumeBtn.type = 'button';
@@ -1447,17 +1688,21 @@ export class CryptMapView {
       return;
     }
 
+    const equippedCursedSeal = normalizeEquippedCursedSeal(state.equippedCursedSeal, state.unlockedRelics);
+
     // Option A: Single-control encounter flow (zero redundant side pickers)
     // - Before Slay: follow boss's curated rule (Random coin flip or Black-only Ambush).
-    // - Slain, Shadow unearned: single [Challenge | Shadow Rematch] toggle (defaults to Shadow).
+    // - Slain, Shadow unearned: single [Challenge | Shadow Rematch] toggle (defaults to Shadow),
+    //   unless Veil of Shadows forces Black (locks Shadow off when firstClearColor==='b' or on when 'w').
     // - Both Slay + Shadow earned: unlock free [Random | White | Black] side picker to chase Pure.
     const bothSidesConquered = Boolean(mastery.slain && mastery.shadow);
-    const needsShadow = Boolean(mastery.slain && !mastery.shadow);
-    if (!needsShadow && this.challengeMode === 'shadow') {
+    const shadowUi = resolveBriefingShadowUiState(mastery, equippedCursedSeal, this.challengeMode);
+    const needsShadow = shadowUi.needsShadow;
+    if (!shadowUi.showModeToggle && !shadowUi.isShadow && this.challengeMode === 'shadow') {
       this.challengeMode = 'challenge';
     }
 
-    const isShadow = Boolean(needsShadow && this.challengeMode === 'shadow');
+    const isShadow = shadowUi.isShadow;
     const hasFirstColor = mastery.firstClearColor === 'w' || mastery.firstClearColor === 'b';
     const clearedColorLabel = mastery.firstClearColor === 'w'
       ? t('crypt.colorWhite')
@@ -1470,7 +1715,7 @@ export class CryptMapView {
         ? t('crypt.colorWhite')
         : t('crypt.colorOpposite');
 
-    if (needsShadow) {
+    if (shadowUi.showModeToggle) {
       const modeRow = document.createElement('div');
       modeRow.className = 'cb-mode-row';
       const modeLbl = document.createElement('span');
@@ -1515,7 +1760,12 @@ export class CryptMapView {
     const sideNote = document.createElement('div');
     sideNote.className = 'cb-side-row';
 
-    if (bothSidesConquered) {
+    if (equippedCursedSeal === 'veil_of_shadows') {
+      const info = document.createElement('p');
+      info.className = 'cb-rule-pill cb-rule-pill--ambush';
+      info.textContent = t('crypt.veilForcesBlackRule');
+      sideNote.append(info);
+    } else if (bothSidesConquered) {
       const sideLbl = document.createElement('span');
       sideLbl.className = 'cb-section-label';
       sideLbl.textContent = t('crypt.masteredSideLabel');
@@ -1564,6 +1814,11 @@ export class CryptMapView {
       info.className = 'cb-rule-pill cb-rule-pill--ambush';
       info.textContent = t('crypt.blackOnlyRule');
       sideNote.append(info);
+    } else if (boss.colorBias === 'w') {
+      const info = document.createElement('p');
+      info.className = 'cb-rule-pill cb-rule-pill--ambush';
+      info.textContent = t('crypt.whiteOnlyRule');
+      sideNote.append(info);
     } else {
       const info = document.createElement('p');
       info.className = 'cb-rule-pill';
@@ -1574,10 +1829,15 @@ export class CryptMapView {
     }
     actionSec.append(sideNote);
 
-    // Compact Crypt Rules Strip (reflects active top Relic Loadout without duplicating slots)
+    // Compact Crypt Rules Strip (reflects active top Relic Loadout + Cursed Seal without duplicating slots)
     const equippedNow = normalizeEquippedRelics(state.equippedRelics, state.unlockedRelics);
-    const activeFlasks = hasEquippedRelic(equippedNow, 'hourglass') ? (state.flaskMaxCharges ?? 1) : 0;
-    const rulesMeta = buildRulesStrip(equippedNow, activeFlasks, 1, false);
+    const activeFlasks = equippedCursedSeal === 'iron_vow'
+      ? 0
+      : (hasEquippedRelic(equippedNow, 'hourglass') ? (state.flaskMaxCharges ?? 1) : 0);
+    const activeForesight = equippedCursedSeal
+      ? 0
+      : Math.max(1, Math.min(MAX_CRYPT_FORESIGHT, Number(state.foresightMaxCharges) || 1));
+    const rulesMeta = buildRulesStrip(equippedNow, activeFlasks, activeForesight, false, equippedCursedSeal);
     actionSec.append(rulesMeta);
 
     if (otherActiveNode) {

@@ -32,12 +32,11 @@
     <header class="top-header">
       <div class="title-block">
         <span class="eyebrow">Internal Validation Tool · Unlinked · Zero Production Bloat</span>
-        <h1>Adaptive Mimic Boss — Maia-3 Policy &amp; Stockfish CPL Audit</h1>
+        <h1>Maia-3 Validation Harness — Adaptive Mimic &amp; High-Elo Blunder Filter</h1>
         <p class="subtitle">
-          Evaluates real <code>maia3-5m.fp16.onnx</code> distributions at <strong>1200 Elo</strong>
-          (Mirror Wraith) + <code>judge.js</code> Stockfish 19 WASM centipawn loss on flipped moves
-          across curated positions comparing <strong>Baseline</strong> against
-          <code>habit-profiler.js</code> counter-plans &amp; <code>engine-adapter.js</code> move weights.
+          Evaluates real <code>maia3-5m.fp16.onnx</code> + <code>judge.js</code> Stockfish 19 WASM across
+          <strong>Adaptive Mimic (1200 Elo)</strong> counter-plans and the Phase 3
+          <strong>High-Elo Blunder-Filter Hybrid</strong> (<code>160 / 130 / 110 cp</code> + <code>≤ 7</code>-piece endgame tighten).
         </p>
       </div>
       <div class="engine-badges">
@@ -53,7 +52,12 @@
     </header>
 
     <section class="control-panel">
-      <div class="control-group">
+      <div class="tab-row" role="tablist" aria-label="Validation Mode">
+        <button type="button" id="tabMimic" class="tab-btn active" role="tab" aria-selected="true" aria-controls="panelMimic">Mimic Audit (1200 Elo)</button>
+        <button type="button" id="tabBlunderFilter" class="tab-btn" role="tab" aria-selected="false" aria-controls="panelBlunderFilter">Blunder-Filter Calibration (1750–2000 Elo)</button>
+      </div>
+
+      <div id="panelMimic" class="control-group" role="tabpanel" aria-labelledby="tabMimic">
         <h2>Mimic Counter-Plan Evaluation (1200 Elo · Mirror Wraith)</h2>
         <p class="hint">
           Audits <strong>Early-Queen-Trader Counter</strong> (incl. <code>baseProb &gt;= 0.75</code> forced-move bypass),
@@ -67,15 +71,45 @@
           <span id="evalProgress" class="hint">Ready</span>
         </div>
       </div>
+
+      <div id="panelBlunderFilter" class="control-group hidden" role="tabpanel" aria-labelledby="tabBlunderFilter">
+        <h2>High-Elo Blunder-Filter Calibration (Raw Maia-3 5M vs. 160 / 130 / 110 cp)</h2>
+        <p class="hint">
+          Compares raw <code>Maia-3 5M</code> (<code>blunderFilterCp: null</code>) against
+          <code>blunderFilterCp = 160 / 130 / 110</code> across curated <strong>Middlegame</strong>,
+          <strong>Forced-Mate</strong>, and <strong>Pure Endgame (≤ 7 pieces, cap 70 cp)</strong> positions —
+          measuring avg CPL, blunder rate (<code>&gt; 200 cp</code>), mate/endgame conversion, move variety, and ms/move.
+        </p>
+        <div class="control-row">
+          <label class="field">
+            <span>Target Elo</span>
+            <select id="bfEloSelect">
+              <option value="1750">1750 Elo (Sector III Lord)</option>
+              <option value="1850">1850 Elo (Sanctum Warden)</option>
+              <option value="2000" selected>2000 Elo (Abyssal Sovereign)</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>Samples / Position</span>
+            <select id="bfSamplesSelect">
+              <option value="4" selected>4 samples</option>
+              <option value="8">8 samples</option>
+            </select>
+          </label>
+          <button type="button" id="btnRunFilterCal" class="btn primary">Run Blunder-Filter Calibration</button>
+          <button type="button" id="btnCopyFilterReport" class="btn" disabled>Copy Markdown Report</button>
+          <span id="bfProgress" class="hint">Ready</span>
+        </div>
+      </div>
     </section>
 
     <section class="results-section">
-      <h2>Summary Report</h2>
-      <pre id="reportOutput" class="report-pre">Click "Run Mimic Eval" to boot Maia-3 + Stockfish 19 and run the Mimic audit.</pre>
+      <h2 id="reportHeading">Summary Report</h2>
+      <pre id="reportOutput" class="report-pre">Click "Run Mimic Eval" or switch to "Blunder-Filter Calibration" to boot Maia-3 + Stockfish 19.</pre>
     </section>
   </main>
 
-  <script type="module" src="validate_mimic.js?v=6"></script>
+  <script type="module" src="validate_mimic.js?v=10"></script>
 </body>
 
 </html>

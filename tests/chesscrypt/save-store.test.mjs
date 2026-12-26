@@ -27,8 +27,14 @@ suite.test('default schema includes aura:"none", starting nodes, and v1 defaults
   assert.equal(def.lastSectorId, 'outer_nave');
   assert.deepEqual(def.unlockedNodes, ['hollow_pawn', 'crypt_knight']);
   assert.equal(def.flaskMaxCharges, 1);
+  assert.equal(def.foresightMaxCharges, 1);
   assert.deepEqual(def.unlockedRelics, ['hourglass']);
   assert.deepEqual(def.equippedRelics, ['hourglass', null, null]);
+  assert.equal(def.equippedCursedSeal, null);
+  assert.equal(def.cursedWins, 0);
+  assert.equal(def.cursedPureWins, 0);
+  assert.deepEqual(def.cursedSealWins, { veil_of_shadows: 0, iron_vow: 0 });
+  assert.deepEqual(def.ironVowLordsSlain, []);
   assert.deepEqual(def.unlockedCosmetics, ['pieces_classic', 'board_obsidian']);
   assert.deepEqual(def.equippedCosmetics, {
     pieces: 'pieces_classic',
@@ -262,6 +268,64 @@ suite.test('all committed playtest save fixtures import cleanly', async () => {
     const res = store.importAllSavesJson(raw);
     assert.equal(res.ok, true, `Fixture ${file} failed import: ${res.error}`);
   }
+});
+
+suite.test('Phase 3A fields persist cleanly: lastSectorId, foresightMaxCharges (1..3), equippedCursedSeal & cursed stats', async () => {
+  const { SaveStore } = await importChesscrypt('adapters/save-store.js');
+  const store = new SaveStore(createMemoryStorage());
+
+  // Attempting to equip a locked Cursed Seal or placing a Cursed Seal inside regular equippedRelics is stripped
+  const lockedAttempt = store.saveCampaignState({
+    lastSectorId: 'ossuary',
+    foresightMaxCharges: 2,
+    unlockedRelics: ['hourglass', 'dread_bell'],
+    equippedRelics: ['hourglass', 'iron_vow', 'dread_bell'],
+    equippedCursedSeal: 'iron_vow'
+  });
+  assert.equal(lockedAttempt.lastSectorId, 'ossuary');
+  assert.equal(lockedAttempt.foresightMaxCharges, 2);
+  assert.deepEqual(lockedAttempt.equippedRelics, ['hourglass', null, 'dread_bell']);
+  assert.equal(lockedAttempt.equippedCursedSeal, null, 'Locked Cursed Seal must sanitize to null');
+
+  // Unlocking Cursed Seals enables equippedCursedSeal & round-trips cursed tracking + nodeMastery.cursed
+  const unlocked = store.saveCampaignState({
+    foresightMaxCharges: 3,
+    unlockedRelics: ['hourglass', 'veil_of_shadows', 'iron_vow'],
+    equippedCursedSeal: 'iron_vow',
+    cursedWins: 4,
+    cursedPureWins: 2,
+    cursedSealWins: { veil_of_shadows: 1, iron_vow: 3 },
+    ironVowLordsSlain: ['mirror_wraith', 'mirror_wraith'],
+    nodeMastery: {
+      mirror_wraith: { slain: true, shadow: false, pure: true, cursed: true, firstClearColor: 'w', attempts: 2, bestStreak: 15 }
+    }
+  });
+  assert.equal(unlocked.foresightMaxCharges, 3);
+  assert.equal(unlocked.equippedCursedSeal, 'iron_vow');
+  assert.equal(unlocked.cursedWins, 4);
+  assert.equal(unlocked.cursedPureWins, 2);
+  assert.deepEqual(unlocked.cursedSealWins, { veil_of_shadows: 1, iron_vow: 3 });
+  assert.deepEqual(unlocked.ironVowLordsSlain, ['mirror_wraith']);
+  assert.equal(unlocked.nodeMastery.mirror_wraith.cursed, true);
+
+  // Export/import round-trip preserves all Phase 3A fields
+  const backup = store.exportAllSavesJson();
+  const dstStore = new SaveStore(createMemoryStorage());
+  const imported = dstStore.importAllSavesJson(backup);
+  assert.equal(imported.ok, true);
+  assert.equal(imported.campaign.lastSectorId, 'ossuary');
+  assert.equal(imported.campaign.foresightMaxCharges, 3);
+  assert.equal(imported.campaign.equippedCursedSeal, 'iron_vow');
+  assert.equal(imported.campaign.cursedWins, 4);
+  assert.equal(imported.campaign.cursedPureWins, 2);
+  assert.deepEqual(imported.campaign.ironVowLordsSlain, ['mirror_wraith']);
+
+  // Invalid foresightMaxCharges (> 3) is rejected by strict import validator
+  const badParsed = JSON.parse(backup);
+  badParsed.keys.chesscrypt_campaign_v1.foresightMaxCharges = 5;
+  const badRes = dstStore.importAllSavesJson(JSON.stringify(badParsed));
+  assert.equal(badRes.ok, false);
+  assert.equal(badRes.errorCode, 'invalidSchema');
 });
 
 export const run = suite.run;

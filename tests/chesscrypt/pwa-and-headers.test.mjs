@@ -264,6 +264,16 @@ suite.test('boot.js synchronously pre-hydrates mode, cryptView, locale, and owne
   assert.equal(lockedRoot.dataset.crestTier, 'iron');
   assert.equal(lockedRoot.dataset.boardTheme, 'board_obsidian');
   assert.equal(lockedRoot.dataset.pieceFinish, 'pieces_classic');
+
+  // Case 3: 10+ badges seamlessly pre-hydrates 'abyssal' Board Backlight
+  const abyssalRoot = runBoot({
+    chesscrypt_campaign_v1: {
+      activeMode: 'crypt',
+      unlockedBadges: Array.from({ length: 10 }, (_, i) => `b_${i}`),
+      equippedCosmetics: { board: 'board_obsidian', pieces: 'pieces_classic', aura: 'abyssal' }
+    }
+  });
+  assert.equal(abyssalRoot.dataset.crestTier, 'abyssal');
 });
 
 suite.test('_headers sets security headers, no-cache on entrypoints, and non-immutable on vendor/icons', () => {

@@ -27,8 +27,10 @@ const VALID_MODES = new Set(['trainer', 'crypt']);
 const VALID_CREST_TIERS = new Set(['iron', 'gilded', 'ashen', 'abyssal']);
 const VALID_BOARD_AURAS = new Set(['none', 'gilded', 'ashen', 'abyssal']);
 const IMPORT_BOARD_AURAS = new Set(['none', 'auto', 'gilded', 'ashen', 'abyssal']);
+const VALID_CURSED_SEALS = new Set(['veil_of_shadows', 'iron_vow']);
 const UNSAFE_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 const RELIC_SLOTS = 3;
+const MAX_FORESIGHT_CHARGES = 3;
 
 function isPlainObject(val) {
   return Boolean(val) && typeof val === 'object' && !Array.isArray(val);
@@ -92,6 +94,7 @@ function sanitizeNodeMastery(raw) {
       slain: Boolean(entry.slain),
       shadow: Boolean(entry.shadow),
       pure: Boolean(entry.pure),
+      ...(entry.cursed ? { cursed: true } : {}),
       firstClearColor,
       attempts: Number.isFinite(attempts) && attempts > 0 ? Math.floor(attempts) : 0,
       bestStreak: Number.isFinite(bestStreak) && bestStreak > 0 ? Math.floor(bestStreak) : 0
@@ -149,8 +152,17 @@ export function createDefaultCampaignState() {
     unlockedNodes: ['hollow_pawn', 'crypt_knight'],
     nodeMastery: {},
     flaskMaxCharges: 1,
+    foresightMaxCharges: 1,
     unlockedRelics: ['hourglass'],
     equippedRelics: ['hourglass', null, null],
+    equippedCursedSeal: null,
+    cursedWins: 0,
+    cursedPureWins: 0,
+    cursedSealWins: {
+      veil_of_shadows: 0,
+      iron_vow: 0
+    },
+    ironVowLordsSlain: [],
     unlockedCosmetics: ['pieces_classic', 'board_obsidian'],
     equippedCosmetics: {
       pieces: 'pieces_classic',
@@ -192,6 +204,12 @@ export function sanitizeCampaignState(raw) {
       ? Math.floor(flaskRaw)
       : def.flaskMaxCharges;
 
+  const foresightRaw = Number(src.foresightMaxCharges);
+  const foresightMaxCharges =
+    Number.isFinite(foresightRaw) && foresightRaw >= 1 && foresightRaw <= MAX_FORESIGHT_CHARGES
+      ? Math.floor(foresightRaw)
+      : def.foresightMaxCharges;
+
   const unlockedRelics = Array.isArray(src.unlockedRelics)
     ? sanitizeStringList(src.unlockedRelics, def.unlockedRelics)
     : [...def.unlockedRelics];
@@ -201,11 +219,43 @@ export function sanitizeCampaignState(raw) {
     equippedRelics = [];
     for (let i = 0; i < RELIC_SLOTS; i++) {
       const slot = src.equippedRelics[i];
-      equippedRelics.push(typeof slot === 'string' && slot.trim() ? slot.trim() : null);
+      const cleanSlot = typeof slot === 'string' && slot.trim() ? slot.trim() : null;
+      // Cursed Seals belong strictly to `equippedCursedSeal`, never the 3 regular Relic slots
+      equippedRelics.push(cleanSlot && !VALID_CURSED_SEALS.has(cleanSlot) ? cleanSlot : null);
     }
   } else {
     equippedRelics = [...def.equippedRelics];
   }
+
+  const rawSeal = typeof src.equippedCursedSeal === 'string' ? src.equippedCursedSeal.trim() : '';
+  const equippedCursedSeal =
+    VALID_CURSED_SEALS.has(rawSeal) && unlockedRelics.includes(rawSeal)
+      ? rawSeal
+      : null;
+
+  const cursedWinsRaw = Number(src.cursedWins);
+  const cursedWins = Number.isFinite(cursedWinsRaw) && cursedWinsRaw >= 0
+    ? Math.floor(cursedWinsRaw)
+    : 0;
+
+  const cursedPureWinsRaw = Number(src.cursedPureWins);
+  const cursedPureWins = Number.isFinite(cursedPureWinsRaw) && cursedPureWinsRaw >= 0
+    ? Math.floor(cursedPureWinsRaw)
+    : 0;
+
+  const sealWinsSrc = isPlainObject(src.cursedSealWins) ? src.cursedSealWins : {};
+  const nonNegInt = (n) => {
+    const v = Number(n);
+    return Number.isFinite(v) && v >= 0 ? Math.floor(v) : 0;
+  };
+  const cursedSealWins = {
+    veil_of_shadows: nonNegInt(sealWinsSrc.veil_of_shadows),
+    iron_vow: nonNegInt(sealWinsSrc.iron_vow)
+  };
+
+  const ironVowLordsSlain = Array.isArray(src.ironVowLordsSlain)
+    ? sanitizeStringList(src.ironVowLordsSlain, [])
+    : [];
 
   const unlockedCosmetics = Array.isArray(src.unlockedCosmetics)
     ? sanitizeStringList(src.unlockedCosmetics, def.unlockedCosmetics)
@@ -248,8 +298,14 @@ export function sanitizeCampaignState(raw) {
     unlockedNodes,
     nodeMastery: sanitizeNodeMastery(src.nodeMastery),
     flaskMaxCharges,
+    foresightMaxCharges,
     unlockedRelics,
     equippedRelics,
+    equippedCursedSeal,
+    cursedWins,
+    cursedPureWins,
+    cursedSealWins,
+    ironVowLordsSlain,
     unlockedCosmetics,
     equippedCosmetics,
     unlockedBadges,
@@ -285,6 +341,14 @@ function validateStrictCampaignPayload(payload) {
   if (payload.flaskMaxCharges !== undefined && (!Number.isInteger(payload.flaskMaxCharges) || payload.flaskMaxCharges < 1 || payload.flaskMaxCharges > 6)) {
     return 'Invalid flaskMaxCharges';
   }
+  if (
+    payload.foresightMaxCharges !== undefined &&
+    (!Number.isInteger(payload.foresightMaxCharges) ||
+      payload.foresightMaxCharges < 1 ||
+      payload.foresightMaxCharges > MAX_FORESIGHT_CHARGES)
+  ) {
+    return 'Invalid foresightMaxCharges';
+  }
   if (payload.unlockedRelics !== undefined && (!Array.isArray(payload.unlockedRelics) || payload.unlockedRelics.some((x) => typeof x !== 'string'))) {
     return 'Invalid unlockedRelics';
   }
@@ -295,6 +359,25 @@ function validateStrictCampaignPayload(payload) {
       payload.equippedRelics.some((x) => x !== null && typeof x !== 'string'))
   ) {
     return 'Invalid equippedRelics';
+  }
+  if (
+    payload.equippedCursedSeal !== undefined &&
+    payload.equippedCursedSeal !== null &&
+    (typeof payload.equippedCursedSeal !== 'string' || !VALID_CURSED_SEALS.has(payload.equippedCursedSeal))
+  ) {
+    return 'Invalid equippedCursedSeal';
+  }
+  if (payload.cursedWins !== undefined && (!Number.isInteger(payload.cursedWins) || payload.cursedWins < 0)) {
+    return 'Invalid cursedWins';
+  }
+  if (payload.cursedPureWins !== undefined && (!Number.isInteger(payload.cursedPureWins) || payload.cursedPureWins < 0)) {
+    return 'Invalid cursedPureWins';
+  }
+  if (payload.cursedSealWins !== undefined && !isPlainObject(payload.cursedSealWins)) {
+    return 'Invalid cursedSealWins';
+  }
+  if (payload.ironVowLordsSlain !== undefined && (!Array.isArray(payload.ironVowLordsSlain) || payload.ironVowLordsSlain.some((x) => typeof x !== 'string'))) {
+    return 'Invalid ironVowLordsSlain';
   }
   if (payload.unlockedCosmetics !== undefined && (!Array.isArray(payload.unlockedCosmetics) || payload.unlockedCosmetics.some((x) => typeof x !== 'string'))) {
     return 'Invalid unlockedCosmetics';

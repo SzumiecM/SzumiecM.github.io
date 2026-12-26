@@ -75,13 +75,13 @@ export const COSMETICS = Object.freeze({
 /**
  * Unlockable, selectable Board Backlight (frame glow) options — uniform with
  * Board Stone and Piece Finish. Default is `'none'` (clean obsidian frame).
- * Sector I exposes achievable tiers (`none`, `gilded`, `ashen`); `abyssal`
- * becomes unlockable in Phase 3 once 10+ achievements exist.
+ * `abyssal` activates seamlessly once 10+ achievements exist / are earned.
  */
 export const BOARD_AURA_ORDER = Object.freeze([
   'none',
   'gilded',
-  'ashen'
+  'ashen',
+  'abyssal'
 ]);
 
 export const BOARD_AURAS = Object.freeze({
@@ -131,7 +131,6 @@ export const BOARD_AURAS = Object.freeze({
     id: 'abyssal',
     minBadges: 10,
     isDefault: false,
-    futureSectorOnly: true,
     name: Object.freeze({
       en: 'Abyssal Sovereign',
       pl: 'Otchłanna Poświata'

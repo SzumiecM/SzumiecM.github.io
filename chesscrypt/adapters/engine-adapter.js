@@ -23,6 +23,68 @@ const DEFAULT_BOOK_MAX_PLIES = 6;
 const UCI_MOVE_RE = /^[a-h][1-8][a-h][1-8][qrbn]?$/i;
 const MIMIC_MIN_BASE_PROB = 0.025;
 const MIMIC_FORCED_MOVE_BYPASS_PROB = 0.75;
+const BLUNDER_FILTER_MAX_CANDIDATES = 6;
+const BLUNDER_FILTER_MIN_PROB = 0.02;
+const BLUNDER_FILTER_CUM_MASS = 0.92;
+const BLUNDER_FILTER_FAST_PATH_PROB = 0.85;
+const BLUNDER_FILTER_ENDGAME_MAX_PIECES = 7;
+const BLUNDER_FILTER_ENDGAME_CAP_CP = 70;
+
+/**
+ * Count total pieces (including kings & pawns) on the board from a Chess instance or FEN string.
+ */
+export function countBoardPieces(chessOrFen) {
+  const fen = typeof chessOrFen === 'string'
+    ? chessOrFen
+    : (typeof chessOrFen?.fen === 'function' ? chessOrFen.fen() : '');
+  const boardPart = String(fen || '').trim().split(/\s+/)[0] || '';
+  let count = 0;
+  for (let i = 0; i < boardPart.length; i++) {
+    const ch = boardPart[i];
+    if ((ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z')) {
+      count++;
+    }
+  }
+  return count;
+}
+
+/**
+ * Select up to `maxCandidates` top Maia candidates (`prob >= minProb` or covering
+ * `cumulativeMass`), preserving descending probability order and attaching normalized `prob`.
+ */
+export function selectBlunderFilterCandidates(
+  pool,
+  {
+    maxCandidates = BLUNDER_FILTER_MAX_CANDIDATES,
+    minProb = BLUNDER_FILTER_MIN_PROB,
+    cumulativeMass = BLUNDER_FILTER_CUM_MASS
+  } = {}
+) {
+  if (!Array.isArray(pool) || pool.length === 0) return [];
+  const valid = pool
+    .filter((c) => c && typeof c.uci === 'string' && c.uci.trim().length >= 4)
+    .map((c) => ({ ...c, uci: c.uci.trim().toLowerCase(), _rawProb: Math.max(0, Number(c.prob) || 0) }))
+    .sort((a, b) => b._rawProb - a._rawProb);
+  if (!valid.length) return [];
+
+  const total = valid.reduce((acc, c) => acc + c._rawProb, 0);
+  const normalized = valid.map((c) => {
+    const normProb = total > 0 ? c._rawProb / total : 1 / valid.length;
+    const { _rawProb, ...rest } = c;
+    return { ...rest, prob: normProb };
+  });
+
+  const selected = [];
+  let cumMass = 0;
+  for (const cand of normalized) {
+    if (selected.length >= maxCandidates) break;
+    if (selected.length === 0 || cand.prob >= minProb || cumMass < cumulativeMass) {
+      selected.push(cand);
+      cumMass += cand.prob;
+    }
+  }
+  return selected;
+}
 
 function normalizeSanToken(token) {
   return String(token || '')
@@ -282,6 +344,7 @@ export class EngineAdapter {
   constructor({ maia = null, judge = null } = {}) {
     this.maia = maia || new Maia3Engine();
     this.judge = judge || new StockfishJudge();
+    this._cancelToken = 0;
   }
 
   isMaiaReady() {
@@ -387,6 +450,8 @@ export class EngineAdapter {
       rng = Math.random
     } = opts;
 
+    const myCancel = this._cancelToken;
+
     // 1. Optional curated opening book (checked before Maia for opening plies)
     if (Array.isArray(openingBook) && openingBook.length > 0) {
       const bookCandidates = matchOpeningBookCandidates(chess, openingBook, openingBookMaxPlies);
@@ -415,6 +480,8 @@ export class EngineAdapter {
           ? moveTags
           : (effectiveStyle || useMimicOverrides) ? computeBossMoveTags(chess) : null;
       const useBlunderFilter =
+        blunderFilterCp !== null &&
+        blunderFilterCp !== undefined &&
         Number.isFinite(Number(blunderFilterCp)) &&
         Number(blunderFilterCp) > 0 &&
         this.isJudgeReady();
@@ -431,7 +498,7 @@ export class EngineAdapter {
       }
 
       const pred = await this.maia.predictMove(chess, predictOpts);
-      if (!pred) return null;
+      if (!pred || myCancel !== this._cancelToken) return null;
 
       // Exact Trainer passthrough when neither blunderFilterCp nor Mimic styleOverrides are active
       if (!useBlunderFilter && !useMimicOverrides) {
@@ -463,10 +530,23 @@ export class EngineAdapter {
         };
       }
 
-      // Phase 3 hook: filter Maia top human candidates against Stockfish blunder threshold
-      // Use full `pred.distribution` when available (`pred.topMoves` is capped at 3 in maia-worker.js).
-      const candidates = Array.isArray(weightedPool) ? weightedPool.slice(0, 6) : [];
-      if (candidates.length <= 1 || typeof chess.clone !== 'function') {
+      // Phase 3 High-Elo Blunder-Filter Hybrid (Section 5 spec):
+      // Anchors Maia's top human candidates against Stockfish's true refBestMove/refBestCp,
+      // tightens threshold to <= 70 cp in pure endgames (<= 7 pieces, no fast-path skip),
+      // and injects refBestMove directly when all human candidates miss an only-move / forced mate.
+      const pieceCount = countBoardPieces(chess);
+      const isPureEndgame = pieceCount <= BLUNDER_FILTER_ENDGAME_MAX_PIECES;
+      const rawFilterCp = Number(blunderFilterCp);
+      const effectiveFilterCp = isPureEndgame
+        ? Math.min(rawFilterCp, BLUNDER_FILTER_ENDGAME_CAP_CP)
+        : rawFilterCp;
+
+      const candidates = selectBlunderFilterCandidates(weightedPool, {
+        maxCandidates: BLUNDER_FILTER_MAX_CANDIDATES,
+        minProb: BLUNDER_FILTER_MIN_PROB,
+        cumulativeMass: BLUNDER_FILTER_CUM_MASS
+      });
+      if (candidates.length === 0 || typeof chess.clone !== 'function') {
         return {
           uci: pred.uci || null,
           source: 'maia',
@@ -476,30 +556,147 @@ export class EngineAdapter {
         };
       }
 
+      // Single legal move on the board -> play immediately with zero extra search
+      const legalMoves = typeof chess.legalMoves === 'function' ? chess.legalMoves() : null;
+      if (Array.isArray(legalMoves) && legalMoves.length === 1) {
+        const onlyUci = legalMoves[0].uci;
+        return {
+          uci: onlyUci,
+          source: 'maia_sf_filter',
+          fastPath: true,
+          injectedBest: false,
+          effectiveFilterCp,
+          isPureEndgame,
+          prob: 1,
+          wdl: pred.wdl ?? null,
+          topMoves: [{ uci: onlyUci, prob: 1 }]
+        };
+      }
+
+      // Forced-move fast path (middlegame/opening ONLY; never skip in pure endgames <= 7 pieces)
+      if (!isPureEndgame && candidates[0].prob >= BLUNDER_FILTER_FAST_PATH_PROB) {
+        return {
+          uci: candidates[0].uci,
+          source: 'maia_sf_filter',
+          fastPath: true,
+          injectedBest: false,
+          effectiveFilterCp,
+          isPureEndgame,
+          prob: candidates[0].prob,
+          wdl: pred.wdl ?? null,
+          topMoves: candidates
+        };
+      }
+
+      const fallbackRawMaia = () => ({
+        uci: pred.uci || null,
+        source: 'maia',
+        prob: pred.prob ?? null,
+        wdl: pred.wdl ?? null,
+        topMoves: pred.topMoves ?? null
+      });
+      const safeFilterEval = async (fen) => {
+        try {
+          return await this.evaluatePosition(fen, { nodes: filterEvalNodes });
+        } catch {
+          return null;
+        }
+      };
+
+      // Anchor evaluation against Stockfish's true refBestMove / refBestCp on the current FEN
       const moverColor = chess.turn;
+      const refRaw = await safeFilterEval(chess.fen());
+      if (myCancel !== this._cancelToken) return null;
+      if (!refRaw) return fallbackRawMaia();
+
+      const refEval = evalForColor(refRaw, moverColor, moverColor);
+      const refBestRaw = refEval?.bestMove || refEval?.pv?.[0] || null;
+      const refBestMove = typeof refBestRaw === 'string' && refBestRaw.length >= 4
+        ? refBestRaw.trim().toLowerCase()
+        : null;
+      const refBestCp = effectiveScoreCp(refEval);
+      const refHasForcedMate = refEval?.mate !== null && refEval?.mate !== undefined && refEval.mate > 0;
+      const refIsAlreadyMated = refEval?.mate !== null && refEval?.mate !== undefined && refEval.mate < 0;
+
       const scored = [];
       for (const cand of candidates) {
+        if (myCancel !== this._cancelToken) return null;
         const sim = chess.clone();
-        if (!sim.moveUci(cand.uci)) continue;
+        const candUci = cand.uci;
+        if (!sim.moveUci(candUci)) continue;
         // Short-circuit terminal positions so immediate checkmates are never scored as mate 0 / blunders
         if (typeof sim.isCheckmate === 'function' && sim.isCheckmate()) {
-          scored.push({ ...cand, cp: 10000 });
+          scored.push({ ...cand, uci: candUci, cp: 10000, mate: 1 });
           continue;
         }
         if (typeof sim.isDraw === 'function' && sim.isDraw()) {
-          scored.push({ ...cand, cp: 0 });
+          scored.push({ ...cand, uci: candUci, cp: 0, mate: null });
           continue;
         }
-        const rawEval = await this.evaluatePosition(sim.fen(), { nodes: filterEvalNodes });
-        if (!rawEval) return null; // Cancelled mid-filter
+        // Candidate matches Stockfish's true refBestMove -> reuse root anchor (zero redundant search/flicker)
+        if (refBestMove && candUci === refBestMove) {
+          scored.push({ ...cand, uci: candUci, cp: refBestCp, mate: refEval?.mate ?? null });
+          continue;
+        }
+        const rawEval = await safeFilterEval(sim.fen());
+        if (myCancel !== this._cancelToken) return null;
+        if (!rawEval) return fallbackRawMaia();
         const moverEval = evalForColor(rawEval, sim.turn, moverColor);
         scored.push({
           ...cand,
-          cp: effectiveScoreCp(moverEval)
+          uci: candUci,
+          cp: effectiveScoreCp(moverEval),
+          mate: moverEval?.mate ?? null
         });
       }
 
-      if (!scored.length) {
+      if (myCancel !== this._cancelToken) return null;
+
+      const surviving = scored.filter((s) => {
+        const candHasWinMate = s.mate !== null && s.mate !== undefined && s.mate > 0;
+        const candAllowsMate = s.mate !== null && s.mate !== undefined && s.mate < 0;
+        if (refHasForcedMate) {
+          return candHasWinMate && (refBestCp - s.cp <= effectiveFilterCp);
+        }
+        if (!refIsAlreadyMated && candAllowsMate) {
+          return false;
+        }
+        return (refBestCp - s.cp) <= effectiveFilterCp;
+      });
+
+      // True-Best Injection Fallback: inject Stockfish's refBestMove directly when all human
+      // candidates drop > effectiveFilterCp below refBestCp or miss a forced mate.
+      if (surviving.length === 0) {
+        if (refBestMove) {
+          const simRef = chess.clone();
+          if (simRef.moveUci(refBestMove)) {
+            return {
+              uci: refBestMove,
+              source: 'maia_sf_filter',
+              fastPath: false,
+              injectedBest: true,
+              effectiveFilterCp,
+              isPureEndgame,
+              prob: 1,
+              wdl: pred.wdl ?? null,
+              topMoves: [{ uci: refBestMove, prob: 1, cp: refBestCp, mate: refEval?.mate ?? null, injected: true }]
+            };
+          }
+        }
+        if (scored.length > 0) {
+          const bestScored = scored.reduce((a, b) => (b.cp > a.cp ? b : a));
+          return {
+            uci: bestScored.uci,
+            source: 'maia_sf_filter',
+            fastPath: false,
+            injectedBest: false,
+            effectiveFilterCp,
+            isPureEndgame,
+            prob: 1,
+            wdl: pred.wdl ?? null,
+            topMoves: [{ ...bestScored, prob: 1 }]
+          };
+        }
         return {
           uci: pred.uci || null,
           source: 'maia',
@@ -509,26 +706,29 @@ export class EngineAdapter {
         };
       }
 
-      const bestCp = Math.max(...scored.map((s) => s.cp));
-      const threshold = Number(blunderFilterCp);
-      let surviving = scored.filter((s) => bestCp - s.cp <= threshold);
-      if (!surviving.length) {
-        surviving = [scored.reduce((a, b) => (b.cp > a.cp ? b : a))];
-      }
-
-      const picked = sampleWeightedMove(surviving, rng);
+      const totalSurv = surviving.reduce((acc, s) => acc + Math.max(0, Number(s.prob) || 0), 0);
+      const normalizedSurviving = surviving.map((s) => ({
+        ...s,
+        prob: totalSurv > 0 ? Math.max(0, Number(s.prob) || 0) / totalSurv : 1 / surviving.length
+      }));
+      const picked = sampleWeightedMove(normalizedSurviving, rng);
       return {
         uci: picked?.uci || pred.uci || null,
         source: 'maia_sf_filter',
+        fastPath: false,
+        injectedBest: false,
+        effectiveFilterCp,
+        isPureEndgame,
         prob: picked?.prob ?? pred.prob ?? null,
         wdl: pred.wdl ?? null,
-        topMoves: surviving
+        topMoves: normalizedSurviving
       };
     }
 
     // 3. Stockfish fallback when Maia-3 is unavailable
     if (this.isJudgeReady()) {
       const uci = await this.judge.pickFallbackMove(chess.fen(), selfElo);
+      if (myCancel !== this._cancelToken) return null;
       return {
         uci: uci || null,
         source: 'stockfish_fallback',
@@ -558,6 +758,7 @@ export class EngineAdapter {
   }
 
   cancelAll() {
+    this._cancelToken++;
     this.judge?.cancelAll?.();
     this.maia?.cancelPendingPredictions?.();
   }

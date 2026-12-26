@@ -288,6 +288,443 @@ suite.test('trophies-ui enforces ownership-verified resolveEquippedCosmetics & e
   const ashenRes = equipCosmeticInState({ ...unlockedState, equippedCosmetics: aRes.equippedCosmetics }, 'aura', 'ashen');
   assert.equal(ashenRes.changed, true);
   assert.equal(resolveEquippedCosmetics({ ...unlockedState, equippedCosmetics: ashenRes.equippedCosmetics }).crestTier, 'ashen');
+
+  // 10+ badges seamlessly unlocks 'abyssal' backlight (promoted out of futureSectorOnly in Phase 3A)
+  const { BOARD_AURA_ORDER, BOARD_AURAS } = await importChesscrypt('data/cosmetics.js');
+  assert.ok(BOARD_AURA_ORDER.includes('abyssal'));
+  assert.equal(Boolean(BOARD_AURAS.abyssal.futureSectorOnly), false);
+  const tenBadges = Array.from({ length: 10 }, (_, i) => `b_${i}`);
+  const abyssalRes = equipCosmeticInState(
+    { ...unlockedState, unlockedBadges: tenBadges, equippedCosmetics: ashenRes.equippedCosmetics },
+    'aura',
+    'abyssal'
+  );
+  assert.equal(abyssalRes.changed, true);
+  assert.equal(
+    resolveEquippedCosmetics({ ...unlockedState, unlockedBadges: tenBadges, equippedCosmetics: abyssalRes.equippedCosmetics }).crestTier,
+    'abyssal'
+  );
+});
+
+suite.test('Phase 3 Relics & Cursed Seals: registry, 3-slot filtering, seal rules, PGN tag & Trophy Ledger counter', async () => {
+  const { RELICS, RELIC_ORDER, isCursedSeal } = await importChesscrypt('data/relics.js');
+  const {
+    normalizeEquippedRelics,
+    toggleEquipRelic,
+    normalizeEquippedCursedSeal,
+    toggleEquipCursedSeal,
+    isRelicSuppressedByCursedSeal,
+    buildCryptPgnEventHeader,
+    canTriggerIroncladSeal
+  } = await importChesscrypt('campaign/loadout-ui.js');
+  const {
+    buildCryptEncounterConfig,
+    applyCryptVictoryProgression,
+    resolveBossRewardsList
+  } = await importChesscrypt('campaign/map-view.js');
+  const { getCursedVictoriesSummary } = await importChesscrypt('campaign/trophies-ui.js');
+  const { getBoss } = await importChesscrypt('data/bosses.js');
+
+  // All 4 Phase 3 Relics & Cursed Seals registered
+  for (const id of ['dread_bell', 'focus_censor', 'veil_of_shadows', 'iron_vow']) {
+    assert.ok(RELIC_ORDER.includes(id), `Expected ${id} in RELIC_ORDER`);
+    assert.ok(RELICS[id], `Expected ${id} in RELICS`);
+  }
+  assert.equal(RELICS.dread_bell.category, 'intel');
+  assert.equal(RELICS.focus_censor.category, 'lifeline', 'focus_censor must be non-omen so it stacks with Three Omens');
+  assert.equal(RELICS.veil_of_shadows.category, 'cursed');
+  assert.equal(RELICS.veil_of_shadows.breaksPureWhenUsed, false);
+  assert.equal(RELICS.iron_vow.category, 'cursed');
+  assert.equal(RELICS.iron_vow.breaksPureWhenUsed, false);
+  assert.equal(isCursedSeal('iron_vow'), true);
+  assert.equal(isCursedSeal('dread_bell'), false);
+
+  // category === 'cursed' filtered out of 3-slot regular Relic tray
+  const allUnlocked = [...RELIC_ORDER];
+  assert.deepEqual(
+    normalizeEquippedRelics(['hourglass', 'veil_of_shadows', 'focus_censor'], allUnlocked),
+    ['hourglass', null, 'focus_censor']
+  );
+  assert.equal(
+    toggleEquipRelic(['hourglass', null, null], allUnlocked, 'iron_vow').reason,
+    'cursed_slot_only'
+  );
+  // focus_censor stacks cleanly alongside three_omens in the 3 regular slots
+  const stacked = toggleEquipRelic(['hourglass', 'three_omens', null], allUnlocked, 'focus_censor');
+  assert.equal(stacked.changed, true);
+  assert.deepEqual(stacked.equippedRelics, ['hourglass', 'three_omens', 'focus_censor']);
+
+  // Dedicated 1-slot Cursed Seal toggle
+  assert.equal(normalizeEquippedCursedSeal('veil_of_shadows', ['hourglass']), null);
+  const bound = toggleEquipCursedSeal(null, allUnlocked, 'veil_of_shadows');
+  assert.equal(bound.changed, true);
+  assert.equal(bound.equippedCursedSeal, 'veil_of_shadows');
+  assert.equal(toggleEquipCursedSeal('veil_of_shadows', allUnlocked, 'veil_of_shadows').equippedCursedSeal, null);
+
+  // Incompatibility dimming rules
+  assert.equal(isRelicSuppressedByCursedSeal('three_omens', 'veil_of_shadows'), true);
+  assert.equal(isRelicSuppressedByCursedSeal('focus_censor', 'veil_of_shadows'), true);
+  assert.equal(isRelicSuppressedByCursedSeal('hourglass', 'veil_of_shadows'), false);
+  assert.equal(isRelicSuppressedByCursedSeal('hourglass', 'iron_vow'), true);
+  assert.equal(isRelicSuppressedByCursedSeal('ironclad_seal', 'iron_vow'), true);
+  assert.equal(isRelicSuppressedByCursedSeal('dread_bell', 'iron_vow'), false);
+
+  // Veil of Shadows encounter config: forced Black, 0 Foresight, Vitality bar hidden
+  const boss = getBoss('mirror_wraith');
+  const veilCfg = buildCryptEncounterConfig(boss, {
+    flaskMaxCharges: 3,
+    foresightMaxCharges: 3,
+    unlockedRelics: allUnlocked,
+    equippedRelics: ['hourglass', 'dread_bell', null],
+    equippedCursedSeal: 'veil_of_shadows'
+  }, { playerColor: 'w' });
+  assert.equal(veilCfg.playerColor, 'b');
+  assert.equal(veilCfg.foresightCap, 0);
+  assert.equal(veilCfg.flaskCap, 3);
+  assert.equal(veilCfg.hideVitalityBar, true);
+  assert.equal(veilCfg.disableIronclad, false);
+
+  // Iron Vow encounter config: 0 Hourglasses, 0 Foresight, Ironclad Seal disabled
+  const ironCfg = buildCryptEncounterConfig(boss, {
+    flaskMaxCharges: 4,
+    foresightMaxCharges: 3,
+    unlockedRelics: allUnlocked,
+    equippedRelics: ['hourglass', 'ironclad_seal', null],
+    equippedCursedSeal: 'iron_vow'
+  });
+  assert.equal(ironCfg.flaskCap, 0);
+  assert.equal(ironCfg.foresightCap, 0);
+  assert.equal(ironCfg.disableIronclad, true);
+  assert.equal(
+    canTriggerIroncladSeal({
+      inCrypt: true,
+      loadout: ironCfg.loadout,
+      ironcladUsed: false,
+      verdict: { isBlunder: true, reason: 'blunder', currMate: null },
+      isCursed: ironCfg.disableIronclad
+    }),
+    false
+  );
+
+  // Winning under Iron Vow against Sector Lord preserves Pure Victory & records ironVowLordsSlain + cursedWins
+  const baseState = {
+    unlockedNodes: ['hollow_pawn', 'mirror_wraith'],
+    nodeMastery: {},
+    flaskMaxCharges: 2,
+    foresightMaxCharges: 1,
+    unlockedRelics: allUnlocked,
+    unlockedCosmetics: ['pieces_classic', 'board_obsidian'],
+    cursedWins: 0,
+    cursedPureWins: 0,
+    ironVowLordsSlain: []
+  };
+  const winRes = applyCryptVictoryProgression(baseState, {
+    sectorId: 'outer_nave',
+    nodeId: 'mirror_wraith',
+    playerColor: 'w',
+    noHitEligible: true,
+    flasksSpent: 0,
+    relicsUsed: 0,
+    cleanMoves: 20,
+    judgeReady: true,
+    cursedSeal: 'iron_vow'
+  });
+  assert.equal(winRes.nextState.nodeMastery.mirror_wraith.pure, true, 'Cursed Seal must preserve Pure Victory');
+  assert.equal(winRes.nextState.nodeMastery.mirror_wraith.cursed, true);
+  assert.equal(winRes.nextState.cursedWins, 1);
+  assert.equal(winRes.nextState.cursedPureWins, 1);
+  assert.deepEqual(winRes.nextState.ironVowLordsSlain, ['mirror_wraith']);
+
+  // Trophy Ledger Cursed Victories visibility (hidden when no seal/wins; shown once unlocked/won)
+  assert.deepEqual(getCursedVictoriesSummary({ unlockedRelics: ['hourglass'], cursedWins: 0 }), {
+    visible: false,
+    cursedWins: 0
+  });
+  assert.deepEqual(getCursedVictoriesSummary(winRes.nextState), {
+    visible: true,
+    cursedWins: 1
+  });
+
+  // PGN [Event] Cursed tag
+  assert.equal(buildCryptPgnEventHeader(null), 'Chess Crypt');
+  assert.equal(buildCryptPgnEventHeader('iron_vow'), 'Chess Crypt (Iron Vow)');
+  assert.equal(buildCryptPgnEventHeader('veil_of_shadows'), 'Chess Crypt (Veil of Shadows)');
+
+  // Foresight Shard scaling (1 -> 2 -> 3 max) & Boss Loot Card Hygiene (no badgeId on mirror_wraith, empty {} returns [])
+  const fakeForesightBoss = {
+    id: 'ossuary_executioner',
+    sectorId: 'outer_nave',
+    tier: 'warden',
+    elo: 1350,
+    styleProfile: 'relentless',
+    rewards: { slay: { foresightShard: 1 } }
+  };
+  const f1 = applyCryptVictoryProgression(baseState, {
+    sectorId: 'outer_nave',
+    nodeId: 'ossuary_executioner',
+    bossOverride: fakeForesightBoss,
+    playerColor: 'w'
+  });
+  assert.equal(f1.nextState.foresightMaxCharges, 2);
+  assert.equal(f1.summary.foresightShardGained, 1);
+  // Cap at 3
+  const fCap = applyCryptVictoryProgression({ ...baseState, foresightMaxCharges: 3 }, {
+    sectorId: 'outer_nave',
+    nodeId: 'ossuary_executioner',
+    bossOverride: fakeForesightBoss,
+    playerColor: 'w'
+  });
+  assert.equal(fCap.nextState.foresightMaxCharges, 3);
+  assert.equal(fCap.summary.foresightShardGained, 0);
+
+  // Loot card hygiene
+  const mwRewards = resolveBossRewardsList(getBoss('mirror_wraith'), baseState, 'en');
+  assert.equal(mwRewards.some((r) => r.kind === 'badge'), false, 'Boss loot preview must never render achievement badges');
+  assert.equal(mwRewards.length, 1);
+  assert.equal(mwRewards[0].id, 'board_cathedral_slate');
+  assert.deepEqual(resolveBossRewardsList({ id: 'opener', rewards: { slay: {} } }, baseState, 'en'), []);
+
+  // Veil of Shadows briefing/config Shadow Rematch honesty:
+  // - firstClearColor === 'b' (e.g., ashen_ambush): Shadow needs White, impossible under Veil -> hide toggle & isShadow=false
+  // - firstClearColor === 'w': Shadow needs Black, guaranteed under Veil -> hide toggle & isShadow=true
+  const { resolveBriefingShadowUiState } = await importChesscrypt('campaign/map-view.js');
+  const blackFirstMastery = { slain: true, shadow: false, firstClearColor: 'b' };
+  const whiteFirstMastery = { slain: true, shadow: false, firstClearColor: 'w' };
+
+  assert.deepEqual(resolveBriefingShadowUiState(blackFirstMastery, 'veil_of_shadows', 'shadow'), {
+    needsShadow: true,
+    showModeToggle: false,
+    isShadow: false
+  });
+  assert.deepEqual(resolveBriefingShadowUiState(whiteFirstMastery, 'veil_of_shadows', 'challenge'), {
+    needsShadow: true,
+    showModeToggle: false,
+    isShadow: true
+  });
+  assert.deepEqual(resolveBriefingShadowUiState(blackFirstMastery, null, 'shadow'), {
+    needsShadow: true,
+    showModeToggle: true,
+    isShadow: true
+  });
+
+  const ambushVeilCfg = buildCryptEncounterConfig(
+    getBoss('ashen_ambush'),
+    {
+      unlockedRelics: ['hourglass', 'veil_of_shadows'],
+      equippedRelics: ['hourglass', null, null],
+      equippedCursedSeal: 'veil_of_shadows',
+      nodeMastery: { ashen_ambush: blackFirstMastery }
+    },
+    { shadowRematch: true }
+  );
+  assert.equal(ambushVeilCfg.playerColor, 'b');
+  assert.equal(ambushVeilCfg.isShadowRematch, false, 'Veil of Shadows must not mark Black-first node as Shadow Rematch');
+
+  const whiteVeilCfg = buildCryptEncounterConfig(
+    getBoss('hollow_pawn'),
+    {
+      unlockedRelics: ['hourglass', 'veil_of_shadows'],
+      equippedRelics: ['hourglass', null, null],
+      equippedCursedSeal: 'veil_of_shadows',
+      nodeMastery: { hollow_pawn: whiteFirstMastery }
+    },
+    { shadowRematch: false }
+  );
+  assert.equal(whiteVeilCfg.playerColor, 'b');
+  assert.equal(whiteVeilCfg.isShadowRematch, true, 'Veil of Shadows forcing Black on White-first node legitimately counts as Shadow');
+});
+
+suite.test('Curated startFen Side Crypts: unified turn check, Shadow flip, veil_of_shadows, rewind guard & PGN SetUp/FEN', async () => {
+  const { Chess } = await importChesscrypt('chess.js');
+  const { buildCryptEncounterConfig } = await importChesscrypt('campaign/map-view.js');
+  const { getMinPlayerDecisionPly, buildCryptPgnEventHeader } = await importChesscrypt('campaign/loadout-ui.js');
+
+  const drownedStartFen = '2r2k2/p4p1p/1p2b1p1/8/8/P4NP1/1P3P1P/3R1K2 w - - 0 24';
+  const sideBoss = {
+    id: 'drowned_endgame',
+    sectorId: 'sunken_vault',
+    tier: 'side_crypt',
+    elo: 1550,
+    aiMode: 'maia',
+    styleProfile: 'steadfast',
+    colorBias: 'w',
+    startFen: drownedStartFen,
+    openingBook: []
+  };
+
+  const stateWithVeil = {
+    unlockedRelics: ['hourglass', 'veil_of_shadows'],
+    equippedRelics: ['hourglass', null, null],
+    equippedCursedSeal: null,
+    foresightMaxCharges: 2,
+    nodeMastery: {
+      drowned_endgame: { slain: true, shadow: false, pure: false, firstClearColor: 'w' }
+    }
+  };
+
+  // 1. Normal initial clear (White to move, player is White -> player moves first, minDecisionPly = 0)
+  const normalCfg = buildCryptEncounterConfig(sideBoss, { ...stateWithVeil, nodeMastery: {} });
+  const c1 = new Chess(normalCfg.startFen);
+  assert.equal(normalCfg.startFen, drownedStartFen);
+  assert.equal(normalCfg.playerColor, 'w');
+  assert.equal(c1.turn !== normalCfg.playerColor, false, 'Player moves first on normal White startFen');
+  assert.equal(getMinPlayerDecisionPly(normalCfg.startFen, normalCfg.playerColor), 0);
+
+  // 2. Shadow Rematch flip (White to move, player is Black -> boss moves first, minDecisionPly = 1)
+  const shadowCfg = buildCryptEncounterConfig(sideBoss, stateWithVeil, { shadowRematch: true });
+  const c2 = new Chess(shadowCfg.startFen);
+  assert.equal(shadowCfg.playerColor, 'b');
+  assert.equal(c2.turn !== shadowCfg.playerColor, true, 'Unified turn check triggers boss first move on Shadow flip');
+  assert.equal(getMinPlayerDecisionPly(shadowCfg.startFen, shadowCfg.playerColor), 1);
+
+  // 3. Veil of Shadows forcing Black on White-to-move startFen -> boss moves first, minDecisionPly = 1
+  const veilCfg = buildCryptEncounterConfig(sideBoss, {
+    ...stateWithVeil,
+    nodeMastery: {},
+    equippedCursedSeal: 'veil_of_shadows'
+  });
+  const c3 = new Chess(veilCfg.startFen);
+  assert.equal(veilCfg.playerColor, 'b');
+  assert.equal(c3.turn !== veilCfg.playerColor, true, 'Unified turn check triggers boss first move under veil_of_shadows');
+  assert.equal(getMinPlayerDecisionPly(veilCfg.startFen, veilCfg.playerColor), 1);
+
+  // 4. PGN export emits [SetUp "1"], [FEN "..."], and Cursed Seal [Event]
+  assert.ok(c3.moveUci('f1e2'));
+  const pgn = c3.pgn({ Event: buildCryptPgnEventHeader('veil_of_shadows') });
+  assert.ok(pgn.includes('[Event "Chess Crypt (Veil of Shadows)"]'));
+  assert.ok(pgn.includes('[SetUp "1"]'));
+  assert.ok(pgn.includes(`[FEN "${drownedStartFen}"]`));
+});
+
+suite.test('Dread Bell null-move mate-threat probe & Censer of Focus 6-clean-move Foresight restore', async () => {
+  const {
+    buildNullMoveFen,
+    shouldTollDreadBell,
+    evaluateFocusCensorStep
+  } = await importChesscrypt('campaign/loadout-ui.js');
+
+  // 1. buildNullMoveFen flips side-to-move and clears en-passant square to '-'
+  const withEp = 'rnbqkbnr/ppp1pppp/8/3pP3/8/8/PPPP1PPP/RNBQKBNR w KQkq d6 0 3';
+  assert.equal(
+    buildNullMoveFen(withEp),
+    'rnbqkbnr/ppp1pppp/8/3pP3/8/8/PPPP1PPP/RNBQKBNR b KQkq - 0 3'
+  );
+
+  // 2. Dread Bell: tolls on !inCheck() null-move mate threat <= 3
+  const bellLoadout = ['hourglass', 'dread_bell', null];
+  const threat = shouldTollDreadBell({
+    inCrypt: true,
+    loadout: bellLoadout,
+    inCheck: false,
+    evalPlayer: { cp: 0, mate: null },
+    nullMoveBossEval: { cp: null, mate: 2 }
+  });
+  assert.equal(threat.toll, true);
+  assert.equal(threat.kind, 'threat');
+  assert.equal(threat.mateIn, 2);
+
+  // Does NOT use null-move threat when already inCheck() (illegal null-move) unless unavoidable mate looms
+  const inCheckSafe = shouldTollDreadBell({
+    inCrypt: true,
+    loadout: bellLoadout,
+    inCheck: true,
+    evalPlayer: { cp: -50, mate: null },
+    nullMoveBossEval: { cp: null, mate: 1 }
+  });
+  assert.equal(inCheckSafe.toll, false);
+
+  // Tolls on unavoidable mate <= 3 even when inCheck()
+  const unavoidable = shouldTollDreadBell({
+    inCrypt: true,
+    loadout: bellLoadout,
+    inCheck: true,
+    evalPlayer: { cp: null, mate: -3 },
+    nullMoveBossEval: null
+  });
+  assert.equal(unavoidable.toll, true);
+  assert.equal(unavoidable.kind, 'unavoidable');
+  assert.equal(unavoidable.mateIn, 3);
+
+  // Does NOT toll on mate-in-4 (> 3) or when unequipped
+  assert.equal(
+    shouldTollDreadBell({
+      inCrypt: true,
+      loadout: bellLoadout,
+      inCheck: false,
+      evalPlayer: { cp: 0, mate: null },
+      nullMoveBossEval: { cp: null, mate: 4 }
+    }).toll,
+    false
+  );
+  assert.equal(
+    shouldTollDreadBell({
+      inCrypt: true,
+      loadout: ['hourglass', null, null],
+      inCheck: false,
+      evalPlayer: { cp: null, mate: -1 }
+    }).toll,
+    false
+  );
+
+  // 3. Censer of Focus: ignores clean moves before spending Foresight, triggers at 6th clean move once per fight
+  const fcLoadout = ['hourglass', 'three_omens', 'focus_censor'];
+  const beforeSpend = evaluateFocusCensorStep({
+    inCrypt: true,
+    loadout: fcLoadout,
+    focusCensorUsed: false,
+    focusCensorStreak: 0,
+    foresightSpent: 0,
+    foresightLeft: 2,
+    foresightCap: 2
+  });
+  assert.equal(beforeSpend.triggered, false);
+  assert.equal(beforeSpend.nextStreak, 0);
+
+  let streak = 0;
+  let used = false;
+  for (let i = 1; i <= 5; i++) {
+    const step = evaluateFocusCensorStep({
+      inCrypt: true,
+      loadout: fcLoadout,
+      focusCensorUsed: used,
+      focusCensorStreak: streak,
+      foresightSpent: 1,
+      foresightLeft: 1,
+      foresightCap: 2
+    });
+    assert.equal(step.triggered, false);
+    assert.equal(step.nextStreak, i);
+    streak = step.nextStreak;
+    used = step.nextUsed;
+  }
+
+  // 6th consecutive clean move triggers +1 restore!
+  const sixth = evaluateFocusCensorStep({
+    inCrypt: true,
+    loadout: fcLoadout,
+    focusCensorUsed: used,
+    focusCensorStreak: streak,
+    foresightSpent: 1,
+    foresightLeft: 1,
+    foresightCap: 2
+  });
+  assert.equal(sixth.triggered, true);
+  assert.equal(sixth.restored, 1);
+  assert.equal(sixth.nextUsed, true);
+  assert.equal(sixth.nextStreak, 0);
+
+  // Max once per fight — never triggers a second time
+  const afterUsed = evaluateFocusCensorStep({
+    inCrypt: true,
+    loadout: fcLoadout,
+    focusCensorUsed: true,
+    focusCensorStreak: 5,
+    foresightSpent: 2,
+    foresightLeft: 0,
+    foresightCap: 2
+  });
+  assert.equal(afterUsed.triggered, false);
+  assert.equal(afterUsed.restored, 0);
 });
 
 export const run = suite.run;

@@ -267,6 +267,98 @@ suite.test('every openingBook line in data/bosses.js and campaign/habit-profiler
   assert.ok(checkedCount >= 80, `Expected >= 80 legal book checks, ran ${checkedCount}`);
 });
 
+suite.test('multi-sector unlockRequirement gating, active-run sector auto-selection & boss loot hygiene', async () => {
+  const { isSectorUnlocked, isNodeUnlocked, resolveActiveSectorId } = await importChesscrypt('data/sectors.js');
+  const { BOSSES } = await importChesscrypt('data/bosses.js');
+
+  const mockSectors = {
+    outer_nave: {
+      id: 'outer_nave',
+      unlockRequirement: null,
+      startingNodes: ['hollow_pawn'],
+      nodes: [{ id: 'hollow_pawn' }],
+      edges: []
+    },
+    ossuary: {
+      id: 'ossuary',
+      unlockRequirement: { lordSlain: 'mirror_wraith' },
+      startingNodes: ['bone_sentry'],
+      nodes: [{ id: 'bone_sentry' }, { id: 'echo_of_bone' }],
+      edges: [{ from: 'bone_sentry', to: 'echo_of_bone' }]
+    },
+    sunken_vault: {
+      id: 'sunken_vault',
+      unlockRequirement: { lordSlain: 'echo_of_bone' },
+      startingNodes: ['vault_guard'],
+      nodes: [{ id: 'vault_guard' }],
+      edges: []
+    }
+  };
+  const order = ['outer_nave', 'ossuary', 'sunken_vault'];
+
+  // Locked before lord slain
+  assert.equal(isSectorUnlocked('outer_nave', {}, mockSectors), true);
+  assert.equal(isSectorUnlocked('ossuary', { nodeMastery: {} }, mockSectors), false);
+  assert.equal(
+    isSectorUnlocked('ossuary', { nodeMastery: { mirror_wraith: { slain: true } } }, mockSectors),
+    true
+  );
+
+  // isNodeUnlocked MUST enforce isSectorUnlocked even for startingNodes / unlockedNodes
+  assert.equal(
+    isNodeUnlocked('ossuary', 'bone_sentry', ['bone_sentry'], {}, mockSectors),
+    false,
+    'Starting node in a locked sector must NOT be considered unlocked'
+  );
+  assert.equal(
+    isNodeUnlocked('ossuary', 'bone_sentry', [], { mirror_wraith: { slain: true } }, mockSectors),
+    true,
+    'Starting node unlocks once sector unlockRequirement is satisfied'
+  );
+  assert.equal(
+    isNodeUnlocked('unknown_sector', 'hollow_pawn', ['hollow_pawn'], {}, mockSectors),
+    false,
+    'Unknown sectorId must return false instead of falling back to outer_nave'
+  );
+
+  // resolveActiveSectorId refuses locked lastSectorId, auto-selects activeCryptRun.sectorId when
+  // requestedSectorId is null, and preserves explicit requestedSectorId on in-place map re-renders
+  assert.equal(
+    resolveActiveSectorId(
+      { lastSectorId: 'ossuary', nodeMastery: {} },
+      { sectorsMap: mockSectors, sectorOrder: order }
+    ),
+    'outer_nave'
+  );
+  assert.equal(
+    resolveActiveSectorId(
+      {
+        lastSectorId: 'outer_nave',
+        activeCryptRun: { sectorId: 'ossuary', nodeId: 'bone_sentry' },
+        nodeMastery: { mirror_wraith: { slain: true } }
+      },
+      { sectorsMap: mockSectors, sectorOrder: order }
+    ),
+    'ossuary',
+    'Active run sector must be auto-selected when returning to map'
+  );
+  assert.equal(
+    resolveActiveSectorId(
+      {
+        lastSectorId: 'outer_nave',
+        activeCryptRun: { sectorId: 'ossuary', nodeId: 'bone_sentry' },
+        nodeMastery: { mirror_wraith: { slain: true } }
+      },
+      { requestedSectorId: 'outer_nave', sectorsMap: mockSectors, sectorOrder: order }
+    ),
+    'outer_nave',
+    'Explicit requestedSectorId must keep the currently viewed sector on in-place map re-renders'
+  );
+
+  // Boss loot card hygiene: mirror_wraith must NOT carry badgeId in rewards.slay
+  assert.equal(BOSSES.mirror_wraith.rewards?.slay?.badgeId, undefined);
+});
+
 export const run = suite.run;
 if (isMainModule(import.meta.url)) {
   await runStandalone(suite);

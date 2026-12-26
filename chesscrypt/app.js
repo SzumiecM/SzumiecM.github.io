@@ -7,31 +7,39 @@
  */
 
 import { Chess, START_FEN } from './chess.js?v=1';
-import { SoulsBoard } from './board.js?v=51';
+import { SoulsBoard } from './board.js?v=53';
 import { SoulsAudio } from './audio.js?v=8';
 import { computeBossMoveTags } from './maia.js?v=8';
 import { evalForColor, evalWinProb, detectBlunder } from './judge.js?v=9';
-import { SaveStore, STORAGE_KEYS, MAX_IMPORT_BYTES } from './adapters/save-store.js?v=6';
-import { AchievementBus } from './adapters/achievement-bus.js?v=6';
-import { EngineAdapter } from './adapters/engine-adapter.js?v=11';
+import { SaveStore, STORAGE_KEYS, MAX_IMPORT_BYTES } from './adapters/save-store.js?v=7';
+import { AchievementBus } from './adapters/achievement-bus.js?v=7';
+import { EngineAdapter } from './adapters/engine-adapter.js?v=14';
 import { loc } from './data/loc.js?v=1';
-import { isNodeUnlocked } from './data/sectors.js?v=1';
-import { getBoss } from './data/bosses.js?v=2';
-import { getRelic } from './data/relics.js?v=3';
-import { getCosmetic } from './data/cosmetics.js?v=3';
+import { isNodeUnlocked, isSectorUnlocked, resolveActiveSectorId } from './data/sectors.js?v=3';
+import { getBoss } from './data/bosses.js?v=3';
+import { getRelic, isCursedSeal } from './data/relics.js?v=4';
+import { getCosmetic } from './data/cosmetics.js?v=4';
 import {
   CryptMapView,
   buildCryptEncounterConfig,
   applyCryptVictoryProgression
-} from './campaign/map-view.js?v=26';
+} from './campaign/map-view.js?v=29';
 import {
   hasEquippedRelic,
   normalizeEquippedRelics,
+  normalizeEquippedCursedSeal,
+  isRelicSuppressedByCursedSeal,
+  buildCryptPgnEventHeader,
+  buildNullMoveFen,
+  shouldTollDreadBell,
+  evaluateFocusCensorStep,
+  getMinPlayerDecisionPly,
+  FOCUS_CENSOR_TARGET_STREAK,
   canTriggerIroncladSeal,
   generateThreeOmensCandidates,
   isPureCryptVictory,
   createRelicIconSvg
-} from './campaign/loadout-ui.js?v=14';
+} from './campaign/loadout-ui.js?v=16';
 import {
   recordCompletedGame,
   buildMimicCounterPlan
@@ -44,7 +52,7 @@ import {
   renderAppearanceSection,
   renderAppearancePickerPopup,
   renderAchievementsSection
-} from './campaign/trophies-ui.js?v=5';
+} from './campaign/trophies-ui.js?v=8';
 import {
   analyzeBlunder,
   analyzeMissedWin,
@@ -55,7 +63,7 @@ import {
   evaluateRiposteEarned,
   hasImmediateTacticalRefutation,
   formatGameSummaryForClipboard
-} from './explainer.js?v=48';
+} from './explainer.js?v=50';
 import {
   BOSS_ROSTER,
   BOSS_STYLE_IDS,
@@ -71,7 +79,7 @@ import {
   pluralPl,
   pluralEn,
   applyDomTranslations
-} from './i18n.js?v=46';
+} from './i18n.js?v=48';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -260,6 +268,12 @@ class ChesscryptApp {
     this.staggerEvaluatedPly = -1;
     this.staggerRevealTimer = null;
     this.ironcladUsed = false;
+    this.focusCensorUsed = false;
+    this.focusCensorStreak = 0;
+    this.dreadBellActive = false;
+    this.dreadBellPly = null;
+    this.dreadBellMateIn = null;
+    this.dreadBellEvaluatedPly = -1;
     this.cryptRelicsUsed = 0;
     this.riposteTimer = null;
     this.riposteBarTimer = null;
@@ -317,7 +331,9 @@ class ChesscryptApp {
     });
     this.cryptMapView = new CryptMapView(this.dom.cryptShell, {
       onEnterFight: (bossId, opts) => this._handleCryptMapEnterFight(bossId, opts),
-      onChangeLoadout: (nextEquipped) => this._handleCryptLoadoutChange(nextEquipped)
+      onChangeLoadout: (nextEquipped) => this._handleCryptLoadoutChange(nextEquipped),
+      onChangeCursedSeal: (nextSeal) => this._handleCryptCursedSealChange(nextSeal),
+      onSelectSector: (sectorId) => this._handleCryptSectorChange(sectorId)
     });
 
     this._bindUi();
@@ -328,7 +344,7 @@ class ChesscryptApp {
         this._queueBadgeUnlockToast(event);
       }
       if (!this._isInCryptBattle()) {
-        this._renderCryptMap();
+        this._renderCryptMap({ sectorId: this.cryptMapView?.sectorId || null });
       }
     });
     // Backfill any already-earned Sector I milestone badges quietly on first boot
@@ -846,7 +862,19 @@ class ChesscryptApp {
   }
 
   _hasActiveCryptRelic(relicId) {
-    return this._isInCryptBattle() && hasEquippedRelic(this.cryptEncounter?.loadout, relicId);
+    if (!this._isInCryptBattle() || !relicId) return false;
+    if (isCursedSeal(relicId)) {
+      return this.cryptEncounter?.cursedSeal === relicId;
+    }
+    return hasEquippedRelic(this.cryptEncounter?.loadout, relicId);
+  }
+
+  _isVitalityBarVisible() {
+    if (this._getActiveDeathMode() !== 'blunder') return false;
+    if (this._isInCryptBattle() && this.cryptEncounter?.hideVitalityBar && !this.postMortem) {
+      return false;
+    }
+    return true;
   }
 
   _handleCryptLoadoutChange(nextEquipped) {
@@ -854,7 +882,25 @@ class ChesscryptApp {
     const normalized = normalizeEquippedRelics(nextEquipped, cur.unlockedRelics);
     this.campaignState = this.saveStore.saveCampaignState({ equippedRelics: normalized });
     if (this.activeMode === 'crypt' && !this._isInCryptBattle()) {
-      this._renderCryptMap();
+      this._renderCryptMap({ sectorId: this.cryptMapView?.sectorId || null });
+    }
+  }
+
+  _handleCryptCursedSealChange(nextSeal) {
+    const cur = this.saveStore.loadCampaignState();
+    const normalized = normalizeEquippedCursedSeal(nextSeal, cur.unlockedRelics);
+    this.campaignState = this.saveStore.saveCampaignState({ equippedCursedSeal: normalized });
+    if (this.activeMode === 'crypt' && !this._isInCryptBattle()) {
+      this._renderCryptMap({ sectorId: this.cryptMapView?.sectorId || null });
+    }
+  }
+
+  _handleCryptSectorChange(sectorId) {
+    const cur = this.saveStore.loadCampaignState();
+    if (!isSectorUnlocked(sectorId, cur)) return;
+    this.campaignState = this.saveStore.saveCampaignState({ lastSectorId: sectorId });
+    if (this.activeMode === 'crypt' && !this._isInCryptBattle()) {
+      this._renderCryptMap({ sectorId });
     }
   }
 
@@ -989,21 +1035,28 @@ class ChesscryptApp {
         flasksLeft: this.flasksLeft,
         flasksSpent: this.flasksSpent,
         runFlaskCap: this.runFlaskCap,
+        runForesightCap: enc.foresightCap,
         foresightSpent: this.foresightSpent,
         foresightLeft: this.foresightLeft,
         foresightUnlockedFens: Array.from(this.foresightUnlockedFens).slice(-24),
         foresightActiveBanner,
         bossStaggerPly,
         bossStaggerPreWin,
+        dreadBellPly: (!pmSnapshot && this.dreadBellActive && Number.isInteger(this.dreadBellPly)) ? this.dreadBellPly : null,
+        dreadBellMateIn: (!pmSnapshot && this.dreadBellActive && Number.isInteger(this.dreadBellMateIn)) ? this.dreadBellMateIn : null,
         moveEvalLog: this._compactMoveEvalLog(this.moveEvalLog),
         deepLostStreak: this.deepLostStreak,
         bleedOutContinued: Boolean(this.bleedOutContinued),
         ironcladUsed: Boolean(this.ironcladUsed),
+        focusCensorUsed: Boolean(this.focusCensorUsed),
+        focusCensorStreak: Math.max(0, Math.floor(Number(this.focusCensorStreak) || 0)),
         relicsUsed: Math.max(0, Math.floor(Number(this.cryptRelicsUsed) || 0)),
         lastVitalityEval: this.lastVitalityEval
           ? { cp: this.lastVitalityEval.cp ?? null, mate: this.lastVitalityEval.mate ?? null }
           : null,
         loadout: Array.isArray(enc.loadout) ? [...enc.loadout] : ['hourglass', null, null],
+        cursedSeal: enc.cursedSeal || null,
+        isCursed: Boolean(enc.cursedSeal),
         outcomeRecorded: Boolean(enc.outcomeRecorded),
         pausedOnMap: Boolean(pausedOnMap),
         ...(pmSnapshot ? { postMortemSnapshot: pmSnapshot } : {})
@@ -1324,7 +1377,10 @@ class ChesscryptApp {
     this._updateEngineDiagnostics();
     this._renderBossLedger();
     this._syncCrestTierUi();
-    this._renderCryptMap();
+    this._renderCryptMap({ sectorId: this.cryptMapView?.sectorId || null });
+    if (this.dreadBellActive && this.dom.bossStaggerBanner && !this.dom.bossStaggerBanner.classList.contains('hidden')) {
+      this._renderAlertBannerContent('dread_bell');
+    }
     this._updateTurnUi(this._turnUiThinking, this._turnUiCustomKey);
     if (this.postMortem) {
       this._rebuildOpenPostMortem({ resetExpandedForMode: false });
@@ -1762,11 +1818,16 @@ class ChesscryptApp {
 
     const locale = getLocale();
     const loadout = Array.isArray(this.cryptEncounter?.loadout) ? this.cryptEncounter.loadout : [];
+    const cursedSealId = this.cryptEncounter?.cursedSeal || null;
     // Hourglass is already represented by #flaskBadge right beside this cluster
     const nonHourglass = loadout
       .filter((id) => typeof id === 'string' && id !== 'hourglass')
       .map((id) => getRelic(id))
       .filter(Boolean);
+    if (cursedSealId) {
+      const sealObj = getRelic(cursedSealId);
+      if (sealObj) nonHourglass.push(sealObj);
+    }
 
     if (nonHourglass.length === 0) {
       wrap.replaceChildren();
@@ -1787,8 +1848,11 @@ class ChesscryptApp {
 
     const frag = document.createDocumentFragment();
     for (const relic of nonHourglass) {
+      const isSuppressed = isRelicSuppressedByCursedSeal(relic.id, cursedSealId);
       const isSpent =
+        isSuppressed ||
         (relic.id === 'ironclad_seal' && Boolean(this.ironcladUsed)) ||
+        (relic.id === 'focus_censor' && Boolean(this.focusCensorUsed)) ||
         (relic.category === 'omen' && foresightDepleted);
       const isExpanded = this.relicPopoverId === relic.id;
       const btn = document.createElement('button');
@@ -1821,6 +1885,7 @@ class ChesscryptApp {
     const relic = getRelic(relicId);
     if (!relic || !this.dom.battleRelicPopover) return;
     const locale = getLocale();
+    const cursedSealId = this.cryptEncounter?.cursedSeal || null;
 
     if (this.dom.battleRelicPopoverIcon) {
       this.dom.battleRelicPopoverIcon.className = `brp-icon relic-cat--${relic.category} relic-id--${relic.id}`;
@@ -1835,7 +1900,12 @@ class ChesscryptApp {
     if (this.dom.battleRelicPopoverStatus) {
       let statusText = '';
       let isSpent = false;
-      if (relic.id === 'hourglass') {
+      if (isRelicSuppressedByCursedSeal(relic.id, cursedSealId)) {
+        statusText = t('crypt.cursedSuppressedHint');
+        isSpent = true;
+      } else if (relic.category === 'cursed') {
+        statusText = t('crypt.battleRelicStatusCursed');
+      } else if (relic.id === 'hourglass') {
         statusText = t('crypt.battleRelicStatusCharges', {
           left: this.flasksLeft,
           cap: this.runFlaskCap
@@ -1844,6 +1914,16 @@ class ChesscryptApp {
       } else if (relic.id === 'ironclad_seal' && this.ironcladUsed) {
         statusText = t('crypt.battleRelicStatusSpent');
         isSpent = true;
+      } else if (relic.id === 'focus_censor') {
+        if (this.focusCensorUsed) {
+          statusText = t('crypt.battleRelicStatusSpent');
+          isSpent = true;
+        } else if (this.foresightSpent > 0 && this.foresightLeft < this._getActiveForesightCap()) {
+          statusText = t('crypt.battleRelicStatusFocusProgress', {
+            cur: this.focusCensorStreak,
+            target: FOCUS_CENSOR_TARGET_STREAK
+          });
+        }
       } else if (
         relic.category === 'omen' &&
         this._getActiveForesightCap() > 0 &&
@@ -2202,7 +2282,7 @@ class ChesscryptApp {
 
     if (this.dom.vitalityHud) {
       this.dom.vitalityHud.addEventListener('click', () => {
-        if (this._isSimpleMode()) return;
+        if (this._isSimpleMode() || !this._isVitalityBarVisible()) return;
         this.prefs.showVitalityEval = !this.prefs.showVitalityEval;
         this._savePrefs();
         if (this.postMortem) {
@@ -3161,11 +3241,12 @@ class ChesscryptApp {
     this._badgeToastTimer = setTimeout(flushPending, 120);
   }
 
-  _renderCryptMap({ focusNodeId = null } = {}) {
+  _renderCryptMap({ sectorId = null, focusNodeId = null } = {}) {
     if (!this.cryptMapView) return;
     this.campaignState = this.saveStore.loadCampaignState();
+    const resolvedSectorId = resolveActiveSectorId(this.campaignState, { requestedSectorId: sectorId });
     this.cryptMapView.render(this.campaignState, {
-      sectorId: this.campaignState.lastSectorId || 'outer_nave',
+      sectorId: resolvedSectorId,
       focusNodeId
     });
   }
@@ -3212,6 +3293,7 @@ class ChesscryptApp {
     this._pauseTrainerForModeSwitch();
     this._hideMissedWinPill();
     this._clearBossStagger();
+    this._clearDreadBellAlert();
     this._hideRiposteCue();
     this._hideForesightBanner({ keepRevealed: false });
     this._exitPostMortem();
@@ -3243,7 +3325,8 @@ class ChesscryptApp {
     this.cryptEncounter = config;
     this.activeBossStyle = config.bossStyle;
 
-    this.chess.reset();
+    // Support both standard START_FEN and curated Side Crypt startFen
+    this.chess.load(config.startFen || START_FEN);
     this._habitRecordedForRun = false;
     this.cleanMoves = 0;
     this.noHitEligible = true;
@@ -3256,12 +3339,15 @@ class ChesscryptApp {
     this.foresightCache = new Map();
     this.foresightUnlockedFens = new Set();
     this._foresightPending = false;
-    this.evalBeforeBossMove = this.chess.turn !== config.playerColor
+    this.evalBeforeBossMove = (this.chess.turn !== config.playerColor && config.startFen === START_FEN)
       ? { cp: 0, mate: null, ply: 0 }
       : null;
     this.staggerEvaluatedPly = -1;
     this.bossStaggerPreWin = null;
+    this.dreadBellEvaluatedPly = -1;
     this.ironcladUsed = false;
+    this.focusCensorUsed = false;
+    this.focusCensorStreak = 0;
     this.cryptRelicsUsed = 0;
     this.baselineFen = null;
     this.baselinePromise = null;
@@ -3331,11 +3417,13 @@ class ChesscryptApp {
       this._pauseTrainerForModeSwitch();
       this._hideMissedWinPill();
       this._clearBossStagger();
+      this._clearDreadBellAlert();
       this._hideRiposteCue();
       this._hideForesightBanner({ keepRevealed: false });
       this._exitPostMortem();
 
-      this.chess.load(saved.startFen || START_FEN);
+      const restoredStartFen = saved.startFen || boss.startFen || START_FEN;
+      this.chess.load(restoredStartFen);
       const savedMoves = Array.isArray(saved.moves) ? saved.moves : [];
       for (const uci of savedMoves) {
         if (!this.chess.moveUci(uci)) throw new Error('Bad saved Crypt move');
@@ -3347,29 +3435,49 @@ class ChesscryptApp {
         return false;
       }
 
-      const playerColor = saved.playerColor === 'b' ? 'b' : 'w';
+      const restoredCursedSeal = normalizeEquippedCursedSeal(
+        saved.cursedSeal,
+        this.campaignState?.unlockedRelics
+      );
+      const playerColor = restoredCursedSeal === 'veil_of_shadows'
+        ? 'b'
+        : (saved.playerColor === 'b' ? 'b' : 'w');
       const restoredLoadout = normalizeEquippedRelics(
         Array.isArray(saved.loadout) ? saved.loadout : this.campaignState?.equippedRelics,
         this.campaignState?.unlockedRelics
       );
       const hasHourglass = hasEquippedRelic(restoredLoadout, 'hourglass');
       const savedRunCap = Number(saved.runFlaskCap);
-      const defaultFlaskCap = hasHourglass
-        ? Math.max(1, Number(this.campaignState?.flaskMaxCharges) || 1)
-        : 0;
-      const flaskCap = hasHourglass
-        ? (Number.isFinite(savedRunCap) && savedRunCap >= 1 && savedRunCap <= 4
-          ? Math.floor(savedRunCap)
-          : defaultFlaskCap)
-        : 0;
+      const defaultFlaskCap = restoredCursedSeal === 'iron_vow'
+        ? 0
+        : (hasHourglass ? Math.max(1, Number(this.campaignState?.flaskMaxCharges) || 1) : 0);
+      const flaskCap = restoredCursedSeal === 'iron_vow'
+        ? 0
+        : (hasHourglass
+          ? (Number.isFinite(savedRunCap) && savedRunCap >= 1 && savedRunCap <= 4
+            ? Math.floor(savedRunCap)
+            : defaultFlaskCap)
+          : 0);
+
+      const savedFCap = Number(saved.runForesightCap);
+      const defaultFCap = restoredCursedSeal
+        ? 0
+        : Math.max(1, Math.min(3, Number(this.campaignState?.foresightMaxCharges) || 1));
+      const foresightCap = restoredCursedSeal
+        ? 0
+        : (Number.isFinite(savedFCap) && savedFCap >= 0 && savedFCap <= 3
+          ? Math.floor(savedFCap)
+          : defaultFCap);
 
       const isMimic = Boolean(boss.isMimic || boss.aiMode === 'mimic');
       const mimicPlan = isMimic
         ? buildMimicCounterPlan(this.campaignState?.habitProfile, playerColor, getLocale())
         : null;
-      const effectiveOpeningBook = mimicPlan?.openingCounterBook?.length
-        ? mimicPlan.openingCounterBook
-        : (Array.isArray(boss.openingBook) ? boss.openingBook : null);
+      const effectiveOpeningBook = restoredStartFen !== START_FEN
+        ? null
+        : (mimicPlan?.openingCounterBook?.length
+          ? mimicPlan.openingCounterBook
+          : (Array.isArray(boss.openingBook) && boss.openingBook.length > 0 ? boss.openingBook : null));
       const effectiveBossStyle = mimicPlan?.styleOverrides?.bossStyle || boss.styleProfile;
 
       this.activeMode = 'crypt';
@@ -3379,6 +3487,7 @@ class ChesscryptApp {
         sectorId: saved.sectorId || boss.sectorId || 'outer_nave',
         nodeId: boss.id,
         boss,
+        startFen: restoredStartFen,
         bossElo: boss.elo,
         bossStyle: effectiveBossStyle,
         openingBook: effectiveOpeningBook,
@@ -3387,9 +3496,13 @@ class ChesscryptApp {
         styleOverrides: mimicPlan?.styleOverrides || null,
         playerColor,
         isShadowRematch: Boolean(saved.isShadowRematch),
+        cursedSeal: restoredCursedSeal,
+        isCursed: Boolean(restoredCursedSeal),
+        hideVitalityBar: restoredCursedSeal === 'veil_of_shadows',
+        disableIronclad: restoredCursedSeal === 'iron_vow',
         deathMode: 'blunder',
         flaskCap,
-        foresightCap: 1,
+        foresightCap,
         bossStagger: hasEquippedRelic(restoredLoadout, 'seekers_lens'),
         showThreat: false,
         loadout: restoredLoadout,
@@ -3408,7 +3521,12 @@ class ChesscryptApp {
       this.foresightSpent = Number.isFinite(savedForesightSpent) && savedForesightSpent >= 0
         ? Math.floor(savedForesightSpent)
         : 0;
-      this.foresightLeft = Math.max(0, this.cryptEncounter.foresightCap - this.foresightSpent);
+      const savedForesightLeft = Number(saved.foresightLeft);
+      this.foresightLeft = foresightCap <= 0
+        ? 0
+        : (Number.isFinite(savedForesightLeft) && savedForesightLeft >= 0
+          ? Math.min(foresightCap, Math.floor(savedForesightLeft))
+          : Math.max(0, foresightCap - this.foresightSpent));
       this.foresightRevealed = null;
       this.foresightCache = new Map();
       this.foresightUnlockedFens = new Set(
@@ -3422,7 +3540,16 @@ class ChesscryptApp {
       this.bossStaggerPly = null;
       this.bossStaggerPreWin = null;
       this.staggerEvaluatedPly = -1;
+      this.dreadBellActive = false;
+      this.dreadBellPly = null;
+      this.dreadBellMateIn = null;
+      this.dreadBellEvaluatedPly = -1;
       this.ironcladUsed = Boolean(saved.ironcladUsed);
+      this.focusCensorUsed = Boolean(saved.focusCensorUsed);
+      const restoredFcStreak = Number(saved.focusCensorStreak);
+      this.focusCensorStreak = Number.isFinite(restoredFcStreak) && restoredFcStreak > 0
+        ? Math.floor(restoredFcStreak)
+        : 0;
       const restoredRelicsUsed = Number(saved.relicsUsed);
       this.cryptRelicsUsed = Number.isFinite(restoredRelicsUsed) && restoredRelicsUsed > 0
         ? Math.floor(restoredRelicsUsed)
@@ -3544,6 +3671,21 @@ class ChesscryptApp {
         this._setBossStaggered({ ply: this.chess.history.length, preWin: savedPreWin, silent: true });
       }
 
+      if (
+        !this.chess.isGameOver() &&
+        this.chess.turn === playerColor &&
+        this._hasActiveCryptRelic('dread_bell') &&
+        Number.isInteger(saved.dreadBellPly) &&
+        saved.dreadBellPly === this.chess.history.length
+      ) {
+        this.dreadBellEvaluatedPly = this.chess.history.length;
+        this._setDreadBellAlert({
+          ply: this.chess.history.length,
+          mateIn: Number.isInteger(saved.dreadBellMateIn) ? saved.dreadBellMateIn : null,
+          silent: true
+        });
+      }
+
       this._applyPrefsToUi();
       this._syncBoard();
       this._syncLiveBoardOverlays();
@@ -3597,16 +3739,18 @@ class ChesscryptApp {
 
     this._hideMissedWinPill();
     this._clearBossStagger();
+    this._clearDreadBellAlert();
     this._hideRiposteCue();
     this._hideForesightBanner({ keepRevealed: false });
     this._exitPostMortem();
 
+    const prevSectorId = this.cryptEncounter?.sectorId || null;
     this.cryptEncounter = null;
     this.activeMode = 'crypt';
     this.campaignState = this.saveStore.saveCampaignState(
       isFinished
-        ? { activeMode: 'crypt', activeCryptRun: null }
-        : { activeMode: 'crypt' }
+        ? { activeMode: 'crypt', activeCryptRun: null, ...(prevSectorId ? { lastSectorId: prevSectorId } : {}) }
+        : { activeMode: 'crypt', ...(prevSectorId ? { lastSectorId: prevSectorId } : {}) }
     );
 
     document.documentElement.dataset.mode = 'crypt';
@@ -3640,7 +3784,8 @@ class ChesscryptApp {
       relicsUsed: this.cryptRelicsUsed,
       cleanMoves: this.cleanMoves,
       judgeReady: this.engine.isJudgeReady(),
-      isShadowRematch: enc.isShadowRematch
+      isShadowRematch: enc.isShadowRematch,
+      cursedSeal: enc.cursedSeal || null
     });
     if (!summary) return null;
 
@@ -3648,8 +3793,13 @@ class ChesscryptApp {
       unlockedNodes: nextState.unlockedNodes,
       nodeMastery: nextState.nodeMastery,
       flaskMaxCharges: nextState.flaskMaxCharges,
+      foresightMaxCharges: nextState.foresightMaxCharges,
       unlockedRelics: nextState.unlockedRelics,
-      unlockedCosmetics: nextState.unlockedCosmetics
+      unlockedCosmetics: nextState.unlockedCosmetics,
+      cursedWins: nextState.cursedWins,
+      cursedPureWins: nextState.cursedPureWins,
+      cursedSealWins: nextState.cursedSealWins,
+      ironVowLordsSlain: nextState.ironVowLordsSlain
     });
 
     const qualifiedBadges = new Set([
@@ -3670,6 +3820,9 @@ class ChesscryptApp {
     const parts = [];
     if (summary.flaskShardGained > 0) {
       parts.push(t('crypt.toastShard', { n: summary.flaskShardGained, cap: summary.flaskMaxCharges }));
+    }
+    if (summary.foresightShardGained > 0) {
+      parts.push(t('crypt.toastForesightShard', { n: summary.foresightShardGained, cap: summary.foresightMaxCharges }));
     }
     for (const rId of summary.newlyUnlockedRelics) {
       const r = getRelic(rId);
@@ -4211,7 +4364,8 @@ class ChesscryptApp {
           inCrypt: this._isInCryptBattle(),
           loadout: this.cryptEncounter?.loadout,
           ironcladUsed: this.ironcladUsed,
-          verdict: c.verdict
+          verdict: c.verdict,
+          isCursed: Boolean(this.cryptEncounter?.disableIronclad || this.cryptEncounter?.cursedSeal === 'iron_vow')
         })
       );
 
@@ -4729,6 +4883,10 @@ class ChesscryptApp {
     this.staggerEvaluatedPly = -1;
     this.bossStaggerPreWin = null;
     this.ironcladUsed = false;
+    this.focusCensorUsed = false;
+    this.focusCensorStreak = 0;
+    this._clearDreadBellAlert();
+    this.dreadBellEvaluatedPly = -1;
     this.cryptRelicsUsed = 0;
     this.baselineFen = null;
     this.baselinePromise = null;
@@ -4855,9 +5013,11 @@ class ChesscryptApp {
   _canManualUndo() {
     if (this.overlayActive || this.postMortem || this.chess.isGameOver()) return false;
     if (!this._hasFlaskAvailable()) return false;
-    return this.chess.turn === this._getActivePlayerColor()
-      ? this.chess.history.length >= 2
-      : this.chess.history.length >= 1;
+    const playerColor = this._getActivePlayerColor();
+    const minPly = getMinPlayerDecisionPly(this.chess.startFen, playerColor);
+    return this.chess.turn === playerColor
+      ? this.chess.history.length >= minPly + 2
+      : this.chess.history.length >= minPly + 1;
   }
 
   _hasForesightAvailable() {
@@ -4888,7 +5048,7 @@ class ChesscryptApp {
     if (cap === 0) return;
     this.foresightSpent++;
     if (cap > 0) {
-      this.foresightLeft = Math.max(0, cap - this.foresightSpent);
+      this.foresightLeft = Math.max(0, this.foresightLeft - 1);
     }
   }
 
@@ -5179,10 +5339,66 @@ class ChesscryptApp {
     this._presentBossStaggerVisual({ silent });
   }
 
+  _renderAlertBannerContent(mode = 'stagger') {
+    const banner = this.dom.bossStaggerBanner;
+    if (!banner) return;
+    const sigil = banner.querySelector('.stagger-sigil');
+    const badge = banner.querySelector('.stagger-badge');
+    const prompt = banner.querySelector('.stagger-prompt');
+    if (mode === 'dread_bell') {
+      banner.classList.add('is-dread-bell');
+      banner.setAttribute('aria-label', t('dreadBell.aria'));
+      if (sigil) sigil.textContent = '⚠';
+      if (badge) badge.textContent = t('dreadBell.badge');
+      if (prompt) prompt.textContent = t('dreadBell.prompt');
+    } else {
+      banner.classList.remove('is-dread-bell');
+      banner.setAttribute('aria-label', t('stagger.aria'));
+      if (sigil) sigil.textContent = '✦';
+      if (badge) badge.textContent = t('stagger.badge');
+      if (prompt) prompt.textContent = t('stagger.prompt');
+    }
+  }
+
+  _setDreadBellAlert({ ply, mateIn = null, silent = false } = {}) {
+    if (!this._hasActiveCryptRelic('dread_bell') || this.overlayActive || this.postMortem) return;
+    this.dreadBellActive = true;
+    this.dreadBellPly = ply;
+    this.dreadBellMateIn = mateIn;
+    if (!silent) {
+      this.cryptRelicsUsed = (this.cryptRelicsUsed || 0) + 1;
+      this._syncFlawlessBadge();
+      this._saveActiveRun();
+    }
+    this._hideRiposteCue();
+    this._renderAlertBannerContent('dread_bell');
+    this.dom.bossStaggerBanner?.classList.remove('hidden');
+    if (!silent) {
+      this._playAudio('playCheck');
+    }
+  }
+
+  _clearDreadBellAlert() {
+    const wasActive = this.dreadBellActive;
+    this.dreadBellActive = false;
+    this.dreadBellPly = null;
+    this.dreadBellMateIn = null;
+    if (wasActive) {
+      if (this.bossStaggered && this._isBossStaggerEnabled() && !this.overlayActive && !this.postMortem) {
+        this._renderAlertBannerContent('stagger');
+      } else {
+        this.dom.bossStaggerBanner?.classList.remove('is-dread-bell');
+        this.dom.bossStaggerBanner?.classList.add('hidden');
+      }
+    }
+  }
+
   _presentBossStaggerVisual({ silent = false } = {}) {
     if (!this._isBossStaggerEnabled() || this.overlayActive || this.postMortem || !this.bossStaggered) return;
+    if (this.dreadBellActive) return; // Urgent mate-threat warning takes priority over Stagger banner
     this._hideRiposteCue();
     this.dom.bossBar?.classList.add('is-staggered');
+    this._renderAlertBannerContent('stagger');
     this.dom.bossStaggerBanner?.classList.remove('hidden');
     if (this.foresightRevealed) {
       this._renderForesightBannerText();
@@ -5199,7 +5415,9 @@ class ChesscryptApp {
     this.bossStaggerPly = null;
     this.bossStaggerPreWin = null;
     this.dom.bossBar?.classList.remove('is-staggered');
-    this.dom.bossStaggerBanner?.classList.add('hidden');
+    if (!this.dreadBellActive) {
+      this.dom.bossStaggerBanner?.classList.add('hidden');
+    }
   }
 
   _triggerRiposteCue() {
@@ -5276,13 +5494,13 @@ class ChesscryptApp {
     this._turnUiThinking = Boolean(thinking);
     this._turnUiCustomKey = customKey || null;
 
-    const isSouls = this._getActiveDeathMode() === 'blunder';
+    const showVitality = this._isVitalityBarVisible();
     this._syncFlawlessBadge();
     if (this.dom.vitalityHud) {
-      this.dom.vitalityHud.classList.toggle('hidden', !isSouls);
+      this.dom.vitalityHud.classList.toggle('hidden', !showVitality);
     }
-    this.dom.boardFrame?.classList.toggle('no-vitality', !isSouls);
-    this.dom.appShell?.classList.toggle('no-vitality', !isSouls);
+    this.dom.boardFrame?.classList.toggle('no-vitality', !showVitality);
+    this.dom.appShell?.classList.toggle('no-vitality', !showVitality);
 
     if (this.postMortem) {
       // Replay status is shown on the attached board-frame banner rather than a vague header pill
@@ -5343,7 +5561,7 @@ class ChesscryptApp {
     const fill = this.dom.vitalityFill;
     if (!hud || !bar || !fill) return;
 
-    const show = this._getActiveDeathMode() === 'blunder';
+    const show = this._isVitalityBarVisible();
     hud.classList.toggle('hidden', !show);
     hud.classList.remove('state-strong', 'state-wounded', 'state-critical');
 
@@ -5490,6 +5708,54 @@ class ChesscryptApp {
             this._setBossStaggered({ ply, preWin });
           }
         }
+
+        // Dread Bell (Phase 3 Intel Relic): run ONLY on player's turn when equipped.
+        // Tolls on unavoidable mate <= 3 OR fast depth-7 null-move mate threat <= 3 when !inCheck().
+        if (
+          this._hasActiveCryptRelic('dread_bell') &&
+          this.dreadBellEvaluatedPly !== ply
+        ) {
+          this.dreadBellEvaluatedPly = ply;
+          const inCheckNow = this.chess.inCheck();
+          const directCheck = shouldTollDreadBell({
+            inCrypt: true,
+            loadout: this.cryptEncounter?.loadout,
+            inCheck: inCheckNow,
+            evalPlayer: evPlayer
+          });
+          if (directCheck.toll) {
+            this._setDreadBellAlert({ ply, mateIn: directCheck.mateIn, silent: false });
+          } else if (!inCheckNow) {
+            const nullFen = buildNullMoveFen(fen);
+            if (nullFen) {
+              this.engine.evaluatePosition(nullFen, { depth: 7, useCache: false })
+                .then((nullRaw) => {
+                  if (
+                    myToken !== this.turnToken ||
+                    this.overlayActive ||
+                    this.postMortem ||
+                    !nullRaw ||
+                    this.chess.fen() !== fen ||
+                    this.chess.turn !== playerColor ||
+                    !this._hasActiveCryptRelic('dread_bell')
+                  ) {
+                    return;
+                  }
+                  const probe = shouldTollDreadBell({
+                    inCrypt: true,
+                    loadout: this.cryptEncounter?.loadout,
+                    inCheck: false,
+                    evalPlayer: evPlayer,
+                    nullMoveBossEval: nullRaw
+                  });
+                  if (probe.toll) {
+                    this._setDreadBellAlert({ ply, mateIn: probe.mateIn, silent: false });
+                  }
+                })
+                .catch(() => {});
+            }
+          }
+        }
       }
     }).catch(() => {});
   }
@@ -5564,6 +5830,7 @@ class ChesscryptApp {
     }
 
     this._clearBossStagger();
+    this._clearDreadBellAlert();
     this._hideRiposteCue();
     this._hideForesightBanner({ keepRevealed: false });
     this._hideMissedWinPill();
@@ -5733,6 +6000,8 @@ class ChesscryptApp {
       if (prevPlayer && currPlayer && !isInaccuracy && !verdict.isMissedWin && !verdict.missedWinDetected) {
         this._recordCleanMove();
       } else {
+        this.focusCensorStreak = 0;
+        if (this._isInCryptBattle()) this._renderBattleRelics();
         this._saveActiveRun();
       }
 
@@ -5793,6 +6062,31 @@ class ChesscryptApp {
           };
         });
       }
+
+      // Censer of Focus (Phase 3 Lifeline Relic): 6 consecutive clean moves after spending
+      // Foresight restores +1 Foresight charge (up to cap, max once per fight).
+      const fcStep = evaluateFocusCensorStep({
+        inCrypt: true,
+        loadout: this.cryptEncounter?.loadout,
+        focusCensorUsed: this.focusCensorUsed,
+        focusCensorStreak: this.focusCensorStreak,
+        foresightSpent: this.foresightSpent,
+        foresightLeft: this.foresightLeft,
+        foresightCap: this.cryptEncounter.foresightCap
+      });
+      this.focusCensorStreak = fcStep.nextStreak;
+      if (fcStep.triggered) {
+        this.focusCensorUsed = true;
+        this.foresightLeft = Math.min(
+          this.cryptEncounter.foresightCap,
+          this.foresightLeft + fcStep.restored
+        );
+        this.cryptRelicsUsed = (this.cryptRelicsUsed || 0) + 1;
+        this._syncFlawlessBadge();
+        this._renderForesightButton();
+        this._showToast(t('crypt.toastFocusCensorRestored'), 3800);
+      }
+      this._renderBattleRelics();
       this._saveActiveRun();
       this._renderStats();
       return;
@@ -5825,7 +6119,11 @@ class ChesscryptApp {
     const engineTag = styleId
       ? (this.engine.isMaiaReady() ? `${bossTitle} (Maia-3 ${boss.elo})` : `${bossTitle} (${boss.elo})`)
       : (this.engine.isMaiaReady() ? `Maia-3 ${boss.elo}` : `${boss.name} (${boss.elo})`);
+    const eventHeader = this._isInCryptBattle()
+      ? buildCryptPgnEventHeader(this.cryptEncounter?.cursedSeal)
+      : 'Chess Crypt';
     return this.chess.pgn({
+      Event: eventHeader,
       White: playerColor === 'w' ? 'Player' : engineTag,
       Black: playerColor === 'b' ? 'Player' : engineTag
     });
@@ -5861,10 +6159,12 @@ class ChesscryptApp {
       inCrypt: this._isInCryptBattle(),
       loadout: this.cryptEncounter?.loadout,
       ironcladUsed: this.ironcladUsed,
-      verdict
+      verdict,
+      isCursed: Boolean(this.cryptEncounter?.disableIronclad || this.cryptEncounter?.cursedSeal === 'iron_vow')
     });
 
     this.noHitEligible = false;
+    this.focusCensorStreak = 0;
     if (!isHeavyHit) {
       this._recordBossDeath();
     }
@@ -7161,15 +7461,20 @@ class ChesscryptApp {
     this.engine.cancelAll();
     this._hideMissedWinPill();
     this._clearBossStagger();
+    this._clearDreadBellAlert();
     this._hideRiposteCue();
     this._hideForesightBanner({ keepRevealed: false });
     this._exitPostMortem();
     this._consumeFlask();
 
+    const playerColor = this._getActivePlayerColor();
+    const minDecisionPly = getMinPlayerDecisionPly(this.chess.startFen, playerColor);
+
     let undone = null;
     if (rewindToPly !== null && this.chess.history.length > rewindToPly) {
-      // Rewind back to just before the chosen turning-point leak
-      while (this.chess.history.length > rewindToPly) {
+      // Rewind back to just before the chosen turning-point leak (clamped to first player decision ply)
+      const safeTarget = Math.max(minDecisionPly, rewindToPly);
+      while (this.chess.history.length > safeTarget) {
         undone = this.chess.undo();
       }
     } else {
@@ -7179,8 +7484,10 @@ class ChesscryptApp {
           this.chess.undo();
         }
       }
-      // Step back 1 ply (the player's move)
-      undone = this.chess.undo();
+      // Step back 1 ply (the player's move) without stepping before first player decision ply
+      if (this.chess.history.length > minDecisionPly) {
+        undone = this.chess.undo();
+      }
     }
 
     // Trim eval log to match rewound history & reset slow-bleed counter
@@ -7192,10 +7499,12 @@ class ChesscryptApp {
 
     this.noHitEligible = false;
     this.cleanMoves = 0;
+    this.focusCensorStreak = 0;
     this.evalBeforeBossMove = (prevLogEval && prevLogEval.plyIndex === this.chess.history.length - 1)
       ? { cp: prevLogEval.currCp ?? null, mate: prevLogEval.currMate ?? null, ply: prevLogEval.plyIndex }
-      : (this.chess.history.length === 1 ? { cp: 0, mate: null, ply: 0 } : null);
+      : (this.chess.history.length === 1 && this.chess.startFen === START_FEN ? { cp: 0, mate: null, ply: 0 } : null);
     this.staggerEvaluatedPly = -1;
+    this.dreadBellEvaluatedPly = -1;
     this.bossStaggerPreWin = null;
     this.baselineFen = null;
     this.baselinePromise = null;
@@ -7216,11 +7525,18 @@ class ChesscryptApp {
       this._playAudio('playRollback');
     }
 
-    this.board.setInteractive(true);
-    this._renderStats();
-    this._updateTurnUi(false);
-    this._primeBaselineEval();
-    this._updateThreatArrow();
+    if (this.chess.turn !== playerColor) {
+      this.board.setInteractive(false);
+      this._renderStats();
+      this._updateTurnUi(false);
+      this._triggerBossTurn();
+    } else {
+      this.board.setInteractive(true);
+      this._renderStats();
+      this._updateTurnUi(false);
+      this._primeBaselineEval();
+      this._updateThreatArrow();
+    }
   }
 
   _handleManualUndo() {
@@ -7232,18 +7548,22 @@ class ChesscryptApp {
     this.engine.cancelAll();
     this._hideMissedWinPill();
     this._clearBossStagger();
+    this._clearDreadBellAlert();
     this._hideRiposteCue();
     this._hideForesightBanner({ keepRevealed: false });
     this._consumeFlask();
 
-    // Undo back to player's turn
-    if (this.chess.turn === this._getActivePlayerColor()) {
+    const playerColor = this._getActivePlayerColor();
+    const minDecisionPly = getMinPlayerDecisionPly(this.chess.startFen, playerColor);
+
+    // Undo back to player's turn without stepping past first player decision ply
+    if (this.chess.turn === playerColor) {
       // Boss already replied -> undo Boss + Player (2 plies)
-      this.chess.undo();
-      this.chess.undo();
+      if (this.chess.history.length > minDecisionPly) this.chess.undo();
+      if (this.chess.history.length > minDecisionPly) this.chess.undo();
     } else {
       // Boss was thinking -> undo Player's move (1 ply)
-      this.chess.undo();
+      if (this.chess.history.length > minDecisionPly) this.chess.undo();
     }
 
     this.moveEvalLog = this.moveEvalLog.filter((e) => e.plyIndex <= this.chess.history.length);
@@ -7254,10 +7574,12 @@ class ChesscryptApp {
 
     this.noHitEligible = false;
     this.cleanMoves = 0;
+    this.focusCensorStreak = 0;
     this.evalBeforeBossMove = (prevLogEval && prevLogEval.plyIndex === this.chess.history.length - 1)
       ? { cp: prevLogEval.currCp ?? null, mate: prevLogEval.currMate ?? null, ply: prevLogEval.plyIndex }
-      : (this.chess.history.length === 1 ? { cp: 0, mate: null, ply: 0 } : null);
+      : (this.chess.history.length === 1 && this.chess.startFen === START_FEN ? { cp: 0, mate: null, ply: 0 } : null);
     this.staggerEvaluatedPly = -1;
+    this.dreadBellEvaluatedPly = -1;
     this.bossStaggerPreWin = null;
     this.baselineFen = null;
     this.baselinePromise = null;
@@ -7265,12 +7587,20 @@ class ChesscryptApp {
     this.board.clearArrows();
     this.board.clearHighlights();
     this._syncBoard();
-    this.board.setInteractive(true);
-    this._renderStats();
-    this._updateTurnUi(false);
-    this._saveActiveRun();
-    this._primeBaselineEval();
-    this._updateThreatArrow();
+    if (this.chess.turn !== playerColor) {
+      this.board.setInteractive(false);
+      this._renderStats();
+      this._updateTurnUi(false);
+      this._saveActiveRun();
+      this._triggerBossTurn();
+    } else {
+      this.board.setInteractive(true);
+      this._renderStats();
+      this._updateTurnUi(false);
+      this._saveActiveRun();
+      this._primeBaselineEval();
+      this._updateThreatArrow();
+    }
   }
 
   _showSplashOverlay({ kind, title, diagnosis, tag = null, promptKey = 'splash.promptBoardHtml', prompt = '' }) {
@@ -7301,6 +7631,7 @@ class ChesscryptApp {
     this.dom.btnResign.disabled = true;
     if (this.dom.btnForesight) this.dom.btnForesight.disabled = true;
     this._clearBossStagger();
+    this._clearDreadBellAlert();
     this._hideRiposteCue();
     this._hideForesightBanner({ keepRevealed: false });
     if (document.activeElement && document.activeElement !== document.body) {

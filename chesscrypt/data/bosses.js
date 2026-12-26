@@ -280,8 +280,7 @@ export const BOSSES = Object.freeze({
     }),
     rewards: Object.freeze({
       slay: Object.freeze({
-        cosmeticId: 'board_cathedral_slate',
-        badgeId: 'outer_nave_cleared'
+        cosmeticId: 'board_cathedral_slate'
       })
     })
   })

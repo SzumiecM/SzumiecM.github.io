@@ -18,11 +18,13 @@ import {
   BOARD_AURA_ORDER,
   getCosmetic,
   getBoardAura
-} from '../data/cosmetics.js?v=3';
+} from '../data/cosmetics.js?v=4';
 import { BADGES, BADGE_ORDER, getBadge } from '../data/badges.js?v=2';
-import { getSector } from '../data/sectors.js?v=1';
-import { computeCrestTier } from '../adapters/achievement-bus.js?v=6';
-import { t, getLocale } from '../i18n.js?v=46';
+import { SECTORS } from '../data/sectors.js?v=3';
+import { BOSSES } from '../data/bosses.js?v=3';
+import { RELICS, CURSED_SEAL_ORDER } from '../data/relics.js?v=4';
+import { computeCrestTier, evaluateCampaignBadges } from '../adapters/achievement-bus.js?v=7';
+import { t, getLocale } from '../i18n.js?v=48';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const VALID_COSMETIC_SLOTS = new Set(['board', 'pieces', 'aura']);
@@ -145,46 +147,37 @@ export function equipCosmeticInState(campaignState, slot, value) {
 }
 
 /**
- * Pure helper: evaluate all 7 Sector I Achievement predicates against campaign mastery state.
- * Matches the exact 7 IDs in `data/badges.js`.
+ * Pure helper: evaluate all campaign achievement predicates against active registries.
+ * Seamlessly scales from Sector I (7 badges) to full 4-Sector campaign (19 badges).
+ */
+export function evaluateAllCampaignBadges(campaignState) {
+  return evaluateCampaignBadges(campaignState, {
+    sectors: SECTORS,
+    bosses: BOSSES,
+    relics: RELICS,
+    badges: BADGES
+  });
+}
+
+/**
+ * Backward-compatible alias for Sector I & multi-sector badge evaluation.
  */
 export function evaluateSectorOneBadges(campaignState) {
-  const sector = getSector('outer_nave');
-  const mastery = campaignState?.nodeMastery && typeof campaignState.nodeMastery === 'object'
-    ? campaignState.nodeMastery
-    : {};
+  return evaluateAllCampaignBadges(campaignState);
+}
 
-  let anySlain = false;
-  let anyShadow = false;
-  let anyPure = false;
-  let allTwentyOnePips = sector.nodes.length > 0;
-
-  for (const node of sector.nodes) {
-    const m = mastery[node.id];
-    const slain = Boolean(m?.slain);
-    const shadow = Boolean(m?.shadow);
-    const pure = Boolean(m?.pure);
-    if (slain) anySlain = true;
-    if (shadow) anyShadow = true;
-    if (pure) anyPure = true;
-    if (!slain || !shadow || !pure) {
-      allTwentyOnePips = false;
-    }
-  }
-
-  const sideCryptSlain = Boolean(mastery.ashen_ambush?.slain);
-  const lordSlain = Boolean(mastery[sector.lordNodeId]?.slain);
-
-  const earned = [];
-  if (anySlain) earned.push('first_slay');
-  if (sideCryptSlain) earned.push('side_crypt_cleared');
-  if (anyShadow) earned.push('first_shadow');
-  if (anyPure) earned.push('first_pure');
-  if (lordSlain) earned.push('mimic_defeated');
-  if (lordSlain) earned.push('outer_nave_cleared');
-  if (allTwentyOnePips) earned.push('outer_nave_master');
-
-  return earned.filter((id) => Boolean(BADGES[id]));
+/**
+ * Pure helper: determine whether the quiet Cursed Victories counter should render in the
+ * Trophy Ledger (hidden until the player unlocks a Cursed Seal or earns a Cursed win).
+ */
+export function getCursedVictoriesSummary(campaignState) {
+  const unlockedRelics = Array.isArray(campaignState?.unlockedRelics) ? campaignState.unlockedRelics : [];
+  const hasCursedSeal = CURSED_SEAL_ORDER.some((id) => unlockedRelics.includes(id));
+  const cursedWins = Math.max(0, Math.floor(Number(campaignState?.cursedWins) || 0));
+  return {
+    visible: hasCursedSeal || cursedWins > 0,
+    cursedWins
+  };
 }
 
 /**
@@ -469,6 +462,11 @@ export function renderAppearancePickerPopup(
   list.setAttribute('aria-label', group.title);
 
   for (const item of group.items) {
+    // Hide unachievable future-tier backlights (e.g. abyssal at 10 badges while catalog has < 10)
+    // unless already earned or catalog has enough badges to unlock it.
+    if (slot === 'aura' && !item.isDefault && item.minBadges > BADGE_ORDER.length && unlockedBadgeCount < item.minBadges) {
+      continue;
+    }
     const isOwned = slot === 'aura'
       ? Boolean(item.isDefault || unlockedBadgeCount >= item.minBadges)
       : Boolean(item.isDefault || unlockedCosmetics.has(item.id));
@@ -587,6 +585,24 @@ export function renderAchievementsSection(containerEl, campaignState) {
   }
 
   summary.append(summaryTop, progress, hintEl);
+
+  // Quiet Cursed Victories counter (zero 4th map pip; hidden until a Cursed Seal is unlocked or won)
+  const cursedSummary = getCursedVictoriesSummary(state);
+  if (cursedSummary.visible) {
+    const cursedRow = document.createElement('div');
+    cursedRow.className = 'ach-cursed-row';
+    cursedRow.id = 'achCursedWinsRow';
+    const cursedLabel = document.createElement('span');
+    cursedLabel.className = 'ach-cursed-label';
+    cursedLabel.textContent = t('achievements.cursedVictories');
+    const cursedVal = document.createElement('strong');
+    cursedVal.className = 'ach-cursed-val';
+    cursedVal.id = 'achCursedWinsCount';
+    cursedVal.textContent = String(cursedSummary.cursedWins);
+    cursedRow.append(cursedLabel, cursedVal);
+    summary.append(cursedRow);
+  }
+
   containerEl.append(summary);
 
   // 2. All 7 Sector I Achievements Grid
