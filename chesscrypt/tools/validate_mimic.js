@@ -17,9 +17,22 @@ import {
   countBoardPieces
 } from '../adapters/engine-adapter.js?v=15';
 import { buildMimicCounterPlan } from '../campaign/habit-profiler.js?v=5';
+import { SECTOR_ORDER, SECTORS } from '../data/sectors.js?v=4';
+import { BOSS_ORDER, BOSSES } from '../data/bosses.js?v=4';
 
 const MIMIC_ELO = 1200;
 const SF_EVAL_NODES = 24000;
+const SF_FILTER_NODES = 18000;
+const SF_STARTFEN_NODES = 40000;
+const SIM_MIMIC_HABIT_PROFILE = Object.freeze({
+  games: 6,
+  openingsW: Object.freeze({ 'e4 e5 Nf3 Nc6': 3 }),
+  openingsB: Object.freeze({ 'e4 c5 Nf3 d6': 3 }),
+  castleSide: Object.freeze({ k: 5, q: 0, none: 1 }),
+  avgCastleMove: 6,
+  earlyQueenTradeRate: 0,
+  captureAggressionRate: 0.2
+});
 
 const QUEEN_TRADE_POSITIONS = [
   {
@@ -280,8 +293,10 @@ const dom = {
   sfStatus: document.getElementById('sfStatus'),
   tabMimic: document.getElementById('tabMimic'),
   tabBlunderFilter: document.getElementById('tabBlunderFilter'),
+  tabCampaignBalance: document.getElementById('tabCampaignBalance'),
   panelMimic: document.getElementById('panelMimic'),
   panelBlunderFilter: document.getElementById('panelBlunderFilter'),
+  panelCampaignBalance: document.getElementById('panelCampaignBalance'),
   btnRun: document.getElementById('btnRunMimicEval'),
   btnCopy: document.getElementById('btnCopyReport'),
   progress: document.getElementById('evalProgress'),
@@ -290,6 +305,12 @@ const dom = {
   btnRunFilterCal: document.getElementById('btnRunFilterCal'),
   btnCopyFilterReport: document.getElementById('btnCopyFilterReport'),
   bfProgress: document.getElementById('bfProgress'),
+  cbPlayerEloSelect: document.getElementById('cbPlayerEloSelect'),
+  cbGamesSelect: document.getElementById('cbGamesSelect'),
+  cbMaxPliesSelect: document.getElementById('cbMaxPliesSelect'),
+  btnRunCampaignBalance: document.getElementById('btnRunCampaignBalance'),
+  btnCopyCampaignReport: document.getElementById('btnCopyCampaignReport'),
+  cbProgress: document.getElementById('cbProgress'),
   reportHeading: document.getElementById('reportHeading'),
   output: document.getElementById('reportOutput')
 };
@@ -299,6 +320,15 @@ const judge = new StockfishJudge();
 const adapter = new EngineAdapter({ maia, judge });
 let lastMarkdown = '';
 let lastFilterMarkdown = '';
+let lastCampaignMarkdown = '';
+let activeRunBusy = false;
+
+function setAllRunsBusy(busy) {
+  activeRunBusy = Boolean(busy);
+  if (dom.btnRun) dom.btnRun.disabled = activeRunBusy;
+  if (dom.btnRunFilterCal) dom.btnRunFilterCal.disabled = activeRunBusy;
+  if (dom.btnRunCampaignBalance) dom.btnRunCampaignBalance.disabled = activeRunBusy;
+}
 
 async function ensureEngines() {
   let maiaOk = maia.isReady();
@@ -370,14 +400,15 @@ async function queryDistribution(chess, styleOverrides = null) {
 }
 
 async function runAudit() {
-  dom.btnRun.disabled = true;
+  if (activeRunBusy) return;
+  setAllRunsBusy(true);
   dom.btnCopy.disabled = true;
   dom.output.textContent = 'Booting local Maia-3 5M ONNX + Stockfish 19 WASM workers…';
 
+  try {
   const { maiaOk } = await ensureEngines();
   if (!maiaOk) {
     dom.output.textContent = 'Maia-3 failed to initialize. Serve chesscrypt/ over HTTP with vendor files installed.';
-    dom.btnRun.disabled = false;
     return;
   }
 
@@ -563,13 +594,15 @@ async function runAudit() {
   dom.output.textContent = lastMarkdown;
   dom.progress.textContent = 'Audit complete.';
   dom.btnCopy.disabled = false;
-  dom.btnRun.disabled = false;
+  } finally {
+    setAllRunsBusy(false);
+  }
 }
 
 dom.btnRun.addEventListener('click', () => {
   runAudit().catch((err) => {
     dom.output.textContent = `Audit error: ${err?.message || String(err)}`;
-    dom.btnRun.disabled = false;
+    setAllRunsBusy(false);
   });
 });
 
@@ -584,25 +617,40 @@ dom.btnCopy.addEventListener('click', async () => {
 });
 
 function setActiveTab(tab) {
+  const isMimic = tab === 'mimic';
   const isFilter = tab === 'filter';
-  dom.tabMimic?.classList.toggle('active', !isFilter);
-  dom.tabMimic?.setAttribute('aria-selected', String(!isFilter));
+  const isBalance = tab === 'balance';
+
+  dom.tabMimic?.classList.toggle('active', isMimic);
+  dom.tabMimic?.setAttribute('aria-selected', String(isMimic));
   dom.tabBlunderFilter?.classList.toggle('active', isFilter);
   dom.tabBlunderFilter?.setAttribute('aria-selected', String(isFilter));
-  dom.panelMimic?.classList.toggle('hidden', isFilter);
+  dom.tabCampaignBalance?.classList.toggle('active', isBalance);
+  dom.tabCampaignBalance?.setAttribute('aria-selected', String(isBalance));
+
+  dom.panelMimic?.classList.toggle('hidden', !isMimic);
   dom.panelBlunderFilter?.classList.toggle('hidden', !isFilter);
+  dom.panelCampaignBalance?.classList.toggle('hidden', !isBalance);
+
   if (dom.reportHeading) {
-    dom.reportHeading.textContent = isFilter ? 'Blunder-Filter Calibration Report' : 'Summary Report';
+    dom.reportHeading.textContent = isBalance
+      ? 'Campaign Balance & startFen Report'
+      : isFilter
+        ? 'Blunder-Filter Calibration Report'
+        : 'Summary Report';
   }
-  if (isFilter && lastFilterMarkdown) {
+  if (isBalance && lastCampaignMarkdown) {
+    dom.output.textContent = lastCampaignMarkdown;
+  } else if (isFilter && lastFilterMarkdown) {
     dom.output.textContent = lastFilterMarkdown;
-  } else if (!isFilter && lastMarkdown) {
+  } else if (isMimic && lastMarkdown) {
     dom.output.textContent = lastMarkdown;
   }
 }
 
 dom.tabMimic?.addEventListener('click', () => setActiveTab('mimic'));
 dom.tabBlunderFilter?.addEventListener('click', () => setActiveTab('filter'));
+dom.tabCampaignBalance?.addEventListener('click', () => setActiveTab('balance'));
 
 function makeSeededRng(seed) {
   let s = (seed >>> 0) || 1;
@@ -649,15 +697,15 @@ async function evalMoveDetail(chess, uci) {
 }
 
 async function runBlunderFilterCalibration() {
-  if (!dom.btnRunFilterCal) return;
-  dom.btnRunFilterCal.disabled = true;
+  if (!dom.btnRunFilterCal || activeRunBusy) return;
+  setAllRunsBusy(true);
   if (dom.btnCopyFilterReport) dom.btnCopyFilterReport.disabled = true;
   dom.output.textContent = 'Booting local Maia-3 5M ONNX + Stockfish 19 WASM workers…';
 
+  try {
   const { maiaOk, sfOk } = await ensureEngines();
   if (!maiaOk || !sfOk) {
     dom.output.textContent = 'Both Maia-3 and Stockfish 19 must be ready to run Blunder-Filter Calibration.';
-    dom.btnRunFilterCal.disabled = false;
     return;
   }
 
@@ -824,13 +872,15 @@ async function runBlunderFilterCalibration() {
   dom.output.textContent = lastFilterMarkdown;
   if (dom.bfProgress) dom.bfProgress.textContent = 'Calibration complete.';
   if (dom.btnCopyFilterReport) dom.btnCopyFilterReport.disabled = false;
-  dom.btnRunFilterCal.disabled = false;
+  } finally {
+    setAllRunsBusy(false);
+  }
 }
 
 dom.btnRunFilterCal?.addEventListener('click', () => {
   runBlunderFilterCalibration().catch((err) => {
     dom.output.textContent = `Calibration error: ${err?.message || String(err)}`;
-    dom.btnRunFilterCal.disabled = false;
+    setAllRunsBusy(false);
   });
 });
 
@@ -841,5 +891,399 @@ dom.btnCopyFilterReport?.addEventListener('click', async () => {
     if (dom.bfProgress) dom.bfProgress.textContent = 'Markdown report copied to clipboard.';
   } catch {
     if (dom.bfProgress) dom.bfProgress.textContent = 'Clipboard blocked — copy directly from the text box.';
+  }
+});
+
+// ============================================================================
+// Campaign Balance & Curated `startFen` Check (Dev-Only)
+// ============================================================================
+
+async function sampleMaiaBotMove(chess, selfElo, rng, { style = null } = {}) {
+  const moveTags = style ? computeBossMoveTags(chess) : null;
+  const pred = await maia.predictMove(chess, {
+    selfElo,
+    oppoElo: selfElo,
+    temperature: 1.0,
+    style,
+    moveTags,
+    returnDistribution: true
+  });
+  const dist = Array.isArray(pred?.distribution) && pred.distribution.length > 0
+    ? pred.distribution
+    : (pred?.topMoves || []);
+  const uci = sampleFromDistribution(dist, rng) || pred?.uci || null;
+  if (uci) return uci;
+  const legal = chess.legalMoves();
+  return legal[0]?.uci || null;
+}
+
+async function runBotVsBossRollout({
+  boss,
+  simPlayerElo,
+  games,
+  maxPlies,
+  seedOffset = 0,
+  rawBaseline = false,
+  onGameStart = () => {}
+}) {
+  let wins = 0;
+  let draws = 0;
+  let losses = 0;
+  let wWins = 0;
+  let wDraws = 0;
+  let wLosses = 0;
+  let bWins = 0;
+  let bDraws = 0;
+  let bLosses = 0;
+  let bossMoves = 0;
+  let bossMsSum = 0;
+  let bossCplSum = 0;
+  let bossCplSamples = 0;
+  let totalPlies = 0;
+
+  const startFen = typeof boss.startFen === 'string' && boss.startFen.trim()
+    ? boss.startFen.trim()
+    : null;
+  const isMimic = !rawBaseline && Boolean(boss.isMimic || boss.aiMode === 'mimic');
+  const effectiveFilterCp = rawBaseline ? null : (boss.blunderFilterCp ?? null);
+  const firstColor = boss.colorBias === 'b' ? 'b' : 'w';
+
+  for (let g = 0; g < games; g++) {
+    const playerColor = g % 2 === 0 ? firstColor : (firstColor === 'w' ? 'b' : 'w');
+    onGameStart(g + 1, games, playerColor);
+    const rng = makeSeededRng((seedOffset + 1) * 7919 + (g + 1) * 313);
+    const chess = startFen ? new Chess(startFen) : new Chess();
+
+    const mimicPlan = isMimic
+      ? buildMimicCounterPlan(SIM_MIMIC_HABIT_PROFILE, playerColor, 'en')
+      : null;
+    const effectiveStyle = rawBaseline
+      ? null
+      : (mimicPlan?.styleOverrides?.bossStyle || boss.styleProfile);
+    const styleOverrides = mimicPlan?.styleOverrides || null;
+    const openingBook = startFen || rawBaseline
+      ? null
+      : (mimicPlan?.openingCounterBook?.length
+        ? mimicPlan.openingCounterBook
+        : (Array.isArray(boss.openingBook) && boss.openingBook.length > 0 ? boss.openingBook : null));
+
+    let plies = 0;
+    let bossNonBookPlies = 0;
+
+    while (!chess.isCheckmate() && !chess.isDraw() && plies < maxPlies) {
+      const isPlayerTurn = chess.turn === playerColor;
+      if (isPlayerTurn) {
+        const uci = await sampleMaiaBotMove(chess, simPlayerElo, rng);
+        if (!uci || !chess.moveUci(uci)) break;
+      } else {
+        const chessBefore = chess.clone();
+        let uci = null;
+        let source = 'maia';
+        let moveMs = 0;
+
+        // 1. Check opening book first (never pollutes neural latency or CPL stats)
+        if (openingBook) {
+          const bookCandidates = matchOpeningBookCandidates(chess, openingBook, 6);
+          if (bookCandidates.length > 0) {
+            uci = bookCandidates[Math.floor(rng() * bookCandidates.length)];
+            source = 'book';
+          }
+        }
+
+        // 2. Neural move selection timed BEFORE any Stockfish grading (zero LRU cache hit bias!)
+        if (!uci) {
+          const t0 = performance.now();
+          if (effectiveFilterCp !== null || styleOverrides) {
+            const picked = await adapter.pickBossMove(chess, {
+              selfElo: boss.elo,
+              oppoElo: boss.elo,
+              temperature: 1.0,
+              style: effectiveStyle,
+              styleOverrides,
+              openingBook: null,
+              blunderFilterCp: effectiveFilterCp,
+              filterEvalNodes: SF_FILTER_NODES,
+              rng
+            });
+            uci = picked?.uci || null;
+            source = picked?.source || 'maia';
+          } else {
+            // Seeded sampling on unfiltered bosses guarantees reproducible rollouts
+            uci = await sampleMaiaBotMove(chess, boss.elo, rng, { style: effectiveStyle });
+            source = 'maia';
+          }
+          moveMs = performance.now() - t0;
+        }
+
+        if (!uci) uci = chess.legalMoves()[0]?.uci || null;
+        if (!uci) break;
+
+        if (source !== 'book') {
+          bossMsSum += moveMs;
+          bossMoves++;
+
+          // Sample independent Stockfish CPL AFTER timing `pickBossMove` using deeper
+          // SF_EVAL_NODES (24k) with `useCache: false` to prevent cache/self-grading bias.
+          const sampleCpl = bossNonBookPlies % 3 === 0 && bossNonBookPlies < 30;
+          bossNonBookPlies++;
+
+          if (sampleCpl) {
+            const mover = chessBefore.turn;
+            const rawPre = await judge.evaluate(chessBefore.fen(), {
+              nodes: SF_EVAL_NODES,
+              useCache: false
+            });
+            const preRef = rawPre ? scoreCp(evalForColor(rawPre, mover, mover)) : null;
+            if (preRef !== null) {
+              const sim = chessBefore.clone();
+              if (sim.moveUci(uci)) {
+                let postCp = null;
+                if (sim.isCheckmate()) {
+                  postCp = 1000;
+                } else if (sim.isDraw()) {
+                  postCp = 0;
+                } else {
+                  const rawPost = await judge.evaluate(sim.fen(), {
+                    nodes: SF_EVAL_NODES,
+                    useCache: false
+                  });
+                  if (rawPost) {
+                    postCp = scoreCp(evalForColor(rawPost, sim.turn, mover));
+                  }
+                }
+                if (postCp !== null) {
+                  bossCplSum += Math.max(0, preRef - postCp);
+                  bossCplSamples++;
+                }
+              }
+            }
+          }
+        }
+
+        if (!chess.moveUci(uci)) break;
+      }
+      plies++;
+    }
+
+    totalPlies += plies;
+
+    let outcome = 'd';
+    if (chess.isCheckmate()) {
+      outcome = chess.turn !== playerColor ? 'w' : 'l';
+    } else if (chess.isDraw()) {
+      outcome = 'd';
+    } else {
+      // Adjudicate ply-capped rollout via Stockfish from simulated player's perspective
+      const rawEnd = await judge.evaluate(chess.fen(), { nodes: SF_EVAL_NODES, useCache: false });
+      const evPlayer = rawEnd ? evalForColor(rawEnd, chess.turn, playerColor) : null;
+      const mate = evPlayer?.mate ?? null;
+      const cp = scoreCp(evPlayer);
+      if ((mate !== null && mate > 0) || cp >= 150) {
+        outcome = 'w';
+      } else if ((mate !== null && mate < 0) || cp <= -150) {
+        outcome = 'l';
+      } else {
+        outcome = 'd';
+      }
+    }
+
+    if (outcome === 'w') {
+      wins++;
+      if (playerColor === 'w') wWins++;
+      else bWins++;
+    } else if (outcome === 'l') {
+      losses++;
+      if (playerColor === 'w') wLosses++;
+      else bLosses++;
+    } else {
+      draws++;
+      if (playerColor === 'w') wDraws++;
+      else bDraws++;
+    }
+  }
+
+  const scorePct = games > 0 ? (wins + 0.5 * draws) / games : 0;
+  return {
+    boss,
+    rawBaseline,
+    simPlayerElo,
+    games,
+    wins,
+    draws,
+    losses,
+    wWdl: `${wWins}-${wDraws}-${wLosses}`,
+    bWdl: `${bWins}-${bDraws}-${bLosses}`,
+    scorePct,
+    bossAvgCpl: bossCplSamples > 0 ? bossCplSum / bossCplSamples : 0,
+    bossAvgMs: bossMoves > 0 ? bossMsSum / bossMoves : 0,
+    avgPlies: games > 0 ? totalPlies / games : 0
+  };
+}
+
+async function runCampaignBalanceCheck() {
+  if (!dom.btnRunCampaignBalance || activeRunBusy) return;
+  setAllRunsBusy(true);
+  if (dom.btnCopyCampaignReport) dom.btnCopyCampaignReport.disabled = true;
+  dom.output.textContent = 'Booting local Maia-3 5M ONNX + Stockfish 19 WASM workers…';
+
+  try {
+  const { maiaOk, sfOk } = await ensureEngines();
+  if (!maiaOk || !sfOk) {
+    dom.output.textContent = 'Both Maia-3 and Stockfish 19 must be ready to run Campaign Balance Check.';
+    return;
+  }
+
+  const simPlayerElo = Number(dom.cbPlayerEloSelect?.value) || 1400;
+  const gamesPerMatchup = Math.max(1, Number(dom.cbGamesSelect?.value) || 6);
+  const maxPlies = Math.max(12, Number(dom.cbMaxPliesSelect?.value) || 60);
+  const runStartMs = performance.now();
+
+  const sideCryptBosses = BOSS_ORDER
+    .map((id) => BOSSES[id])
+    .filter((b) => typeof b?.startFen === 'string' && b.startFen.trim().length > 0);
+  const filteredSideCryptCount = sideCryptBosses.filter((b) => b.blunderFilterCp !== null).length;
+  const sectorLords = SECTOR_ORDER.map((secId) => BOSSES[SECTORS[secId].lordNodeId]).filter(Boolean);
+  const totalUnits =
+    sideCryptBosses.length +
+    (sideCryptBosses.length + filteredSideCryptCount + sectorLords.length) * gamesPerMatchup;
+  let doneUnits = 0;
+  const tick = (msg) => {
+    doneUnits++;
+    if (dom.cbProgress) dom.cbProgress.textContent = `${doneUnits}/${totalUnits} · ${msg}`;
+  };
+
+  // 1. Score all curated `startFen` Side Crypts with Stockfish (|cp| <= 80 fairness gate)
+  const startFenRows = [];
+  for (const boss of sideCryptBosses) {
+    tick(`startFen eval ${boss.id}`);
+    const chess = new Chess(boss.startFen);
+    const raw = await judge.evaluate(chess.fen(), { nodes: SF_STARTFEN_NODES, useCache: false });
+    const evWhite = raw ? evalForColor(raw, chess.turn, 'w') : null;
+    const cpWhite = evWhite ? scoreCp(evWhite) : 0;
+    const mateWhite = evWhite?.mate ?? null;
+    const pass = mateWhite === null && Math.abs(cpWhite) <= 80;
+    startFenRows.push({
+      boss,
+      sectorRoman: SECTORS[boss.sectorId]?.roman || '?',
+      sideToMove: chess.turn === 'w' ? 'White' : 'Black',
+      pieces: countBoardPieces(chess),
+      cpWhite,
+      mateWhite,
+      bestMove: raw?.bestMove || raw?.pv?.[0] || '-',
+      pass
+    });
+  }
+
+  // 2. Mirror-Elo Maia rollouts vs. curated `startFen` Side Crypts (+ raw-vs-raw baseline for filtered bosses)
+  const mirrorRows = [];
+  for (let i = 0; i < sideCryptBosses.length; i++) {
+    const boss = sideCryptBosses[i];
+    if (boss.blunderFilterCp !== null) {
+      const rawRes = await runBotVsBossRollout({
+        boss,
+        simPlayerElo: boss.elo,
+        games: gamesPerMatchup,
+        maxPlies,
+        seedOffset: 100 + i * 2,
+        rawBaseline: true,
+        onGameStart: (g, total, color) => tick(`mirror-raw ${boss.id} g${g}/${total} (${color})`)
+      });
+      mirrorRows.push(rawRes);
+    }
+    const res = await runBotVsBossRollout({
+      boss,
+      simPlayerElo: boss.elo,
+      games: gamesPerMatchup,
+      maxPlies,
+      seedOffset: 100 + i * 2 + 1,
+      rawBaseline: false,
+      onGameStart: (g, total, color) => tick(`mirror ${boss.id} g${g}/${total} (${color})`)
+    });
+    mirrorRows.push(res);
+  }
+
+  // 3. Simulated Player (default 1400 Elo) Maia vs. all 4 Sector Lords
+  const lordRows = [];
+  for (let i = 0; i < sectorLords.length; i++) {
+    const boss = sectorLords[i];
+    const res = await runBotVsBossRollout({
+      boss,
+      simPlayerElo,
+      games: gamesPerMatchup,
+      maxPlies,
+      seedOffset: 200 + i,
+      onGameStart: (g, total, color) => tick(`lord ${boss.id} g${g}/${total} (${color})`)
+    });
+    lordRows.push(res);
+  }
+
+  const elapsedSec = ((performance.now() - runStartMs) / 1000).toFixed(1);
+  const lines = [];
+  lines.push(`# Chess Crypt — Campaign Balance & \`startFen\` Audit`);
+  lines.push(`> Config: \`simPlayerElo = ${simPlayerElo}\` · \`games/matchup = ${gamesPerMatchup}\` · \`maxPlies = ${maxPlies}\` · \`filterNodes = ${SF_FILTER_NODES}\` · \`cplNodes = ${SF_EVAL_NODES} (uncached, non-book only)\` · \`elapsed = ${elapsedSec}s\``);
+  lines.push('');
+
+  lines.push('## 1. Curated `startFen` Side Crypts — Stockfish Starting Eval Gate (`|cp| <= 80`)');
+  lines.push('| Boss | Sector | Side to Move | Pieces | SF Eval (White) | Best Move | Gate (`|cp| <= 80`) |');
+  lines.push('|---|---|---|---:|---:|---|---|');
+  for (const r of startFenRows) {
+    const evalStr = r.mateWhite !== null
+      ? `M${r.mateWhite}`
+      : `${r.cpWhite >= 0 ? '+' : ''}${Math.round(r.cpWhite)} cp`;
+    lines.push(
+      `| ${r.boss.name.en} (\`${r.boss.id}\`) | Sector ${r.sectorRoman} | ${r.sideToMove} | ${r.pieces} | ${evalStr} | \`${r.bestMove}\` | ${r.pass ? 'PASS' : 'WARN'} |`
+    );
+  }
+  lines.push('');
+
+  lines.push('## 2. Mirror-Elo Maia Rollouts vs. Curated `startFen` Side Crypts');
+  lines.push('| Side Crypt Boss | Profile | Mirror Bot | Sim W-D-L (W / B) | Sim Score | Boss Avg CPL | Boss ms/move | Avg Plies |');
+  lines.push('|---|---|---:|---|---:|---:|---:|---:|');
+  for (const r of mirrorRows) {
+    const profileTag = r.rawBaseline
+      ? `${r.boss.elo} (raw baseline)`
+      : (r.boss.blunderFilterCp ? `${r.boss.elo} (${r.boss.blunderFilterCp}cp)` : `${r.boss.elo} (${r.boss.styleProfile})`);
+    lines.push(
+      `| ${r.boss.name.en} (\`${r.boss.id}\`) | ${profileTag} | ${r.simPlayerElo} | ${r.wins}-${r.draws}-${r.losses} (\`${r.wWdl}\` / \`${r.bWdl}\`) | ${pct(r.scorePct)} | ${r.bossAvgCpl.toFixed(1)} cp | ${Math.round(r.bossAvgMs)} ms | ${r.avgPlies.toFixed(1)} |`
+    );
+  }
+  lines.push('');
+
+  lines.push(`## 3. Sector-Lord Ladder (${simPlayerElo}-Elo Maia vs. Sectors I–IV Lords)`);
+  lines.push('| Sector | Lord | Profile | Sim W-D-L (W / B) | Sim Score | Boss Avg CPL | Boss ms/move | Avg Plies |');
+  lines.push('|---|---|---|---|---:|---:|---:|---:|');
+  for (const r of lordRows) {
+    const secRoman = SECTORS[r.boss.sectorId]?.roman || '?';
+    const profileTag = r.boss.blunderFilterCp
+      ? `${r.boss.elo} (${r.boss.blunderFilterCp}cp)`
+      : (r.boss.isMimic ? `${r.boss.elo} (mimic)` : `${r.boss.elo} (${r.boss.styleProfile})`);
+    lines.push(
+      `| Sector ${secRoman} | ${r.boss.name.en} (\`${r.boss.id}\`) | ${profileTag} | ${r.wins}-${r.draws}-${r.losses} (\`${r.wWdl}\` / \`${r.bWdl}\`) | ${pct(r.scorePct)} | ${r.bossAvgCpl.toFixed(1)} cp | ${Math.round(r.bossAvgMs)} ms | ${r.avgPlies.toFixed(1)} |`
+    );
+  }
+
+  lastCampaignMarkdown = lines.join('\n');
+  dom.output.textContent = lastCampaignMarkdown;
+  if (dom.cbProgress) dom.cbProgress.textContent = 'Campaign balance check complete.';
+  if (dom.btnCopyCampaignReport) dom.btnCopyCampaignReport.disabled = false;
+  } finally {
+    setAllRunsBusy(false);
+  }
+}
+
+dom.btnRunCampaignBalance?.addEventListener('click', () => {
+  runCampaignBalanceCheck().catch((err) => {
+    dom.output.textContent = `Campaign balance error: ${err?.message || String(err)}`;
+    setAllRunsBusy(false);
+  });
+});
+
+dom.btnCopyCampaignReport?.addEventListener('click', async () => {
+  if (!lastCampaignMarkdown) return;
+  try {
+    await navigator.clipboard.writeText(lastCampaignMarkdown);
+    if (dom.cbProgress) dom.cbProgress.textContent = 'Markdown report copied to clipboard.';
+  } catch {
+    if (dom.cbProgress) dom.cbProgress.textContent = 'Clipboard blocked — copy directly from the text box.';
   }
 });

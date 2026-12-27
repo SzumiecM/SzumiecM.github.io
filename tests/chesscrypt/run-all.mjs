@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  * Chess Crypt — Tier 1 Fast Node Logic Gate Runner
  *
- * Runs all 9 zero-dependency Node v20 ESM test suites against unmodified
+ * Runs all 10 zero-dependency Node v20 ESM test suites against unmodified
  * `chesscrypt/` in a single fast pass (< 3s).
  *
  * Usage:
@@ -19,6 +19,7 @@ const SUITE_MODULES = [
   './achievement-bus.test.mjs',
   './engine-adapter.test.mjs',
   './sector-integrity.test.mjs',
+  './campaign-playthrough.test.mjs',
   './explainer-tactics.test.mjs',
   './relics-and-mimic.test.mjs',
   './version-lockstep.test.mjs',

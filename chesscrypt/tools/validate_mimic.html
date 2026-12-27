@@ -55,6 +55,7 @@
       <div class="tab-row" role="tablist" aria-label="Validation Mode">
         <button type="button" id="tabMimic" class="tab-btn active" role="tab" aria-selected="true" aria-controls="panelMimic">Mimic Audit (1200 Elo)</button>
         <button type="button" id="tabBlunderFilter" class="tab-btn" role="tab" aria-selected="false" aria-controls="panelBlunderFilter">Blunder-Filter Calibration (1750–2000 Elo)</button>
+        <button type="button" id="tabCampaignBalance" class="tab-btn" role="tab" aria-selected="false" aria-controls="panelCampaignBalance">Campaign Balance &amp; startFen</button>
       </div>
 
       <div id="panelMimic" class="control-group" role="tabpanel" aria-labelledby="tabMimic">
@@ -101,15 +102,57 @@
           <span id="bfProgress" class="hint">Ready</span>
         </div>
       </div>
+
+      <div id="panelCampaignBalance" class="control-group hidden" role="tabpanel" aria-labelledby="tabCampaignBalance">
+        <h2>Campaign Balance &amp; <code>startFen</code> Check (Side Crypts + 4 Sector Lords)</h2>
+        <p class="hint">
+          Scores both curated <code>startFen</code> Side Crypts (<code>drowned_endgame</code>, <code>void_gambit</code>)
+          with Stockfish (<code>|cp| ≤ 80</code> fairness gate) and runs configurable bot-vs-boss rollouts:
+          <strong>mirror-Elo Maia</strong> vs. each <code>startFen</code> Side Crypt plus a
+          <strong>simulated player</strong> (default <code>1400</code> Elo) vs. all 4 Sector Lords,
+          reporting score, avg CPL, and ms/move in copyable Markdown.
+        </p>
+        <div class="control-row">
+          <label class="field">
+            <span>Sim Player Elo (Lords)</span>
+            <select id="cbPlayerEloSelect">
+              <option value="1200">1200 Elo</option>
+              <option value="1400" selected>1400 Elo</option>
+              <option value="1600">1600 Elo</option>
+              <option value="1800">1800 Elo</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>Games / Matchup</span>
+            <select id="cbGamesSelect">
+              <option value="2">2 games (fast)</option>
+              <option value="4">4 games</option>
+              <option value="6" selected>6 games (3W + 3B)</option>
+              <option value="10">10 games (5W + 5B)</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>Max Plies / Game</span>
+            <select id="cbMaxPliesSelect">
+              <option value="36">36 plies</option>
+              <option value="60" selected>60 plies</option>
+              <option value="80">80 plies</option>
+            </select>
+          </label>
+          <button type="button" id="btnRunCampaignBalance" class="btn primary">Run Campaign Balance Check</button>
+          <button type="button" id="btnCopyCampaignReport" class="btn" disabled>Copy Markdown Report</button>
+          <span id="cbProgress" class="hint">Ready</span>
+        </div>
+      </div>
     </section>
 
     <section class="results-section">
       <h2 id="reportHeading">Summary Report</h2>
-      <pre id="reportOutput" class="report-pre">Click "Run Mimic Eval" or switch to "Blunder-Filter Calibration" to boot Maia-3 + Stockfish 19.</pre>
+      <pre id="reportOutput" class="report-pre">Click "Run Mimic Eval", "Blunder-Filter Calibration", or "Campaign Balance &amp; startFen" to boot Maia-3 + Stockfish 19.</pre>
     </section>
   </main>
 
-  <script type="module" src="validate_mimic.js?v=11"></script>
+  <script type="module" src="validate_mimic.js?v=14"></script>
 </body>
 
 </html>
