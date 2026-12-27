@@ -7,7 +7,7 @@
  */
 
 import { algebraicToSq, sqToAlgebraic } from './chess.js?v=1';
-import { t, pieceForm } from './i18n.js?v=49';
+import { t, pieceForm } from './i18n.js?v=50';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const FILES = 'abcdefgh';
@@ -173,10 +173,16 @@ export class SoulsBoard {
     return this.orientation === 'w' ? sq : 63 - sq;
   }
 
-  setOrientation(color) {
+  setOrientation(color, { render = true, resetTransition = false } = {}) {
     this.orientation = color === 'b' ? 'b' : 'w';
     this.clearSelection();
-    this.render();
+    if (resetTransition) {
+      this._prevBoardSnap = null;
+      this._prevLastMove = null;
+    }
+    if (render) {
+      this.render();
+    }
   }
 
   setInteractive(enabled) {
@@ -536,6 +542,7 @@ export class SoulsBoard {
       // Wrap in a single group opacity so fill + outline composite cleanly with zero overlap seams
       const g = document.createElementNS(SVG_NS, 'g');
       g.setAttribute('opacity', String(style.opacity));
+      g.setAttribute('data-arrow-kind', arrow.kind || 'punish');
 
       if (style.dashed) {
         // Dashed shaft terminates cleanly right at arrowhead base (zero overlap)

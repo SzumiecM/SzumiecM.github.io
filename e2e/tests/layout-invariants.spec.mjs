@@ -5,7 +5,7 @@
  * Runs across all 4 configured viewports:
  *   - desktop-1280x800
  *   - iphone-390x844
- *   - android-360x640 (6 header icons with Fullscreen visible in Crypt Battle)
+ *   - android-360x640 (7 header icons with Fullscreen visible in Crypt Battle)
  *   - short-mobile-375x667
  */
 
@@ -222,9 +222,9 @@ test.describe('Global Layout & Runtime Invariants', () => {
     await expect(page.locator('#legalCoffeeLink')).toBeVisible();
 
     if (isMobile) {
-      // On Android 360x640 (Chromium with Fullscreen supported), verify all 6 header icons stay single-row
+      // On Android 360x640 (Chromium with Fullscreen supported), verify all 7 header icons stay single-row
       const fsSupported = await page.evaluate(() => Boolean(document.fullscreenEnabled || document.webkitFullscreenEnabled));
-      const expectedMinIcons = fsSupported ? 6 : 5;
+      const expectedMinIcons = fsSupported ? 7 : 6;
       if (viewport.width === 360 && fsSupported) {
         await expect(page.locator('#btnFullscreen')).toBeVisible();
       }

@@ -30,15 +30,19 @@ import { RELICS, getRelic, isCursedSeal } from '../data/relics.js?v=4';
 import { BADGES } from '../data/badges.js?v=3';
 import { getCosmetic } from '../data/cosmetics.js?v=5';
 import { evaluateCampaignBadges } from '../adapters/achievement-bus.js?v=7';
-import { t, getLocale, getBossStyleMeta, pluralEn } from '../i18n.js?v=49';
+import { t, getLocale, getBossStyleMeta, pluralEn } from '../i18n.js?v=50';
 import {
   CryptLoadoutBar,
   normalizeEquippedRelics,
   normalizeEquippedCursedSeal,
   hasEquippedRelic,
   isPureCryptVictory
-} from './loadout-ui.js?v=17';
+} from './loadout-ui.js?v=18';
 import { buildMimicCounterPlan } from './habit-profiler.js?v=5';
+import {
+  isScrollUnlocked,
+  getScrollsForBoss
+} from '../data/grimoire.js?v=1';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const MAP_W = 600;
@@ -1083,13 +1087,32 @@ function buildEdgePathD(fromNode, toNode, isSidePath = false) {
   return `M ${x1.toFixed(1)} ${y1.toFixed(1)} C ${x1.toFixed(1)} ${midY.toFixed(1)}, ${x2.toFixed(1)} ${midY.toFixed(1)}, ${x2.toFixed(1)} ${y2.toFixed(1)}`;
 }
 
+function createGrimoireBookSvg(className = 'cb-grimoire-icon') {
+  const svg = svgEl('svg', {
+    class: className,
+    viewBox: '0 0 24 24',
+    fill: 'none',
+    stroke: 'currentColor',
+    'stroke-width': '2',
+    'stroke-linecap': 'round',
+    'stroke-linejoin': 'round',
+    'aria-hidden': 'true'
+  });
+  svg.append(
+    svgEl('path', { d: 'M2 5.5A2.5 2.5 0 0 1 4.5 3H11v17H4.5A2.5 2.5 0 0 0 2 22.5z' }),
+    svgEl('path', { d: 'M22 5.5A2.5 2.5 0 0 0 19.5 3H13v17h6.5a2.5 2.5 0 0 1 2.5 2.5z' })
+  );
+  return svg;
+}
+
 export class CryptMapView {
-  constructor(rootEl, { onEnterFight, onChangeLoadout, onChangeCursedSeal, onSelectSector } = {}) {
+  constructor(rootEl, { onEnterFight, onChangeLoadout, onChangeCursedSeal, onSelectSector, onOpenGrimoire } = {}) {
     this.rootEl = rootEl;
     this.onEnterFight = onEnterFight || (() => {});
     this.onChangeLoadout = onChangeLoadout || (() => {});
     this.onChangeCursedSeal = onChangeCursedSeal || (() => {});
     this.onSelectSector = onSelectSector || (() => {});
+    this.onOpenGrimoire = onOpenGrimoire || (() => {});
 
     this.sectorId = 'outer_nave';
     this.campaignState = null;
@@ -1864,6 +1887,39 @@ export class CryptMapView {
     lore.className = 'cb-lore';
     lore.textContent = `“${loc(boss.introLine, locale)}”`;
     card.append(lore);
+
+    // 4a. Contextual Grimoire Scroll Chips (unlocked Boss Briefing Cards only)
+    if (unlocked) {
+      const matchingScrolls = getScrollsForBoss(boss.id)
+        .filter((s) => isScrollUnlocked(s.id, state));
+      if (matchingScrolls.length > 0) {
+        const grimRow = document.createElement('div');
+        grimRow.className = 'cb-grimoire-row';
+        const grimLabel = document.createElement('span');
+        grimLabel.className = 'cb-grimoire-label';
+        grimLabel.append(createGrimoireBookSvg('cb-grimoire-icon'));
+        const grimLabelTxt = document.createElement('span');
+        grimLabelTxt.textContent = t('grimoire.briefingLabel');
+        grimLabel.append(grimLabelTxt);
+        grimRow.append(grimLabel);
+
+        for (const scroll of matchingScrolls) {
+          const chip = document.createElement('button');
+          chip.type = 'button';
+          chip.className = 'cb-grimoire-chip';
+          chip.dataset.scrollId = scroll.id;
+          const dot = document.createElement('span');
+          dot.className = `side-dot ${scroll.side === 'w' ? 'side-dot-white' : 'side-dot-black'}`;
+          dot.setAttribute('aria-hidden', 'true');
+          const txt = document.createElement('span');
+          txt.textContent = loc(scroll.name, locale);
+          chip.append(dot, txt);
+          chip.addEventListener('click', () => this.onOpenGrimoire(scroll.id));
+          grimRow.append(chip);
+        }
+        card.append(grimRow);
+      }
+    }
 
     // 4b. Adaptive Mimic Habit Read Callout (inside scrollable Encounter Briefing Card)
     if (boss.isMimic || boss.aiMode === 'mimic') {

@@ -37,12 +37,12 @@
   <link rel="icon" type="image/svg+xml" href="logo.svg?v=3">
   <link rel="apple-touch-icon" sizes="180x180" href="icons/icon-180.png">
   <link rel="stylesheet" href="style.css?v=67">
-  <link rel="stylesheet" href="campaign/crypt.css?v=6">
-  <link rel="modulepreload" href="app.js?v=84">
+  <link rel="stylesheet" href="campaign/crypt.css?v=7">
+  <link rel="modulepreload" href="app.js?v=85">
   <link rel="modulepreload" href="chess.js?v=1">
-  <link rel="modulepreload" href="board.js?v=54">
-  <link rel="modulepreload" href="i18n.js?v=49">
-  <link rel="modulepreload" href="explainer.js?v=51">
+  <link rel="modulepreload" href="board.js?v=55">
+  <link rel="modulepreload" href="i18n.js?v=50">
+  <link rel="modulepreload" href="explainer.js?v=52">
   <link rel="modulepreload" href="audio.js?v=8">
   <link rel="modulepreload" href="maia.js?v=8">
   <link rel="modulepreload" href="judge.js?v=9">
@@ -55,10 +55,12 @@
   <link rel="modulepreload" href="data/relics.js?v=4">
   <link rel="modulepreload" href="data/badges.js?v=3">
   <link rel="modulepreload" href="data/cosmetics.js?v=5">
-  <link rel="modulepreload" href="campaign/loadout-ui.js?v=17">
+  <link rel="modulepreload" href="data/grimoire.js?v=1">
+  <link rel="modulepreload" href="campaign/loadout-ui.js?v=18">
   <link rel="modulepreload" href="campaign/habit-profiler.js?v=5">
-  <link rel="modulepreload" href="campaign/trophies-ui.js?v=9">
-  <link rel="modulepreload" href="campaign/map-view.js?v=31">
+  <link rel="modulepreload" href="campaign/trophies-ui.js?v=10">
+  <link rel="modulepreload" href="campaign/map-view.js?v=32">
+  <link rel="modulepreload" href="campaign/grimoire-ui.js?v=1">
   <script src="boot.js?v=5"></script>
 </head>
 
@@ -128,6 +130,13 @@
               <polyline points="20 10 14 10 14 4"/>
               <line x1="14" y1="10" x2="21" y2="3"/>
               <line x1="3" y1="21" x2="10" y2="14"/>
+            </svg>
+          </button>
+
+          <button type="button" id="btnGrimoire" class="icon-btn btn-grimoire-toolbar" title="Opening Grimoire" aria-label="Opening Grimoire" data-i18n-title="header.grimoireTitle" data-i18n-aria="header.grimoireAria">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M2 5.5A2.5 2.5 0 0 1 4.5 3H11v17H4.5A2.5 2.5 0 0 0 2 22.5z"/>
+              <path d="M22 5.5A2.5 2.5 0 0 0 19.5 3H13v17h6.5a2.5 2.5 0 0 1 2.5 2.5z"/>
             </svg>
           </button>
 
@@ -256,6 +265,24 @@
           <div class="load-track">
             <div id="loadProgressFill" class="load-fill"></div>
           </div>
+        </div>
+
+        <!-- Active Grimoire Opening Sparring Banner (Trainer-only, goal text only, zero board arrows) -->
+        <div id="grimoireSparBanner" class="grimoire-spar-banner hidden" role="region" aria-label="Active opening scroll" data-i18n-aria="grimoire.sparBannerAria">
+          <div class="grimoire-spar-head">
+            <span class="grimoire-spar-title-wrap">
+              <svg class="grimoire-spar-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M2 5.5A2.5 2.5 0 0 1 4.5 3H11v17H4.5A2.5 2.5 0 0 0 2 22.5z"/>
+                <path d="M22 5.5A2.5 2.5 0 0 0 19.5 3H13v17h6.5a2.5 2.5 0 0 1 2.5 2.5z"/>
+              </svg>
+              <strong id="grimoireSparName" class="grimoire-spar-name"></strong>
+            </span>
+            <span class="grimoire-spar-actions">
+              <button type="button" id="btnGrimoireSparOpen" class="grimoire-spar-link" data-i18n="grimoire.sparBannerOpen">Grimoire</button>
+              <button type="button" id="btnGrimoireSparExit" class="grimoire-spar-exit" title="Exit to standard game" aria-label="Exit to standard game" data-i18n-title="grimoire.sparBannerExitTitle" data-i18n-aria="grimoire.sparBannerExitAria">✕</button>
+            </span>
+          </div>
+          <p id="grimoireSparGoal" class="grimoire-spar-goal"></p>
         </div>
 
         <!-- Non-blocking Boss Stagger Cue (never draws arrows or spoils the move) -->
@@ -965,7 +992,78 @@
     </div>
   </dialog>
 
-  <script type="module" src="app.js?v=84"></script>
+  <!-- Opening Grimoire of Stances & Wards Modal (v3.1) -->
+  <dialog id="grimoireModal" class="modal-dialog modal-dialog-wide grimoire-dialog" aria-labelledby="grimoireHeading">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div class="modal-header-title-wrap">
+          <div class="grimoire-header-meta">
+            <h2 id="grimoireHeading" data-i18n="grimoire.heading">Grimoire of Stances &amp; Wards</h2>
+            <span id="grimoireUnlockedCount" class="grimoire-count-pill">3/12</span>
+          </div>
+          <span class="modal-subtitle" data-i18n="grimoire.subtitle">Static opening field manual · zero engine hints</span>
+        </div>
+        <button type="button" id="btnCloseGrimoireX" class="modal-close" aria-label="Close" data-i18n-aria="settings.closeAria">✕</button>
+      </div>
+
+      <div class="modal-body grimoire-modal-body" id="grimoireViewer">
+        <div id="grimoireTabs" class="grimoire-tabs" role="tablist" aria-label="Grimoire categories" data-i18n-aria="grimoire.tabsAria"></div>
+
+        <div id="grimoireScrollStrip" class="grimoire-scroll-strip" role="group" aria-label="Opening scrolls" data-i18n-aria="grimoire.scrollsAria"></div>
+
+        <div class="grimoire-stage">
+          <div class="grimoire-board-col">
+            <div class="grimoire-board-frame">
+              <div id="grimoireBoardMount" class="grimoire-mini-board"></div>
+            </div>
+
+            <div class="grimoire-step-bar">
+              <button type="button" id="btnGrimoirePrev" class="grimoire-step-btn">‹ Prev</button>
+              <span id="grimoireStepLabel" class="grimoire-step-label">Step 0 / 0</span>
+              <button type="button" id="btnGrimoireNext" class="grimoire-step-btn">Next ›</button>
+            </div>
+
+            <div id="grimoireSanStrip" class="grimoire-san-strip"></div>
+            <div id="grimoireArrowLegend" class="grimoire-arrow-legend"></div>
+          </div>
+
+          <div class="grimoire-copy-col">
+            <div class="grimoire-scroll-head">
+              <h3 id="grimoireScrollName" class="grimoire-scroll-title"></h3>
+              <span id="grimoireSideBadge" class="grimoire-side-badge"></span>
+            </div>
+
+            <p id="grimoireFlavor" class="grimoire-flavor"></p>
+
+            <ul class="grimoire-bullets">
+              <li class="grimoire-bullet grimoire-bullet--goal">
+                <span id="grimoireLabelGoal" class="grimoire-bullet-label" data-i18n="grimoire.labelGoal">Your Goal</span>
+                <p id="grimoireTextGoal" class="grimoire-bullet-text"></p>
+              </li>
+              <li class="grimoire-bullet grimoire-bullet--trap">
+                <span id="grimoireLabelTrap" class="grimoire-bullet-label" data-i18n="grimoire.labelTrap">The Trap</span>
+                <p id="grimoireTextTrap" class="grimoire-bullet-text"></p>
+              </li>
+              <li class="grimoire-bullet grimoire-bullet--plan">
+                <span id="grimoireLabelPlan" class="grimoire-bullet-label" data-i18n="grimoire.labelPlan">Moves 6–10 Plan</span>
+                <p id="grimoireTextPlan" class="grimoire-bullet-text"></p>
+              </li>
+            </ul>
+          </div>
+        </div>
+      </div>
+
+      <div class="modal-footer grimoire-footer">
+        <p id="grimoireGuardNote" class="grimoire-guard-note hidden" data-i18n="grimoire.cryptFightGuard">Finish or leave the Crypt fight to spar in Trainer</p>
+        <div class="grimoire-footer-actions">
+          <button type="button" id="btnCloseGrimoire" class="ghost-btn" data-i18n="grimoire.closeBtn">Close</button>
+          <button type="button" id="btnGrimoireSpar" class="primary-btn" data-i18n="grimoire.sparBtn">Spar This in Trainer</button>
+        </div>
+      </div>
+    </div>
+  </dialog>
+
+  <script type="module" src="app.js?v=85"></script>
 </body>
 
 </html>
