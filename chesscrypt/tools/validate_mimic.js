@@ -7,16 +7,16 @@
  * plus Stockfish 19 WASM (`judge.js`) centipawn loss deltas on flipped top moves.
  */
 
-import { Chess } from '../chess.js?v=1';
+import { Chess } from '../chess.js?v=2';
 import { Maia3Engine, MOVE_TAG, computeBossMoveTags } from '../maia.js?v=8';
-import { StockfishJudge, evalForColor } from '../judge.js?v=9';
+import { StockfishJudge, evalForColor } from '../judge.js?v=10';
 import {
   EngineAdapter,
   applyMimicStyleOverridesToCandidates,
   matchOpeningBookCandidates,
   countBoardPieces
-} from '../adapters/engine-adapter.js?v=15';
-import { buildMimicCounterPlan } from '../campaign/habit-profiler.js?v=5';
+} from '../adapters/engine-adapter.js?v=16';
+import { buildMimicCounterPlan } from '../campaign/habit-profiler.js?v=6';
 import { SECTOR_ORDER, SECTORS } from '../data/sectors.js?v=4';
 import { BOSS_ORDER, BOSSES } from '../data/bosses.js?v=4';
 

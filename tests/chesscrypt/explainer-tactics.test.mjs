@@ -213,6 +213,120 @@ suite.test('capture next to enemy King with no pinned non-king defender stays wi
   assert.equal(principlePl.key, 'win_material');
 });
 
+suite.test('buildGameHistorySteps resolves Step-0 rewind cleanly on Black-to-move startFen (F04)', async () => {
+  const { Chess } = await importChesscrypt('chess.js');
+  const { buildGameHistorySteps } = await importChesscrypt('explainer.js');
+
+  // Black-to-move custom startFen (like Crypt void_gambit & Black Grimoire scrolls)
+  const blackStartFen = 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1';
+  const blackChess = new Chess(blackStartFen);
+  assert.ok(blackChess.moveUci('e7e5'));
+  assert.ok(blackChess.moveUci('g1f3'));
+
+  const blackSteps = buildGameHistorySteps({
+    chess: blackChess,
+    moveEvalLog: [],
+    playerColor: 'b',
+    locale: 'en'
+  });
+  assert.equal(blackSteps[0].ply, 0);
+  assert.equal(blackSteps[0].rewindToPly, 0, 'Black-to-move startFen Step 0 must rewind to ply 0');
+
+  // Standard White-to-move startFen when playing Black still rewinds Step 0 to ply 1
+  const stdChess = new Chess();
+  assert.ok(stdChess.moveUci('e2e4'));
+  assert.ok(stdChess.moveUci('e7e5'));
+  const stdBlackSteps = buildGameHistorySteps({
+    chess: stdChess,
+    moveEvalLog: [],
+    playerColor: 'b',
+    locale: 'en'
+  });
+  assert.equal(stdBlackSteps[0].rewindToPly, 1);
+});
+
+suite.test('Chess.isDraw() guards 50-move checkmate and O(1) Chess.clone() stays independent (F14)', async () => {
+  const { Chess } = await importChesscrypt('chess.js');
+
+  // Checkmate on halfmove clock 100 MUST be checkmate, NOT a 50-move draw
+  const mateAt100Fen = '7k/6Q1/6K1/8/8/8/8/8 b - - 100 80';
+  const mateChess = new Chess(mateAt100Fen);
+  assert.equal(mateChess.isCheckmate(), true);
+  assert.equal(mateChess.isFiftyMoveRule(), true);
+  assert.equal(mateChess.isDraw(), false, 'Checkmate on 100th half-move must never report isDraw() === true');
+  assert.equal(mateChess.gameResult().reason, 'checkmate');
+
+  // O(1) Chess.clone() equivalence & full state independence
+  const orig = new Chess();
+  for (const uci of ['e2e4', 'e7e5', 'g1f3', 'b8c6', 'f1b5', 'a7a6']) {
+    assert.ok(orig.moveUci(uci));
+  }
+  const cloned = orig.clone();
+  assert.equal(cloned.fen(), orig.fen());
+  assert.deepEqual(cloned.uciHistory(), orig.uciHistory());
+  assert.deepEqual(cloned.castling, orig.castling);
+  assert.equal(cloned.halfMoves, orig.halfMoves);
+  assert.equal(cloned.fullMoves, orig.fullMoves);
+  assert.equal(cloned.startFen, orig.startFen);
+
+  // Mutating clone (move & undo) must not affect original
+  assert.ok(cloned.moveUci('b5a4'));
+  assert.notEqual(cloned.fen(), orig.fen());
+  assert.equal(orig.history.length, 6);
+  cloned.undo();
+  assert.equal(cloned.fen(), orig.fen());
+  cloned.undo();
+  assert.equal(cloned.history.length, 5);
+  assert.equal(orig.history.length, 6);
+});
+
+suite.test('judge.js effectiveCp handles undefined mate and mate===0 sign cleanly (F16)', async () => {
+  const { effectiveCp, evalForColor, evalWinProb } = await importChesscrypt('judge.js');
+
+  // Regression: `{ cp: 120 }` with `mate: undefined` previously returned -10000
+  assert.equal(effectiveCp({ cp: 120 }), 120);
+  assert.equal(effectiveCp({ cp: -350 }), -350);
+  assert.equal(effectiveCp({ cp: 120, mate: null }), 120);
+
+  // UCI `score mate 0` means fenSideToMove is already checkmated
+  const wonByWhite = evalForColor({ cp: null, mate: 0 }, 'b', 'w');
+  assert.equal(wonByWhite.checkmate, 'win');
+  assert.equal(effectiveCp(wonByWhite), 10000);
+  assert.equal(evalWinProb(wonByWhite), 100);
+
+  const lostByWhite = evalForColor({ cp: null, mate: 0 }, 'w', 'w');
+  assert.equal(lostByWhite.checkmate, 'loss');
+  assert.equal(effectiveCp(lostByWhite), -10000);
+  assert.equal(evalWinProb(lostByWhite), 0);
+});
+
+suite.test('analyzeBleedOut handles missing dropCp without NaN (F15)', async () => {
+  const { Chess } = await importChesscrypt('chess.js');
+  const { analyzeBleedOut } = await importChesscrypt('explainer.js');
+
+  const chess = new Chess();
+  const fenBefore = chess.fen();
+  const played = chess.moveUci('f2f3');
+  assert.ok(chess.moveUci('e7e5'));
+  const fenBefore2 = chess.fen();
+  const played2 = chess.moveUci('g2g4');
+
+  const res = analyzeBleedOut({
+    chess,
+    moveEvalLog: [
+      { plyIndex: 1, moveNumber: 1, played, fenBefore, prevCp: 20, currCp: -250, prevMate: null, currMate: null, winDrop: 25 },
+      { plyIndex: 3, moveNumber: 2, played: played2, fenBefore: fenBefore2, prevCp: -250, currCp: -600, prevMate: null, currMate: null, winDrop: 20 }
+    ],
+    playerColor: 'w',
+    finalEval: { cp: -600, mate: null },
+    locale: 'en'
+  });
+  assert.ok(!res.copyText.includes('NaN'), `copyText must never contain NaN: ${res.copyText}`);
+  for (const s of res.steps) {
+    assert.ok(!String(s.caption || '').includes('NaN'), `caption must never contain NaN: ${s.caption}`);
+  }
+});
+
 export const run = suite.run;
 if (isMainModule(import.meta.url)) {
   await runStandalone(suite);

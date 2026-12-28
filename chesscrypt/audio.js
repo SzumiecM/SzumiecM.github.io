@@ -15,6 +15,8 @@ export class SoulsAudio {
     this.muted = false;
     this._noiseBuffer = null;
     this._idleTimer = null;
+    this._suspendRequested = false;
+    this._hasUnlocked = false;
     this._idleSuspendMs = Number.isFinite(idleSuspendMs) && idleSuspendMs > 0
       ? idleSuspendMs
       : DEFAULT_IDLE_SUSPEND_MS;
@@ -27,9 +29,26 @@ export class SoulsAudio {
     }
   }
 
+  _isHidden() {
+    return typeof document !== 'undefined' && Boolean(document.hidden);
+  }
+
+  _suspendContextQuietly(ctx) {
+    try {
+      if (ctx && ctx.state === 'running' && typeof ctx.suspend === 'function') {
+        const res = ctx.suspend();
+        if (res && typeof res.catch === 'function') {
+          res.catch(() => {});
+        }
+      }
+    } catch {
+      // Ignore suspend errors
+    }
+  }
+
   _scheduleIdleSuspend() {
     this._clearIdleTimer();
-    if (this.muted || !this.ctx || this.ctx.state === 'closed') return;
+    if (this.muted || this._suspendRequested || this._isHidden() || !this.ctx || this.ctx.state === 'closed') return;
     this._idleTimer = setTimeout(() => {
       this._idleTimer = null;
       this.suspend();
@@ -44,17 +63,9 @@ export class SoulsAudio {
    * extended idle thinking) so mobile devices do not stream silent 48kHz buffers.
    */
   suspend() {
+    this._suspendRequested = true;
     this._clearIdleTimer();
-    try {
-      if (this.ctx && this.ctx.state === 'running' && typeof this.ctx.suspend === 'function') {
-        const res = this.ctx.suspend();
-        if (res && typeof res.catch === 'function') {
-          res.catch(() => {});
-        }
-      }
-    } catch {
-      // Ignore suspend errors
-    }
+    this._suspendContextQuietly(this.ctx);
   }
 
   setMuted(muted) {
@@ -62,6 +73,20 @@ export class SoulsAudio {
     if (this.muted) {
       this.suspend();
     }
+  }
+
+  /**
+   * Returns true ONLY when a global user gesture should wake/create the AudioContext:
+   * before initial unlock, if closed after hot-swap, or recovering from iOS Safari
+   * 'interrupted' state. Returns false when merely idle-suspended so silent scrolling
+   * or reading taps do not spin up the audio hardware.
+   */
+  needsGestureUnlock() {
+    if (this.muted || this._isHidden()) return false;
+    if (!this.ctx || this.ctx.state === 'closed' || this.ctx.state === 'interrupted') {
+      return true;
+    }
+    return !this._hasUnlocked && this.ctx.state === 'suspended';
   }
 
   _createContext() {
@@ -72,6 +97,7 @@ export class SoulsAudio {
     if (!AudioCtx) return null;
     this.ctx = new AudioCtx();
     this._noiseBuffer = null;
+    this._hasUnlocked = this.ctx.state === 'running';
     return this.ctx;
   }
 
@@ -86,21 +112,39 @@ export class SoulsAudio {
   /**
    * Eager user-gesture wake helper: creates the AudioContext on the first
    * pointerdown/keydown (or recreates if closed after a device hot-swap) and
-   * calls resume() so the audio sink is already 'running' before Boss Move 1
-   * and recovers from iOS Safari 'interrupted' state on foreground return.
+   * calls resume() so the audio sink is ready before Boss Move 1 and recovers
+   * from iOS Safari 'interrupted' state on foreground return.
    */
   unlock() {
-    if (this.muted) return;
+    if (this.muted || this._isHidden()) return;
     try {
+      this._suspendRequested = false;
       const ctx = this._ensureContext();
       if (!ctx) return;
+      if (ctx.state === 'running') {
+        this._hasUnlocked = true;
+        this._scheduleIdleSuspend();
+        return;
+      }
       if (ctx.state === 'suspended' || ctx.state === 'interrupted') {
         const res = ctx.resume?.();
-        if (res && typeof res.catch === 'function') {
-          res.catch(() => {});
+        if (res && typeof res.then === 'function') {
+          res.then(() => {
+            if (this._suspendRequested || this.muted || this._isHidden()) {
+              if (this.ctx === ctx) {
+                this._suspendContextQuietly(ctx);
+              }
+              return;
+            }
+            if (this.ctx === ctx && ctx.state === 'running') {
+              this._hasUnlocked = true;
+              this._scheduleIdleSuspend();
+            }
+          }).catch(() => {});
+        } else {
+          this._scheduleIdleSuspend();
         }
       }
-      this._scheduleIdleSuspend();
     } catch {
       // Ignore gesture/audio errors
     }
@@ -108,11 +152,14 @@ export class SoulsAudio {
 
   _withContext(fn) {
     try {
+      if (this.muted || this._isHidden()) return;
+      this._suspendRequested = false;
       const ctx = this._ensureContext();
       // Never schedule oscillators while iOS Safari holds the context 'interrupted'
       // (avoids queued bursts on frozen currentTime when the user next taps)
       if (!ctx || ctx.state === 'interrupted' || ctx.state === 'closed') return;
       if (ctx.state === 'running') {
+        this._hasUnlocked = true;
         this._scheduleIdleSuspend();
         fn(ctx, ctx.currentTime);
         return;
@@ -122,13 +169,19 @@ export class SoulsAudio {
         const res = ctx.resume?.();
         if (res && typeof res.then === 'function') {
           res.then(() => {
+            if (this._suspendRequested || this.muted || this._isHidden()) {
+              if (this.ctx === ctx) {
+                this._suspendContextQuietly(ctx);
+              }
+              return;
+            }
             if (
-              !this.muted &&
               this.ctx === ctx &&
               ctx.state === 'running' &&
               Date.now() - startedAt < RESUME_MAX_WAIT_MS
             ) {
               try {
+                this._hasUnlocked = true;
                 this._scheduleIdleSuspend();
                 fn(ctx, ctx.currentTime);
               } catch {

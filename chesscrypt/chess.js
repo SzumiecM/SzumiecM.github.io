@@ -109,10 +109,17 @@ export class Chess {
   }
 
   clone() {
-    const copy = new Chess(this.startFen);
-    for (const h of this.history) {
-      copy.moveUci(h.uci);
-    }
+    const copy = Object.create(Chess.prototype);
+    copy.board = this.board.map((p) => (p ? { type: p.type, color: p.color } : null));
+    copy.turn = this.turn;
+    copy.castling = { ...this.castling };
+    copy.epSquare = this.epSquare;
+    copy.halfMoves = this.halfMoves;
+    copy.fullMoves = this.fullMoves;
+    copy.startFen = this.startFen;
+    copy.history = this.history.slice();
+    copy.positionCounts = new Map(this.positionCounts);
+    copy._cachedMoves = null;
     return copy;
   }
 
@@ -749,6 +756,7 @@ export class Chess {
   }
 
   isDraw() {
+    if (this.isCheckmate()) return false;
     return (
       this.isStalemate() ||
       this.isThreefoldRepetition() ||

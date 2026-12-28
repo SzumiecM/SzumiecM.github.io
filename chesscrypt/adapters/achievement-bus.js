@@ -8,7 +8,7 @@
  * sink hook (`registerExternalSink(fn)`) for Phase 4 desktop builds.
  */
 
-import { defaultSaveStore } from './save-store.js?v=7';
+import { defaultSaveStore } from './save-store.js?v=8';
 
 export const CREST_TIERS = Object.freeze([
   Object.freeze({ id: 'iron', minBadges: 0 }),
@@ -297,7 +297,10 @@ export class AchievementBus {
       totalUnlocked: nextBadges.length,
       prevTier,
       tier: nextTier,
-      tierUp
+      tierUp,
+      batchIndex: 0,
+      batchSize: 1,
+      isLastInBatch: true
     };
 
     for (const listener of [...this._listeners]) {
@@ -321,6 +324,75 @@ export class AchievementBus {
       alreadyUnlocked: false,
       ...event
     };
+  }
+
+  /**
+   * Idempotently unlock multiple badges in a single SaveStore write.
+   * Fires `onUnlock` listeners and external sinks only for newly unlocked badges,
+   * tagging each event with `batchIndex`, `batchSize`, and `isLastInBatch` so UI
+   * listeners can perform one batched refresh instead of N sequential rebuilds.
+   */
+  unlockBadges(ids, meta = {}) {
+    if (!ids || typeof ids[Symbol.iterator] !== 'function') return [];
+    const state = this._saveStore.loadCampaignState();
+    const existing = state.unlockedBadges;
+    const seen = new Set(existing);
+    const toUnlock = [];
+    for (const raw of ids) {
+      if (typeof raw !== 'string') continue;
+      const badgeId = raw.trim();
+      if (!badgeId || seen.has(badgeId)) continue;
+      seen.add(badgeId);
+      toUnlock.push(badgeId);
+    }
+    if (toUnlock.length === 0) return [];
+
+    const prevTier = computeCrestTier(existing.length);
+    const nextBadges = [...existing, ...toUnlock];
+    const nextTier = computeCrestTier(nextBadges.length);
+    const tierUp = nextTier !== prevTier;
+    const unlockedAt = Date.now();
+
+    this._saveStore.saveCampaignState({
+      unlockedBadges: nextBadges,
+      equippedBadgeTier: nextTier
+    });
+
+    const events = toUnlock.map((badgeId, idx) => ({
+      id: badgeId,
+      meta: meta && typeof meta === 'object' ? { ...meta } : {},
+      unlockedAt,
+      totalUnlocked: nextBadges.length,
+      prevTier,
+      tier: nextTier,
+      tierUp: tierUp && idx === toUnlock.length - 1,
+      batchIndex: idx,
+      batchSize: toUnlock.length,
+      isLastInBatch: idx === toUnlock.length - 1
+    }));
+
+    for (const event of events) {
+      for (const listener of [...this._listeners]) {
+        try {
+          listener(event);
+        } catch {
+          // Isolate UI listener errors
+        }
+      }
+      for (const sink of [...this._externalSinks]) {
+        try {
+          sink(event.id, event);
+        } catch {
+          // Isolate external sink errors
+        }
+      }
+    }
+
+    return events.map((event) => ({
+      unlocked: true,
+      alreadyUnlocked: false,
+      ...event
+    }));
   }
 }
 

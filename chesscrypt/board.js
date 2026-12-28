@@ -6,7 +6,7 @@
  * inline promotion picker, and crisp SVG arrows (punishment, best, threat).
  */
 
-import { algebraicToSq, sqToAlgebraic } from './chess.js?v=1';
+import { algebraicToSq, sqToAlgebraic } from './chess.js?v=2';
 import { t, pieceForm } from './i18n.js?v=54';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -137,6 +137,8 @@ export class SoulsBoard {
     this.mountEl.appendChild(this.gridEl);
 
     this.squareEls = new Array(64);
+    this._sqState = new Array(64).fill(null);
+    this._lastArrowSig = '';
     for (let i = 0; i < 64; i++) {
       const sqEl = document.createElement('div');
       sqEl.className = 'sb-sq';
@@ -175,6 +177,7 @@ export class SoulsBoard {
 
   setOrientation(color, { render = true, resetTransition = false } = {}) {
     this.orientation = color === 'b' ? 'b' : 'w';
+    this._cancelDrag();
     this.clearSelection();
     if (resetTransition) {
       this._prevBoardSnap = null;
@@ -366,10 +369,11 @@ export class SoulsBoard {
     return slides;
   }
 
-  sync(chess, lastMove = null) {
+  sync(chess, lastMove = null, { animate = true } = {}) {
+    this._cancelDrag();
     const prevSnap = this._prevBoardSnap || null;
     const nextSnap = this._snapshotBoard(chess);
-    const autoSlides = this._detectAutoSlides(prevSnap, nextSnap, lastMove);
+    const autoSlides = animate ? this._detectAutoSlides(prevSnap, nextSnap, lastMove) : [];
     this._justDraggedMove = null;
 
     this.chess = chess;
@@ -404,36 +408,100 @@ export class SoulsBoard {
       const r = sq >> 3;
       const c = sq & 7;
       const isDark = ((r + c) & 1) === 1;
+      const isLast = Boolean(this.lastMove && (this.lastMove.from === sq || this.lastMove.to === sq));
+      const isCheck = sq === checkKingSq;
 
-      sqEl.dataset.sq = String(sq);
-      sqEl.className = 'sb-sq ' + (isDark ? 'sb-dark' : 'sb-light');
-      sqEl.style.zIndex = '';
-
-      if (this.lastMove && (this.lastMove.from === sq || this.lastMove.to === sq)) {
-        sqEl.classList.add('sb-last');
-      }
-      if (sq === checkKingSq) {
-        sqEl.classList.add('sb-check');
-      }
-
-      // Coordinates on left edge & bottom edge
       const visRow = vis >> 3;
       const visCol = vis & 7;
-      let html = '';
-
-      if (visCol === 0) {
-        html += `<span class="sb-coord sb-rank">${8 - r}</span>`;
-      }
-      if (visRow === 7) {
-        html += `<span class="sb-coord sb-file">${FILES[c]}</span>`;
-      }
-
+      const rankLabel = visCol === 0 ? String(8 - r) : '';
+      const fileLabel = visRow === 7 ? FILES[c] : '';
       const piece = this.chess.board[sq];
-      if (piece) {
-        html += `<div class="sb-piece" data-color="${piece.color}" data-type="${piece.type}">${getPieceSvgMarkup(piece.color, piece.type)}</div>`;
+      const pieceKey = piece ? `${piece.color}${piece.type}` : '';
+
+      let prev = this._sqState[vis];
+      if (!prev) {
+        prev = {
+          sq: -1,
+          isDark: null,
+          isLast: false,
+          isCheck: false,
+          rankLabel: '',
+          fileLabel: '',
+          pieceKey: '',
+          rankEl: null,
+          fileEl: null,
+          pieceEl: null
+        };
+        this._sqState[vis] = prev;
       }
 
-      sqEl.innerHTML = html;
+      if (prev.sq !== sq) {
+        sqEl.dataset.sq = String(sq);
+        prev.sq = sq;
+      }
+      if (prev.isDark !== isDark) {
+        sqEl.classList.toggle('sb-dark', isDark);
+        sqEl.classList.toggle('sb-light', !isDark);
+        prev.isDark = isDark;
+      }
+      if (prev.isLast !== isLast) {
+        sqEl.classList.toggle('sb-last', isLast);
+        prev.isLast = isLast;
+      }
+      if (prev.isCheck !== isCheck) {
+        sqEl.classList.toggle('sb-check', isCheck);
+        prev.isCheck = isCheck;
+      }
+      if (sqEl.style.zIndex !== '') {
+        sqEl.style.zIndex = '';
+      }
+
+      if (prev.rankLabel !== rankLabel) {
+        if (rankLabel) {
+          if (!prev.rankEl) {
+            prev.rankEl = document.createElement('span');
+            prev.rankEl.className = 'sb-coord sb-rank';
+            sqEl.appendChild(prev.rankEl);
+          }
+          prev.rankEl.textContent = rankLabel;
+        } else if (prev.rankEl) {
+          prev.rankEl.remove();
+          prev.rankEl = null;
+        }
+        prev.rankLabel = rankLabel;
+      }
+
+      if (prev.fileLabel !== fileLabel) {
+        if (fileLabel) {
+          if (!prev.fileEl) {
+            prev.fileEl = document.createElement('span');
+            prev.fileEl.className = 'sb-coord sb-file';
+            sqEl.appendChild(prev.fileEl);
+          }
+          prev.fileEl.textContent = fileLabel;
+        } else if (prev.fileEl) {
+          prev.fileEl.remove();
+          prev.fileEl = null;
+        }
+        prev.fileLabel = fileLabel;
+      }
+
+      if (prev.pieceKey !== pieceKey) {
+        if (pieceKey) {
+          if (!prev.pieceEl) {
+            prev.pieceEl = document.createElement('div');
+            prev.pieceEl.className = 'sb-piece';
+            sqEl.appendChild(prev.pieceEl);
+          }
+          prev.pieceEl.dataset.color = piece.color;
+          prev.pieceEl.dataset.type = piece.type;
+          prev.pieceEl.innerHTML = getPieceSvgMarkup(piece.color, piece.type);
+        } else if (prev.pieceEl) {
+          prev.pieceEl.remove();
+          prev.pieceEl = null;
+        }
+        prev.pieceKey = pieceKey;
+      }
     }
 
     this._updateHighlights();
@@ -486,6 +554,11 @@ export class SoulsBoard {
   }
 
   _renderArrows() {
+    const sig = this.arrows.length
+      ? `${this.orientation}|${this.arrows.map((a) => `${a.from}:${a.to}:${a.kind || 'punish'}`).join(',')}`
+      : '';
+    if (sig === this._lastArrowSig) return;
+    this._lastArrowSig = sig;
     this.arrowSvg.innerHTML = '';
     if (!this.arrows.length) return;
 
@@ -669,7 +742,8 @@ export class SoulsBoard {
         active: false,
         wasAlreadySelected,
         piece,
-        sourcePieceEl
+        sourcePieceEl,
+        mountRect: null
       };
 
       try {
@@ -678,6 +752,16 @@ export class SoulsBoard {
         // Ignore if capture unsupported
       }
     });
+
+    const invalidateDragRect = () => {
+      if (this.dragState) {
+        this.dragState.mountRect = null;
+      }
+    };
+    if (typeof window !== 'undefined') {
+      window.addEventListener('resize', invalidateDragRect, { passive: true });
+      window.addEventListener('scroll', invalidateDragRect, { passive: true, capture: true });
+    }
 
     this.gridEl.addEventListener('pointermove', (e) => {
       if (!this.dragState || e.pointerId !== this.dragState.pointerId) return;
@@ -688,7 +772,9 @@ export class SoulsBoard {
         if (this.dragState.sourcePieceEl) {
           this.dragState.sourcePieceEl.classList.add('sb-dragging-origin');
         }
-        const sqSize = this.gridEl.getBoundingClientRect().width / 8;
+        const mountRect = this.mountEl.getBoundingClientRect();
+        this.dragState.mountRect = mountRect;
+        const sqSize = (mountRect.width || this.gridEl.getBoundingClientRect().width) / 8;
         this.dragGhostEl.style.width = `${sqSize * 1.12}px`;
         this.dragGhostEl.style.height = `${sqSize * 1.12}px`;
         this.dragGhostEl.dataset.color = this.dragState.piece.color;
@@ -697,7 +783,7 @@ export class SoulsBoard {
       }
 
       if (this.dragState.active) {
-        const rect = this.mountEl.getBoundingClientRect();
+        const rect = this.dragState.mountRect || (this.dragState.mountRect = this.mountEl.getBoundingClientRect());
         this.dragGhostEl.style.transform = `translate(${e.clientX - rect.left}px, ${e.clientY - rect.top}px) translate(-50%, -50%)`;
       }
     });

@@ -13,6 +13,7 @@ import { relative, resolve } from 'node:path';
 import {
   CHESSCRYPT_DIR,
   createSuite,
+  importChesscrypt,
   isMainModule,
   runStandalone
 } from './_esm-loader.mjs';
@@ -135,6 +136,97 @@ suite.test('zero setInterval calls across chesscrypt/**/*.js', () => {
     violations,
     [],
     `Disallowed setInterval() usage detected in:\n  ${violations.join('\n  ')}`
+  );
+});
+
+suite.test('audio.js guards resume/suspend race with _suspendRequested and avoids waking idle-suspended ctx', async () => {
+  const { SoulsAudio } = await importChesscrypt('audio.js');
+
+  let resolveResume;
+  let suspendCalls = 0;
+  let resumeCalls = 0;
+
+  class FakeAudioContext {
+    constructor() {
+      this.state = 'suspended';
+      this.currentTime = 0;
+      this.sampleRate = 44100;
+      this.destination = {};
+    }
+    resume() {
+      resumeCalls++;
+      return new Promise((res) => {
+        resolveResume = () => {
+          this.state = 'running';
+          res();
+        };
+      });
+    }
+    suspend() {
+      suspendCalls++;
+      this.state = 'suspended';
+      return Promise.resolve();
+    }
+  }
+
+  const prevAudioCtx = globalThis.AudioContext;
+  globalThis.AudioContext = FakeAudioContext;
+  try {
+    const audio = new SoulsAudio({ idleSuspendMs: 60000 });
+    assert.equal(audio.needsGestureUnlock(), true, 'Must need initial gesture unlock before ctx exists');
+
+    // Race: unlock() starts async resume(), then tab hides and calls suspend() BEFORE resume resolves
+    audio.unlock();
+    assert.equal(resumeCalls, 1);
+    audio.suspend();
+    assert.equal(audio._suspendRequested, true);
+
+    // Resolve delayed resume() -> must immediately re-suspend instead of staying running!
+    resolveResume();
+    await new Promise((r) => setTimeout(r, 0));
+    assert.equal(audio.ctx.state, 'suspended', 'AudioContext must re-suspend if suspend() was requested mid-resume');
+    assert.ok(suspendCalls >= 1, 'Expected suspend() to be called after late resume settlement');
+
+    // Now unlock cleanly (no racing suspend)
+    audio.unlock();
+    resolveResume();
+    await new Promise((r) => setTimeout(r, 0));
+    assert.equal(audio.ctx.state, 'running');
+    assert.equal(audio.needsGestureUnlock(), false);
+
+    // Idle suspend -> needsGestureUnlock() must stay false so silent taps do NOT wake DSP
+    audio.suspend();
+    assert.equal(audio.ctx.state, 'suspended');
+    assert.equal(audio.needsGestureUnlock(), false, 'Idle-suspended ctx must not trigger gesture unlock');
+
+    // iOS Safari 'interrupted' state MUST trigger gesture unlock recovery
+    audio.ctx.state = 'interrupted';
+    assert.equal(audio.needsGestureUnlock(), true, 'iOS interrupted ctx must trigger gesture unlock');
+  } finally {
+    if (prevAudioCtx === undefined) delete globalThis.AudioContext;
+    else globalThis.AudioContext = prevAudioCtx;
+  }
+});
+
+suite.test('app.js wires pagehide (not unload) and cancels in-flight engine work when backgrounded', () => {
+  const appCode = stripJsComments(readFileSync(resolve(CHESSCRYPT_DIR, 'app.js'), 'utf8'));
+  assert.ok(
+    /window\.addEventListener\s*\(\s*['"]pagehide['"]/.test(appCode),
+    'app.js must listen for window pagehide to flush saves and stop workers cleanly'
+  );
+  assert.ok(
+    !/window\.addEventListener\s*\(\s*['"]unload['"]/.test(appCode),
+    'app.js must NOT register a legacy unload listener (breaks bfcache)'
+  );
+  const suspendBlock = appCode.match(/_suspendBackgroundWork\s*\(\)\s*\{[\s\S]*?\n  \}/);
+  assert.ok(suspendBlock, 'Expected _suspendBackgroundWork() in app.js');
+  assert.ok(
+    suspendBlock[0].includes('this._flushActiveRunSave()'),
+    '_suspendBackgroundWork() must synchronously flush coalesced active-run saves'
+  );
+  assert.ok(
+    /this\.engine\?\.cancelAll\?\.\(\)/.test(suspendBlock[0]),
+    '_suspendBackgroundWork() must cancel in-flight Stockfish/Maia engine work'
   );
 });
 

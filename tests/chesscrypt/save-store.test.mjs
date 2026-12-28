@@ -328,6 +328,52 @@ suite.test('Phase 3A fields persist cleanly: lastSectorId, foresightMaxCharges (
   assert.equal(badRes.errorCode, 'invalidSchema');
 });
 
+suite.test('SaveStore raw-keyed cache tracks direct storage mutations, clamps castleSide, and survives QuotaExceededError (F06/F17/F23)', async () => {
+  const { SaveStore, STORAGE_KEYS } = await importChesscrypt('adapters/save-store.js');
+
+  const storage = createMemoryStorage();
+  const store = new SaveStore(storage);
+
+  // Write and read repeatedly -> returns fresh clones without mutating cached copy
+  store.saveCampaignState({
+    flaskMaxCharges: 3,
+    habitProfile: { games: 3, castleSide: { k: 12, q: 5, none: 9 }, avgCastleMove: 6, earlyQueenTradeRate: 0.2 }
+  });
+  const first = store.loadCampaignState();
+  assert.equal(first.flaskMaxCharges, 3);
+  assert.equal(first.habitProfile.castleSide.k, 3, 'castleSide.k must clamp to games');
+  assert.equal(first.habitProfile.castleSide.q, 3, 'castleSide.q must clamp to games');
+  assert.equal(first.habitProfile.castleSide.none, 3, 'castleSide.none must clamp to games');
+  first.unlockedNodes.push('tampered_node');
+
+  const second = store.loadCampaignState();
+  assert.ok(!second.unlockedNodes.includes('tampered_node'), 'Cache must return isolated clones');
+
+  // External direct mutation of storage must invalidate raw-string cache immediately
+  const raw = JSON.parse(storage.getItem(STORAGE_KEYS.campaign));
+  raw.flaskMaxCharges = 4;
+  storage.setItem(STORAGE_KEYS.campaign, JSON.stringify(raw));
+  assert.equal(store.loadCampaignState().flaskMaxCharges, 4);
+
+  // QuotaExceededError must not throw
+  const quotaErr = new Error('Quota exceeded');
+  quotaErr.name = 'QuotaExceededError';
+  const throwingStorage = {
+    getItem: () => null,
+    setItem: () => { throw quotaErr; },
+    removeItem: () => {}
+  };
+  const quotaStore = new SaveStore(throwingStorage);
+  const prevWarn = console.warn;
+  console.warn = () => {};
+  try {
+    const res = quotaStore.saveCampaignState({ flaskMaxCharges: 2 });
+    assert.equal(res.flaskMaxCharges, 2);
+  } finally {
+    console.warn = prevWarn;
+  }
+});
+
 export const run = suite.run;
 if (isMainModule(import.meta.url)) {
   await runStandalone(suite);

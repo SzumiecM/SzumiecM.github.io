@@ -7,7 +7,7 @@
  * + AI-ready clipboard export.
  */
 
-import { Chess, sqToAlgebraic, oppositeColor } from './chess.js?v=1';
+import { Chess, sqToAlgebraic, oppositeColor } from './chess.js?v=2';
 import {
   getLocale,
   normalizeLocale,
@@ -253,17 +253,30 @@ export function attackersOf(chess, sq, color, { respectPins = true } = {}) {
 
   if (!respectPins || found.length === 0) return found;
 
-  // Verify legality against self-check / pin
+  // Verify legality against self-check / pin (including en passant horizontal pin)
   return found.filter((att) => {
     const savedFrom = chess.board[att.sq];
     const savedTo = chess.board[sq];
+    const isEpCapture = color === chess.turn && att.type === 'p' && sq === chess.epSquare && !savedTo;
+    const epCapSq = isEpCapture ? (((att.sq >> 3) << 3) | (sq & 7)) : -1;
+    const savedEp = epCapSq >= 0 ? chess.board[epCapSq] : null;
     chess.board[att.sq] = null;
     chess.board[sq] = savedFrom;
+    if (epCapSq >= 0) chess.board[epCapSq] = null;
     const exposed = chess.inCheck(color);
     chess.board[att.sq] = savedFrom;
     chess.board[sq] = savedTo;
+    if (epCapSq >= 0) chess.board[epCapSq] = savedEp;
     return !exposed;
   });
+}
+
+function capturedSquareOf(move) {
+  if (!move) return -1;
+  if (move.flags === 'e') {
+    return ((move.from >> 3) << 3) | (move.to & 7);
+  }
+  return move.to;
 }
 
 /**
@@ -330,7 +343,7 @@ function settleTacticalLine(startFen, rawPv, benefactorColor, { expectMate = fal
   const victimColor = oppositeColor(benefactorColor);
   const sim = new Chess(startFen);
   const startMat = materialBalance(sim, benefactorColor);
-  const maxLimit = 8;
+  const maxLimit = expectMate ? Math.min(20, Math.max(8, (rawPv || []).length)) : 8;
   const played = [];
 
   for (const uci of (rawPv || [])) {
@@ -361,10 +374,10 @@ function settleTacticalLine(startFen, rawPv, benefactorColor, { expectMate = fal
     return played;
   }
 
-  let stop = Math.min(played.length, 3);
+  let stop = expectMate ? Math.min(played.length, Math.max(6, played.length)) : Math.min(played.length, 3);
 
   // If the tactical payoff hasn't landed yet by ply 3 (e.g. 5-ply fork Qh5+ g6 Qxe5+ Qe7 Qxh8), extend to it
-  if (played[stop - 1].matGain < 2) {
+  if (!expectMate && played[stop - 1].matGain < 2) {
     for (let i = stop; i < played.length; i++) {
       stop = i + 1;
       if (played[i].matGain >= 2 || played[i].isPromo || played[i].isMate) {
@@ -425,7 +438,7 @@ function settleTacticalLine(startFen, rawPv, benefactorColor, { expectMate = fal
 
   // Trim trailing quiet plies past ply 3 once material and motifs have settled,
   // preserving quiet damage-control replies to an attacked benefactor piece and decisive motif blows.
-  while (stop > 3) {
+  while (!expectMate && stop > 3) {
     const tail = played[stop - 1];
     const prev = played[stop - 2];
     const isDamageControlReply =
@@ -636,48 +649,54 @@ function detectPinOrSkewer(afterMoveChess, move, victimColor) {
 function detectDiscoveredAttack(afterMoveChess, move, victimColor) {
   if (move.flags === 'k' || move.flags === 'q') return null;
   const attackerColor = oppositeColor(victimColor);
-  const fr = move.from >> 3;
-  const fc = move.from & 7;
+  const vacatedSquares = move.flags === 'e'
+    ? [move.from, capturedSquareOf(move)]
+    : [move.from];
 
-  for (const [dr, dc] of QUEEN_DIRS) {
-    let br = fr - dr, bc = fc - dc;
-    let slider = null;
-    while (inBounds(br, bc)) {
-      const sq = br * 8 + bc;
-      const p = afterMoveChess.board[sq];
-      if (p) {
-        const isDiag = dr !== 0 && dc !== 0;
-        const matches =
-          p.color === attackerColor &&
-          (p.type === 'q' || (isDiag ? p.type === 'b' : p.type === 'r'));
-        if (matches && sq !== move.to) {
-          slider = { sq, type: p.type };
-        }
-        break;
-      }
-      br -= dr;
-      bc -= dc;
-    }
-    if (!slider) continue;
+  for (const vacatedSq of vacatedSquares) {
+    const fr = vacatedSq >> 3;
+    const fc = vacatedSq & 7;
 
-    let tr = fr + dr, tc = fc + dc;
-    while (inBounds(tr, tc)) {
-      const sq = tr * 8 + tc;
-      const p = afterMoveChess.board[sq];
-      if (p) {
-        if (p.color === victimColor && (p.type === 'k' || PIECE_VALUES[p.type] >= 3)) {
-          if (isStrictlyBetween(slider.sq, sq, move.from)) {
-            return {
-              slider,
-              target: { sq, type: p.type },
-              isCheck: p.type === 'k'
-            };
+    for (const [dr, dc] of QUEEN_DIRS) {
+      let br = fr - dr, bc = fc - dc;
+      let slider = null;
+      while (inBounds(br, bc)) {
+        const sq = br * 8 + bc;
+        const p = afterMoveChess.board[sq];
+        if (p) {
+          const isDiag = dr !== 0 && dc !== 0;
+          const matches =
+            p.color === attackerColor &&
+            (p.type === 'q' || (isDiag ? p.type === 'b' : p.type === 'r'));
+          if (matches && sq !== move.to) {
+            slider = { sq, type: p.type };
           }
+          break;
         }
-        break;
+        br -= dr;
+        bc -= dc;
       }
-      tr += dr;
-      tc += dc;
+      if (!slider) continue;
+
+      let tr = fr + dr, tc = fc + dc;
+      while (inBounds(tr, tc)) {
+        const sq = tr * 8 + tc;
+        const p = afterMoveChess.board[sq];
+        if (p) {
+          if (p.color === victimColor && (p.type === 'k' || PIECE_VALUES[p.type] >= 3)) {
+            if (isStrictlyBetween(slider.sq, sq, vacatedSq)) {
+              return {
+                slider,
+                target: { sq, type: p.type },
+                isCheck: p.type === 'k'
+              };
+            }
+          }
+          break;
+        }
+        tr += dr;
+        tc += dc;
+      }
     }
   }
   return null;
@@ -800,8 +819,7 @@ export function probeRefusedCapture(fenAfterOppMove, oppMove, playerReply, playe
     // Require rMove.to !== oppMove.to so routine defended pieces (e.g. Bd3 seen by Q) are never flagged
     if (rMove.captured && rMove.to !== oppMove.to) {
       const capVal = PIECE_VALUES[rMove.captured] || 0;
-      const attType = rMove.promotion || rMove.piece;
-      const attVal = attType === 'k' ? 100 : (PIECE_VALUES[attType] || 0);
+      const attVal = rMove.piece === 'k' ? 100 : (PIECE_VALUES[rMove.piece] || 0);
       const playerRecaps = attackersOf(sim, rMove.to, playerColor);
       const oppNet = playerRecaps.length === 0 ? capVal : (capVal - attVal);
       const netVsLanded = oppNet - landedVal;
@@ -2662,7 +2680,8 @@ export function analyzeBlunder({
 
   // 2. Blocked Own Defender (e.g., Bd3 blocking Qd1 from defending d4)
   if (!headline && pv0 && pv0.captured && totalMatSwing <= -1 && !equalRecaptureOnPv1) {
-    const targetSq = pv0.to;
+    const targetSq = capturedSquareOf(pv0);
+    const targetAlg = sqToAlgebraic(targetSq);
     const beforeDefenders = attackersOf(beforeChess, targetSq, playerColor).filter(
       (d) => d.type === 'b' || d.type === 'r' || d.type === 'q'
     );
@@ -2678,10 +2697,10 @@ export function analyzeBlunder({
     if (blocked) {
       motif = 'blocked_defender';
       if (pl) {
-        headline = `${moveLabel}?? zasłania ${yourPiecePl(blocked.type, 'acc')} na ${sqToAlgebraic(blocked.sq)} przed obroną pola ${pv0.toAlg}`;
+        headline = `${moveLabel}?? zasłania ${yourPiecePl(blocked.type, 'acc')} na ${sqToAlgebraic(blocked.sq)} przed obroną pola ${targetAlg}`;
         simpleHeadline = `${actor.text} ${verbPl(actor, 'zasłonił', 'zasłoniła')} ${yourPiecePl(blocked.type, 'acc')} przed obroną ${yourPiecePl(pv0.captured, 'gen')}${simpleCaptureTail}`;
       } else {
-        headline = `${moveLabel}?? blocked your ${pieceName(blocked.type, 'en')} on ${sqToAlgebraic(blocked.sq)} from defending ${pv0.toAlg}`;
+        headline = `${moveLabel}?? blocked your ${pieceName(blocked.type, 'en')} on ${sqToAlgebraic(blocked.sq)} from defending ${targetAlg}`;
         simpleHeadline = `${actor.text} blocked your ${pieceName(blocked.type, 'en')} from guarding your ${pieceName(pv0.captured, 'en')}${simpleCaptureTail}`;
       }
       defenderCue = {
@@ -2693,9 +2712,10 @@ export function analyzeBlunder({
     }
   }
 
-  // 3. Abandoned Defense (moved piece used to defend pv0.to)
-  if (!headline && pv0 && pv0.captured && pv0.to !== playedMove.to && totalMatSwing <= -1 && !equalRecaptureOnPv1) {
-    const targetSq = pv0.to;
+  // 3. Abandoned Defense (moved piece used to defend captured square)
+  if (!headline && pv0 && pv0.captured && capturedSquareOf(pv0) !== playedMove.to && totalMatSwing <= -1 && !equalRecaptureOnPv1) {
+    const targetSq = capturedSquareOf(pv0);
+    const targetAlg = sqToAlgebraic(targetSq);
     const wasDefending = attackersOf(beforeChess, targetSq, playerColor).some(
       (d) => d.sq === playedMove.from
     );
@@ -2705,10 +2725,10 @@ export function analyzeBlunder({
     if (wasDefending && !stillDefending) {
       motif = 'abandoned_defender';
       if (pl) {
-        headline = `${moveLabel}?? zostawia ${yourPiecePl(pv0.captured, 'acc')} na ${pv0.toAlg} bez obrony`;
+        headline = `${moveLabel}?? zostawia ${yourPiecePl(pv0.captured, 'acc')} na ${targetAlg} bez obrony`;
         simpleHeadline = `${actor.text} ${verbPl(actor, 'zostawił', 'zostawiła')} ${yourPiecePl(pv0.captured, 'acc')} bez obrony${simpleCaptureTail}`;
       } else {
-        headline = `${moveLabel}?? left your ${pieceName(pv0.captured, 'en')} on ${pv0.toAlg} undefended`;
+        headline = `${moveLabel}?? left your ${pieceName(pv0.captured, 'en')} on ${targetAlg} undefended`;
         simpleHeadline = `${actor.text} left your ${pieceName(pv0.captured, 'en')} undefended${simpleCaptureTail}`;
       }
       defenderCue = {
@@ -2896,7 +2916,8 @@ export function analyzeBlunder({
   if (!headline && pv0 && pv0.captured && totalMatSwing <= -1) {
     const landedType = playedMove.promotion || playedMove.piece;
     const movedVal = PIECE_VALUES[landedType] || 0;
-    if (pv0.to === playedMove.to && !equalRecaptureOnPv1) {
+    const pv0CapSq = capturedSquareOf(pv0);
+    if (pv0CapSq === playedMove.to && !equalRecaptureOnPv1) {
       const victimType = pv0.captured || landedType;
       motif = 'hung_piece';
       if (movedVal >= 3 && Math.abs(totalMatSwing) >= movedVal - 1) {
@@ -3425,7 +3446,7 @@ export function analyzeBleedOut({
     const hasMate =
       (lk.prevMate !== null && lk.prevMate !== undefined) ||
       (lk.currMate !== null && lk.currMate !== undefined);
-    const dropStr = hasMate ? `${prevStr}→${currStr}` : `-${(lk.dropCp / 100).toFixed(1)}`;
+    const dropStr = hasMate ? `${prevStr}→${currStr}` : `-${((lk.dropCp || 0) / 100).toFixed(1)}`;
 
     const arrows = [];
     // Show what the player played (crimson) vs best move (gold), both legal on fenBefore
@@ -3677,7 +3698,9 @@ export function buildGameHistorySteps({
 
   // Helper: resolve a valid rewind target ply (< totalPlies) that always lands on playerColor's turn
   const resolveRewindForStart = () => {
-    if (playerColor === 'w') {
+    const startTurn = String(chess?.startFen || '').trim().split(/\s+/)[1] === 'b' ? 'b' : 'w';
+    const firstMover = history[0]?.move?.color || startTurn;
+    if (firstMover === playerColor) {
       return { rewindToPly: 0, rewindMoveNumber: history[0]?.fullMoves ?? 1 };
     }
     if (totalPlies >= 2) {

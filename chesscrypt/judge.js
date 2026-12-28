@@ -10,7 +10,7 @@
  * compiled into ./vendor/ (clearly indicated in UI).
  */
 
-import { Chess } from './chess.js?v=1';
+import { Chess } from './chess.js?v=2';
 
 const STOCKFISH_WORKER_URL = './stockfish-worker.js?v=4';
 const STOCKFISH_WASM_URL = './vendor/stockfish-19-lite-single.wasm';
@@ -41,9 +41,19 @@ function parseUciInfo(line) {
 export function evalForColor(ev, fenSideToMove, targetColor) {
   if (!ev) return null;
   const flip = fenSideToMove !== targetColor ? -1 : 1;
+  const hasCp = ev.cp !== null && ev.cp !== undefined;
+  const hasMate = ev.mate !== null && ev.mate !== undefined;
+  let mate = hasMate ? ev.mate * flip : null;
+  let checkmate = ev.checkmate || null;
+  if (hasMate && ev.mate === 0) {
+    // UCI `score mate 0` means the side to move is already checkmated (loses).
+    mate = 0;
+    checkmate = fenSideToMove === targetColor ? 'loss' : 'win';
+  }
   return {
-    cp: ev.cp !== null ? ev.cp * flip : null,
-    mate: ev.mate !== null ? ev.mate * flip : null,
+    cp: hasCp ? ev.cp * flip : null,
+    mate,
+    ...(checkmate ? { checkmate } : {}),
     bestMove: ev.bestMove || (ev.pv && ev.pv[0]) || null,
     pv: ev.pv || [],
     depth: ev.depth || 0
@@ -53,9 +63,17 @@ export function evalForColor(ev, fenSideToMove, targetColor) {
 /**
  * Convert eval (player perspective) into a bounded centipawn value for display & guards.
  */
-function effectiveCp(ev) {
+export function effectiveCp(ev) {
   if (!ev) return 0;
-  if (ev.mate !== null) {
+  if (ev.mate !== null && ev.mate !== undefined) {
+    if (ev.mate === 0) {
+      if (ev.checkmate === 'win') return 10000;
+      if (ev.checkmate === 'loss') return -10000;
+      if (ev.cp !== null && ev.cp !== undefined && ev.cp !== 0) {
+        return ev.cp > 0 ? 10000 : -10000;
+      }
+      return -10000;
+    }
     return ev.mate > 0 ? 10000 : -10000;
   }
   return Math.max(-2000, Math.min(2000, ev.cp ?? 0));
@@ -69,6 +87,14 @@ function effectiveCp(ev) {
 export function evalWinProb(ev) {
   if (!ev) return 50;
   if (ev.mate !== null && ev.mate !== undefined) {
+    if (ev.mate === 0) {
+      if (ev.checkmate === 'win') return 100;
+      if (ev.checkmate === 'loss') return 0;
+      if (ev.cp !== null && ev.cp !== undefined && ev.cp !== 0) {
+        return ev.cp > 0 ? 100 : 0;
+      }
+      return 0;
+    }
     return ev.mate > 0 ? 100 : 0;
   }
   const clamped = Math.max(-1000, Math.min(1000, ev.cp ?? 0));

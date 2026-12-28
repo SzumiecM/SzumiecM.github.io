@@ -781,6 +781,52 @@ suite.test('Dread Bell null-move mate-threat probe & Censer of Focus 6-clean-mov
   assert.equal(afterUsed.restored, 0);
 });
 
+suite.test('habit-profiler preserves legacy saves on null summary and clamps non-finite/oversized counts (F17)', async () => {
+  const { recordCompletedGame, buildMimicCounterPlan } =
+    await importChesscrypt('campaign/habit-profiler.js');
+
+  let writes = 0;
+  const legacyProfile = {
+    games: 5,
+    openingsW: { 'e4 e5 Nf3 Nc6': 4 },
+    openingsB: {},
+    castleSide: { k: 4, q: 0, none: 1 },
+    avgCastleMove: 6,
+    earlyQueenTradeRate: 0.2
+  };
+  const fakeStore = {
+    loadCampaignState: () => ({ habitProfile: legacyProfile }),
+    saveCampaignState: () => { writes++; }
+  };
+
+  // Non-standard FEN (e.g. Side Crypt / Grimoire) -> summary is null -> zero writes & legacy profile preserved
+  const res1 = recordCompletedGame(fakeStore, {
+    history: [{ san: 'e5', move: { color: 'b' } }],
+    playerColor: 'b',
+    startFen: 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1'
+  });
+  assert.equal(writes, 0, 'recordCompletedGame must not write when summary is null');
+  assert.deepEqual(res1, legacyProfile);
+
+  // Empty history -> zero writes & legacy profile preserved
+  const res2 = recordCompletedGame(fakeStore, { history: [], playerColor: 'w' });
+  assert.equal(writes, 0);
+  assert.deepEqual(res2, legacyProfile);
+
+  // Non-finite numbers and castleSide > games must be clamped safely without NaN
+  const weirdPlan = buildMimicCounterPlan({
+    games: 4,
+    castleSide: { k: 99, q: Number.NaN, none: Number.POSITIVE_INFINITY },
+    avgCastleMove: Number.NaN,
+    earlyQueenTradeRate: Number.NaN,
+    captureAggressionRate: Number.POSITIVE_INFINITY,
+    openingsW: { 'e4 e5': Number.NaN }
+  }, 'w', 'en');
+  assert.equal(weirdPlan.adapted, true);
+  assert.equal(weirdPlan.habitKey, 'kingside_castler');
+  assert.ok(!weirdPlan.calloutText.includes('NaN'));
+});
+
 export const run = suite.run;
 if (isMainModule(import.meta.url)) {
   await runStandalone(suite);

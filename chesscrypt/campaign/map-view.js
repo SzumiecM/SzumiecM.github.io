@@ -13,7 +13,7 @@
  * Zero inline styles (`style-src 'self'` strict CSP compliant).
  */
 
-import { START_FEN } from '../chess.js?v=1';
+import { START_FEN } from '../chess.js?v=2';
 import { loc } from '../data/loc.js?v=1';
 import {
   SECTOR_ORDER,
@@ -29,7 +29,7 @@ import { BOSSES, getBoss } from '../data/bosses.js?v=4';
 import { RELICS, getRelic, isCursedSeal } from '../data/relics.js?v=4';
 import { BADGES } from '../data/badges.js?v=3';
 import { getCosmetic } from '../data/cosmetics.js?v=5';
-import { evaluateCampaignBadges } from '../adapters/achievement-bus.js?v=7';
+import { evaluateCampaignBadges } from '../adapters/achievement-bus.js?v=8';
 import { t, getLocale, getBossStyleMeta, pluralEn } from '../i18n.js?v=54';
 import {
   CryptLoadoutBar,
@@ -38,7 +38,7 @@ import {
   hasEquippedRelic,
   isPureCryptVictory
 } from './loadout-ui.js?v=22';
-import { buildMimicCounterPlan } from './habit-profiler.js?v=5';
+import { buildMimicCounterPlan } from './habit-profiler.js?v=6';
 import {
   isScrollUnlocked,
   getScrollsForBoss
@@ -1151,7 +1151,16 @@ export class CryptMapView {
       this.challengeMode = this._defaultChallengeModeForNode(nodeId);
       this.selectedColor = 'random';
     }
-    this._renderMapSvg();
+    const nodeEls = this._dom.mapSvg?.querySelectorAll?.('.crypt-node[data-node-id]');
+    if (nodeEls && nodeEls.length === sector.nodes.length) {
+      for (const el of nodeEls) {
+        const isSel = el.dataset.nodeId === nodeId;
+        el.classList.toggle('is-selected', isSel);
+        el.setAttribute('aria-pressed', String(isSel));
+      }
+    } else {
+      this._renderMapSvg();
+    }
     this._renderBriefingCard();
     if (scrollBriefingOnMobile && typeof window !== 'undefined' && window.innerWidth < 960) {
       const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
@@ -2141,7 +2150,7 @@ export class CryptMapView {
       const savedRunCap = Number(activeRunForThisNode.runFlaskCap);
       const defaultFlaskCap = lockedCursedSeal === 'iron_vow'
         ? 0
-        : (hasHourglass ? Math.max(1, Number(state.flaskMaxCharges) || 1) : 0);
+        : (hasHourglass ? Math.max(1, Math.min(MAX_CRYPT_FLASKS, Number(state.flaskMaxCharges) || 1)) : 0);
       const flaskCap = lockedCursedSeal === 'iron_vow'
         ? 0
         : (hasHourglass
@@ -2336,7 +2345,9 @@ export class CryptMapView {
     const equippedNow = normalizeEquippedRelics(state.equippedRelics, state.unlockedRelics);
     const activeFlasks = equippedCursedSeal === 'iron_vow'
       ? 0
-      : (hasEquippedRelic(equippedNow, 'hourglass') ? (state.flaskMaxCharges ?? 1) : 0);
+      : (hasEquippedRelic(equippedNow, 'hourglass')
+        ? Math.max(1, Math.min(MAX_CRYPT_FLASKS, Number(state.flaskMaxCharges) || 1))
+        : 0);
     const activeForesight = equippedCursedSeal
       ? 0
       : Math.max(1, Math.min(MAX_CRYPT_FORESIGHT, Number(state.foresightMaxCharges) || 1));

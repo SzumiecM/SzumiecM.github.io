@@ -23,7 +23,7 @@ import { BADGES, BADGE_ORDER, getBadge } from '../data/badges.js?v=3';
 import { SECTORS } from '../data/sectors.js?v=4';
 import { BOSSES } from '../data/bosses.js?v=4';
 import { RELICS, CURSED_SEAL_ORDER } from '../data/relics.js?v=4';
-import { computeCrestTier, evaluateCampaignBadges } from '../adapters/achievement-bus.js?v=7';
+import { computeCrestTier, evaluateCampaignBadges } from '../adapters/achievement-bus.js?v=8';
 import { t, getLocale } from '../i18n.js?v=54';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -554,7 +554,7 @@ export function renderAchievementsSection(containerEl, campaignState) {
   const unlockedList = Array.isArray(state.unlockedBadges) ? state.unlockedBadges : [];
   const unlockedSet = new Set(unlockedList);
   const sectorUnlockedCount = BADGE_ORDER.filter((id) => unlockedSet.has(id)).length;
-  const milestone = getNextAuraMilestone(unlockedList.length, BADGE_ORDER.length);
+  const milestone = getNextAuraMilestone(sectorUnlockedCount, BADGE_ORDER.length);
 
   containerEl.replaceChildren();
 
@@ -588,7 +588,7 @@ export function renderAchievementsSection(containerEl, campaignState) {
   hintEl.className = 'ach-summary-hint';
   if (milestone.nextAura) {
     hintEl.textContent = t('achievements.nextAuraHint', {
-      current: unlockedList.length,
+      current: sectorUnlockedCount,
       need: milestone.nextAura.minBadges,
       aura: loc(milestone.nextAura.name, locale)
     });

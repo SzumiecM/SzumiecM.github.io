@@ -19,8 +19,8 @@
  * Strict CSP safe (zero inline styles), zero infinite animations, zero setInterval.
  */
 
-import { Chess, algebraicToSq } from '../chess.js?v=1';
-import { SoulsBoard } from '../board.js?v=59';
+import { Chess, algebraicToSq } from '../chess.js?v=2';
+import { SoulsBoard } from '../board.js?v=60';
 import { loc } from '../data/loc.js?v=1';
 import { TUTORIAL_STEPS } from '../data/tutorial.js?v=8';
 import { t, getLocale } from '../i18n.js?v=54';
@@ -242,6 +242,13 @@ export class TutorialModal {
       const wasSplashDown = this._splashPointerDown;
       this._splashPointerDown = false;
       if (isKeyboardActivate || wasSplashDown) {
+        this._dismissBlunderSplash();
+      }
+    });
+
+    this.dialogEl.addEventListener('cancel', (e) => {
+      if (TUTORIAL_STEPS[this.stepIndex]?.kind === 'interactive_blunder' && this.blunderPhase === 'blunder_splash') {
+        e.preventDefault();
         this._dismissBlunderSplash();
       }
     });
@@ -577,6 +584,7 @@ export class TutorialModal {
     const targetStep = TUTORIAL_STEPS[this.stepIndex];
     if (targetStep?.kind === 'interactive_stagger' && this.staggerPhase !== 'riposte_landed') {
       this.staggerPhase = 'stagger_intro';
+      this.staggerForesightShown = false;
     }
     this.render({ syncBoard: true });
     if (this._dom.body) {

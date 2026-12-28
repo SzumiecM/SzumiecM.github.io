@@ -266,6 +266,41 @@ suite.test('multi-sector achievement predicates evaluate sectorCleared, sectorMa
   assert.ok(!earned.includes('sunken_vault_master'));
 });
 
+suite.test('AchievementBus.unlockBadges batches multiple unlocks into 1 write with isLastInBatch (F13)', async () => {
+  const { SaveStore } = await importChesscrypt('adapters/save-store.js');
+  const { AchievementBus } = await importChesscrypt('adapters/achievement-bus.js');
+
+  let writes = 0;
+  const mem = new Map();
+  const countingStorage = {
+    getItem: (k) => (mem.has(k) ? mem.get(k) : null),
+    setItem: (k, v) => { writes++; mem.set(k, String(v)); },
+    removeItem: (k) => mem.delete(k)
+  };
+  const store = new SaveStore(countingStorage);
+  const bus = new AchievementBus(store);
+
+  const seenEvents = [];
+  bus.onUnlock((ev) => seenEvents.push(ev));
+
+  const res = bus.unlockBadges(['first_slay', 'first_shadow', 'first_slay', 'first_pure'], { source: 'victory' });
+  assert.equal(res.length, 3);
+  assert.equal(writes, 1, 'unlockBadges must persist all new badges in a single SaveStore write');
+  assert.deepEqual(bus.getUnlockedBadges(), ['first_slay', 'first_shadow', 'first_pure']);
+  assert.equal(seenEvents.length, 3);
+  assert.equal(seenEvents[0].isLastInBatch, false);
+  assert.equal(seenEvents[1].isLastInBatch, false);
+  assert.equal(seenEvents[2].isLastInBatch, true);
+  assert.equal(seenEvents[2].tier, 'gilded');
+  assert.equal(seenEvents[2].tierUp, true);
+
+  // Re-unlocking already earned badges performs zero writes and emits zero events
+  const resAgain = bus.unlockBadges(['first_slay', 'first_pure']);
+  assert.equal(resAgain.length, 0);
+  assert.equal(writes, 1);
+  assert.equal(seenEvents.length, 3);
+});
+
 export const run = suite.run;
 if (isMainModule(import.meta.url)) {
   await runStandalone(suite);

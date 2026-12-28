@@ -290,13 +290,20 @@ export function updateHabitProfile(prevProfile, gameInput) {
 
 /**
  * Record a completed game into `saveStore`'s `chesscrypt_campaign_v1.habitProfile`.
+ * Early-returns without writing when `extractGameHabitSummary` returns `null`
+ * (preserving legacy saves and avoiding redundant storage churn).
  */
 export function recordCompletedGame(saveStore, gameInput) {
+  const entry = extractGameHabitSummary(gameInput);
   if (!saveStore || typeof saveStore.loadCampaignState !== 'function') {
-    return updateHabitProfile(null, gameInput);
+    return entry ? updateHabitProfile(null, gameInput) : aggregateHabitWindow([]);
   }
   const current = saveStore.loadCampaignState();
-  const nextProfile = updateHabitProfile(current?.habitProfile, gameInput);
+  if (!entry) {
+    return current?.habitProfile || aggregateHabitWindow([]);
+  }
+  const prevRecent = Array.isArray(current?.habitProfile?.recent) ? current.habitProfile.recent : [];
+  const nextProfile = aggregateHabitWindow([...prevRecent, entry].slice(-HABIT_WINDOW_SIZE));
   saveStore.saveCampaignState({ habitProfile: nextProfile });
   return nextProfile;
 }
@@ -385,8 +392,8 @@ function getTopOpeningForColor(profile, playerColor) {
   let bestCount = 0;
   let mapTotal = 0;
   for (const [seq, count] of Object.entries(mapObj)) {
-    const n = Number(count) || 0;
-    if (n <= 0) continue;
+    const n = Number(count);
+    if (!Number.isFinite(n) || n <= 0) continue;
     mapTotal += n;
     if (n > bestCount) {
       bestCount = n;
@@ -426,7 +433,8 @@ function getTopOpeningForColor(profile, playerColor) {
 export function buildMimicCounterPlan(habitProfile, playerColor = 'w', locale = 'en') {
   const isPl = String(locale || 'en').toLowerCase().startsWith('pl');
   const pColor = playerColor === 'b' ? 'b' : 'w';
-  const games = Math.max(0, Number(habitProfile?.games) || 0);
+  const rawGames = Number(habitProfile?.games);
+  const games = Number.isFinite(rawGames) ? Math.max(0, Math.floor(rawGames)) : 0;
 
   if (!habitProfile || games < MIN_GAMES_FOR_ADAPTATION) {
     return {
@@ -446,11 +454,17 @@ export function buildMimicCounterPlan(habitProfile, playerColor = 'w', locale = 
     };
   }
 
-  const castleK = Math.max(0, Number(habitProfile?.castleSide?.k) || 0);
-  const castleQ = Math.max(0, Number(habitProfile?.castleSide?.q) || 0);
-  const avgCastleMove = Number(habitProfile?.avgCastleMove) || 0;
-  const earlyQueenRate = Math.max(0, Math.min(1, Number(habitProfile?.earlyQueenTradeRate) || 0));
-  const captureAggRate = Math.max(0, Math.min(1, Number(habitProfile?.captureAggressionRate) || 0));
+  const safeNonNeg = (v) => {
+    const n = Number(v);
+    return Number.isFinite(n) && n >= 0 ? n : 0;
+  };
+  const castleK = Math.min(games, Math.floor(safeNonNeg(habitProfile?.castleSide?.k)));
+  const castleQ = Math.min(games, Math.floor(safeNonNeg(habitProfile?.castleSide?.q)));
+  const avgCastleMove = safeNonNeg(habitProfile?.avgCastleMove);
+  const rawEarlyQueen = Number(habitProfile?.earlyQueenTradeRate);
+  const earlyQueenRate = Number.isFinite(rawEarlyQueen) ? Math.max(0, Math.min(1, rawEarlyQueen)) : 0;
+  const rawCaptureAgg = Number(habitProfile?.captureAggressionRate);
+  const captureAggRate = Number.isFinite(rawCaptureAgg) ? Math.max(0, Math.min(1, rawCaptureAgg)) : 0;
 
   const castleKRate = castleK / games;
   const castleQRate = castleQ / games;

@@ -116,14 +116,15 @@ function sanitizeHabitProfile(raw) {
   };
   const rate = Number(src.earlyQueenTradeRate);
 
+  const games = nonNegInt(src.games);
   const sanitized = {
-    games: nonNegInt(src.games),
+    games,
     openingsW: sanitizeCountRecord(src.openingsW, 24),
     openingsB: sanitizeCountRecord(src.openingsB, 24),
     castleSide: {
-      k: nonNegInt(castleSrc.k),
-      q: nonNegInt(castleSrc.q),
-      none: nonNegInt(castleSrc.none)
+      k: Math.min(games, nonNegInt(castleSrc.k)),
+      q: Math.min(games, nonNegInt(castleSrc.q)),
+      none: Math.min(games, nonNegInt(castleSrc.none))
     },
     avgCastleMove: nonNegNum(src.avgCastleMove),
     earlyQueenTradeRate: Number.isFinite(rate) ? Math.max(0, Math.min(1, rate)) : 0
@@ -442,6 +443,35 @@ function resolveDefaultStorage() {
 export class SaveStore {
   constructor(storage = null) {
     this._storage = storage || resolveDefaultStorage();
+    this._cachedRaw = undefined;
+    this._cachedState = null;
+    this._lastWriteError = null;
+  }
+
+  _invalidateCache() {
+    this._cachedRaw = undefined;
+    this._cachedState = null;
+  }
+
+  _handleStorageWriteError(err, key) {
+    this._lastWriteError = err || null;
+    try {
+      const isQuota =
+        err?.name === 'QuotaExceededError' ||
+        err?.name === 'NS_ERROR_DOM_QUOTA_REACHED' ||
+        err?.code === 22 ||
+        err?.code === 1014;
+      if (typeof console !== 'undefined' && typeof console.warn === 'function') {
+        console.warn(
+          isQuota
+            ? `[SaveStore] Storage quota exceeded writing ${key}; continuing in memory.`
+            : `[SaveStore] Storage write failed for ${key}:`,
+          err?.message || err
+        );
+      }
+    } catch {
+      // Never let logging throw
+    }
   }
 
   _readRaw(key) {
@@ -473,10 +503,27 @@ export class SaveStore {
 
   /**
    * Load and sanitize `chesscrypt_campaign_v1`. Never mutates Trainer keys.
+   * Uses a raw-string-keyed read cache so repeated reads skip JSON.parse &
+   * sanitization while remaining 100% immune to direct localStorage mutations.
    */
   loadCampaignState() {
-    const parsed = this._readJsonObject(STORAGE_KEYS.campaign);
-    return sanitizeCampaignState(parsed);
+    const raw = this._readRaw(STORAGE_KEYS.campaign);
+    if (raw === this._cachedRaw && this._cachedState) {
+      return deepClone(this._cachedState);
+    }
+    let parsed = null;
+    if (raw) {
+      try {
+        const obj = JSON.parse(raw);
+        if (isPlainObject(obj)) parsed = obj;
+      } catch {
+        parsed = null;
+      }
+    }
+    const sanitized = sanitizeCampaignState(parsed);
+    this._cachedRaw = raw;
+    this._cachedState = sanitized;
+    return deepClone(sanitized);
   }
 
   /**
@@ -496,12 +543,17 @@ export class SaveStore {
     }
 
     const next = sanitizeCampaignState(merged);
+    const serialized = JSON.stringify(next);
     try {
-      this._writeRaw(STORAGE_KEYS.campaign, JSON.stringify(next));
-    } catch {
-      // Ignore storage quota errors gracefully
+      this._writeRaw(STORAGE_KEYS.campaign, serialized);
+      this._cachedRaw = serialized;
+      this._cachedState = next;
+      this._lastWriteError = null;
+    } catch (err) {
+      this._invalidateCache();
+      this._handleStorageWriteError(err, STORAGE_KEYS.campaign);
     }
-    return next;
+    return deepClone(next);
   }
 
   /**
@@ -510,12 +562,17 @@ export class SaveStore {
    */
   resetCampaignState() {
     const fresh = createDefaultCampaignState();
+    const serialized = JSON.stringify(fresh);
     try {
-      this._writeRaw(STORAGE_KEYS.campaign, JSON.stringify(fresh));
-    } catch {
-      // Ignore storage quota errors gracefully
+      this._writeRaw(STORAGE_KEYS.campaign, serialized);
+      this._cachedRaw = serialized;
+      this._cachedState = fresh;
+      this._lastWriteError = null;
+    } catch (err) {
+      this._invalidateCache();
+      this._handleStorageWriteError(err, STORAGE_KEYS.campaign);
     }
-    return fresh;
+    return deepClone(fresh);
   }
 
   /**
@@ -616,6 +673,7 @@ export class SaveStore {
       for (const [key, serialized] of plannedWrites) {
         this._writeRaw(key, serialized);
       }
+      this._invalidateCache();
     } catch (err) {
       // Roll back every key to exact pre-import state
       for (const [key, prevVal] of snapshot.entries()) {
@@ -629,6 +687,8 @@ export class SaveStore {
           // Best-effort rollback
         }
       }
+      this._invalidateCache();
+      this._handleStorageWriteError(err, STORAGE_KEYS.campaign);
       return {
         ok: false,
         errorCode: 'storageWriteFailed',

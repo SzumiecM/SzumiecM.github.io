@@ -8,8 +8,8 @@
  * styles (strict CSP), and zero infinite animations.
  */
 
-import { Chess, START_FEN } from '../chess.js?v=1';
-import { SoulsBoard } from '../board.js?v=59';
+import { Chess, START_FEN } from '../chess.js?v=2';
+import { SoulsBoard } from '../board.js?v=60';
 import { loc } from '../data/loc.js?v=1';
 import { BOSSES } from '../data/bosses.js?v=4';
 import {
@@ -109,16 +109,20 @@ export class GrimoireModal {
     this._lastRenderedScrollId = null;
     this._sanStripScrollId = null;
     this._sanStripLocale = null;
+    this._backdropPointerDown = false;
 
     this._cacheDom();
-    this.miniBoard = this._dom.boardMount
-      ? new SoulsBoard(this._dom.boardMount, { orientation: 'w' })
-      : null;
-    if (this.miniBoard) {
-      this.miniBoard.setInteractive(false);
-    }
+    this.miniBoard = null;
 
     this._bindEvents();
+  }
+
+  _ensureMiniBoard() {
+    if (!this.miniBoard && this._dom.boardMount) {
+      this.miniBoard = new SoulsBoard(this._dom.boardMount, { orientation: 'w' });
+      this.miniBoard.setInteractive(false);
+    }
+    return this.miniBoard;
   }
 
   _cacheDom() {
@@ -156,14 +160,21 @@ export class GrimoireModal {
     this._dom.btnCloseX?.addEventListener('click', () => this.close());
     this._dom.btnClose?.addEventListener('click', () => this.close());
 
+    this.dialogEl.addEventListener('pointerdown', (e) => {
+      this._backdropPointerDown = e.target === this.dialogEl;
+    });
+
     this.dialogEl.addEventListener('click', (e) => {
-      if (e.target === this.dialogEl) {
+      const wasBackdropDown = this._backdropPointerDown;
+      this._backdropPointerDown = false;
+      if (e.target === this.dialogEl && wasBackdropDown) {
         this.close();
       }
     });
 
     this.dialogEl.addEventListener('keydown', (e) => {
       if (!this.dialogEl.open) return;
+      if (e.altKey || e.ctrlKey || e.metaKey) return;
       // Preserve roving arrow navigation when focus is on category tabs
       if (e.target?.closest?.('#grimoireTabs')) return;
       if (e.key === 'ArrowLeft') {
@@ -252,7 +263,9 @@ export class GrimoireModal {
       }
     }
 
+    this._backdropPointerDown = false;
     this._lastRenderedScrollId = null;
+    this._ensureMiniBoard();
     this.render();
     if (!this.dialogEl.open) {
       this.dialogEl.showModal();
@@ -295,7 +308,9 @@ export class GrimoireModal {
     this.activeTab = scroll.tab;
     this.activeScrollId = scroll.id;
     this.stepIndex = scroll.moves.length;
+    this._backdropPointerDown = false;
     this._lastRenderedScrollId = null;
+    this._ensureMiniBoard();
     this.render();
   }
 
@@ -462,20 +477,21 @@ export class GrimoireModal {
       this._dom.viewer.dataset.side = scroll.side;
     }
 
-    if (this.miniBoard) {
+    const miniBoard = this._ensureMiniBoard();
+    if (miniBoard) {
       if (this._lastRenderedScrollId !== scroll.id) {
-        this.miniBoard.setOrientation(scroll.side, { render: false, resetTransition: true });
+        miniBoard.setOrientation(scroll.side, { render: false, resetTransition: true });
         this._lastRenderedScrollId = scroll.id;
       }
-      this.miniBoard.sync(pos.chess, pos.lastMove);
+      miniBoard.sync(pos.chess, pos.lastMove);
 
       if (this.stepIndex === total) {
-        this.miniBoard.setArrows([
+        miniBoard.setArrows([
           { from: scroll.planArrow.from, to: scroll.planArrow.to, kind: 'best' },
           { from: scroll.trapArrow.from, to: scroll.trapArrow.to, kind: 'punish' }
         ]);
       } else {
-        this.miniBoard.clearArrows();
+        miniBoard.clearArrows();
       }
     }
 

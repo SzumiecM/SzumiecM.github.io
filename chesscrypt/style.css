@@ -1287,7 +1287,9 @@ html[data-mode="crypt"] #modeTabCrypt {
   border-radius: 2px;
   background: linear-gradient(90deg, var(--crimson-deep) 0%, var(--crimson-mid) 62%, var(--crimson-bright) 100%);
   box-shadow: inset 0 1px 0 rgba(255, 224, 214, 0.24);
-  transition: width 0.35s cubic-bezier(0.22, 1, 0.36, 1), background 0.35s ease, box-shadow 0.35s ease;
+  transform: scaleX(1);
+  transform-origin: left center;
+  transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1), background 0.35s ease, box-shadow 0.35s ease;
 }
 
 .vitality-hud.state-strong .vitality-fill {
@@ -1543,6 +1545,10 @@ html[data-mode="crypt"] #modeTabCrypt {
   will-change: transform;
 }
 
+.sb-drag-ghost .piece-svg {
+  filter: none !important;
+}
+
 /* Inline Promotion Picker */
 .sb-promo {
   position: absolute;
@@ -1608,9 +1614,11 @@ html[data-mode="crypt"] #modeTabCrypt {
 
 .load-fill {
   height: 100%;
-  width: 0%;
+  width: 100%;
   background: linear-gradient(90deg, var(--crimson), var(--gold));
-  transition: width 0.18s ease;
+  transform: scaleX(0);
+  transform-origin: left center;
+  transition: transform 0.18s ease;
 }
 
 /* Boss Stagger, Riposte & Foresight Visual-First Cues */
@@ -2944,13 +2952,11 @@ html[data-mode="crypt"] #modeTabCrypt {
 @keyframes soulsTextReveal {
   from {
     opacity: 0;
-    transform: scale(0.93);
-    letter-spacing: 0.12em;
+    transform: scale(0.92);
   }
   to {
     opacity: 1;
     transform: scale(1);
-    letter-spacing: 0.2em;
   }
 }
 
@@ -2981,6 +2987,30 @@ html[data-mode="crypt"] #modeTabCrypt {
   background: rgba(5, 5, 8, 0.82);
   backdrop-filter: blur(5px);
   -webkit-backdrop-filter: blur(5px);
+}
+
+/* Disable costly backdrop-filter behind scrolling dialogs for smooth GPU compositing */
+#settingsModal::backdrop,
+#helpModal::backdrop,
+#bossModal::backdrop,
+#grimoireModal::backdrop {
+  background: rgba(7, 7, 10, 0.84);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+@media (max-width: 959px) {
+  .souls-overlay {
+    background: rgba(7, 7, 10, 0.84);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+
+  .modal-dialog::backdrop {
+    background: rgba(7, 7, 10, 0.84);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
 }
 
 .modal-card {
@@ -3033,6 +3063,7 @@ html[data-mode="crypt"] #modeTabCrypt {
   padding: 17px 22px;
   background: linear-gradient(180deg, rgba(237, 233, 223, 0.025), transparent);
   border-bottom: 1px solid var(--border-subtle);
+  flex-shrink: 0;
 }
 
 .modal-header-actions {
@@ -5690,6 +5721,7 @@ html[data-mode="crypt"] #modeTabCrypt {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .status-dot.loading,
   .souls-overlay,
   .souls-title,
   .souls-prompt,
