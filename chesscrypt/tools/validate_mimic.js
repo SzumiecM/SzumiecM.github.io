@@ -15,10 +15,10 @@ import {
   applyMimicStyleOverridesToCandidates,
   matchOpeningBookCandidates,
   countBoardPieces
-} from '../adapters/engine-adapter.js?v=16';
-import { buildMimicCounterPlan } from '../campaign/habit-profiler.js?v=6';
-import { SECTOR_ORDER, SECTORS } from '../data/sectors.js?v=4';
-import { BOSS_ORDER, BOSSES } from '../data/bosses.js?v=4';
+} from '../adapters/engine-adapter.js?v=17';
+import { buildMimicCounterPlan } from '../campaign/habit-profiler.js?v=7';
+import { SECTOR_ORDER, SECTORS } from '../data/sectors.js?v=5';
+import { BOSS_ORDER, BOSSES } from '../data/bosses.js?v=5';
 
 const MIMIC_ELO = 1200;
 const SF_EVAL_NODES = 24000;

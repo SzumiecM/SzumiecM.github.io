@@ -20,46 +20,17 @@
  */
 
 import { Chess, algebraicToSq } from '../chess.js?v=2';
-import { SoulsBoard } from '../board.js?v=60';
+import { SoulsBoard } from '../board.js?v=61';
 import { loc } from '../data/loc.js?v=1';
 import { TUTORIAL_STEPS } from '../data/tutorial.js?v=8';
-import { t, getLocale } from '../i18n.js?v=54';
-
-const SVG_NS = 'http://www.w3.org/2000/svg';
-
-function svgEl(tag, attrs = {}) {
-  const el = document.createElementNS(SVG_NS, tag);
-  for (const [k, v] of Object.entries(attrs)) {
-    el.setAttribute(k, String(v));
-  }
-  return el;
-}
+import { t, getLocale } from '../i18n.js?v=55';
+import { svgEl, createHourglassSvg, bindDialogDismiss } from '../ui-helpers.js?v=1';
 
 function sqCenterWhite(alg) {
   const sq = algebraicToSq(alg);
   const r = sq >> 3;
   const c = sq & 7;
   return { x: c * 100 + 50, y: r * 100 + 50 };
-}
-
-function createHourglassSvg(className = 'tutorial-btn-icon') {
-  const svg = svgEl('svg', {
-    class: className,
-    viewBox: '0 0 24 24',
-    fill: 'none',
-    stroke: 'currentColor',
-    'stroke-width': '2',
-    'stroke-linecap': 'round',
-    'stroke-linejoin': 'round',
-    'aria-hidden': 'true'
-  });
-  svg.append(
-    svgEl('path', { d: 'M5 2h14' }),
-    svgEl('path', { d: 'M5 22h14' }),
-    svgEl('path', { d: 'M6 2v4.5a6 6 0 0 0 4 5.5 6 6 0 0 0-4 5.5V22' }),
-    svgEl('path', { d: 'M18 2v4.5a6 6 0 0 1-4 5.5 6 6 0 0 1 4 5.5V22' })
-  );
-  return svg;
 }
 
 function createRollbackSvg(className = 'tutorial-btn-icon') {
@@ -150,7 +121,7 @@ export class TutorialModal {
 
     this._pendingCloseOutcome = null;
     this._closeNotified = true;
-    this._backdropPointerDown = false;
+    this._dialogDismiss = null;
     this._splashPointerDown = false;
     this._liveAnnounceRaf = 0;
     this._splashFocusRaf = 0;
@@ -253,16 +224,8 @@ export class TutorialModal {
       }
     });
 
-    this.dialogEl.addEventListener('pointerdown', (e) => {
-      this._backdropPointerDown = e.target === this.dialogEl;
-    });
-
-    this.dialogEl.addEventListener('click', (e) => {
-      const wasBackdropDown = this._backdropPointerDown;
-      this._backdropPointerDown = false;
-      if (e.target === this.dialogEl && wasBackdropDown) {
-        this.close({ targetMode: null, dismissed: true });
-      }
+    this._dialogDismiss = bindDialogDismiss(this.dialogEl, () => {
+      this.close({ targetMode: null, dismissed: true });
     });
 
     this._dom.staggerOverlay?.addEventListener('animationend', (e) => {
@@ -515,7 +478,7 @@ export class TutorialModal {
     this.staggerWrongNudge = false;
     this._pendingCloseOutcome = null;
     this._closeNotified = false;
-    this._backdropPointerDown = false;
+    this._dialogDismiss?.reset();
 
     this.render({ syncBoard: true });
     if (this._dom.liveRegion) {

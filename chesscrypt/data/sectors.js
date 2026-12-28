@@ -281,11 +281,6 @@ export function resolveActiveSectorId(
   );
 }
 
-export function getSectorNode(sectorId, nodeId) {
-  const sector = getSector(sectorId);
-  return sector.nodes.find((n) => n.id === nodeId) || null;
-}
-
 export function getOutgoingTargets(sectorId, fromNodeId) {
   const sector = getSector(sectorId);
   return sector.edges

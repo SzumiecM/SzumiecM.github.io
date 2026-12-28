@@ -1069,9 +1069,3 @@ export const BOSSES = Object.freeze({
 export function getBoss(bossId) {
   return BOSSES[bossId] || null;
 }
-
-export function getSectorBosses(sectorId = 'outer_nave') {
-  return BOSS_ORDER
-    .map((id) => BOSSES[id])
-    .filter((boss) => boss && boss.sectorId === sectorId);
-}

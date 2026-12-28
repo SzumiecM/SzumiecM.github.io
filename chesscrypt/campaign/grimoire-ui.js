@@ -9,9 +9,9 @@
  */
 
 import { Chess, START_FEN } from '../chess.js?v=2';
-import { SoulsBoard } from '../board.js?v=60';
+import { SoulsBoard } from '../board.js?v=61';
 import { loc } from '../data/loc.js?v=1';
-import { BOSSES } from '../data/bosses.js?v=4';
+import { BOSSES } from '../data/bosses.js?v=5';
 import {
   GRIMOIRE_TABS,
   GRIMOIRE_ORDER,
@@ -19,43 +19,8 @@ import {
   getGrimoireScroll,
   isScrollUnlocked
 } from '../data/grimoire.js?v=2';
-import { t, getLocale } from '../i18n.js?v=54';
-
-const SVG_NS = 'http://www.w3.org/2000/svg';
-
-function svgEl(tag, attrs = {}) {
-  const el = document.createElementNS(SVG_NS, tag);
-  for (const [k, v] of Object.entries(attrs)) {
-    el.setAttribute(k, String(v));
-  }
-  return el;
-}
-
-function createLockSvg(className = 'grimoire-lock-icon') {
-  const svg = svgEl('svg', {
-    class: className,
-    viewBox: '0 0 16 16',
-    fill: 'none',
-    stroke: 'currentColor',
-    'stroke-width': '1.6',
-    'stroke-linecap': 'round',
-    'stroke-linejoin': 'round',
-    'aria-hidden': 'true'
-  });
-  svg.append(
-    svgEl('rect', { x: '3.2', y: '7', width: '9.6', height: '7', rx: '1.6' }),
-    svgEl('path', { d: 'M5.2 7V5a2.8 2.8 0 0 1 5.6 0v2' })
-  );
-  return svg;
-}
-
-function normalizeSan(tok) {
-  return String(tok || '')
-    .trim()
-    .replace(/0-0-0/g, 'O-O-O')
-    .replace(/0-0/g, 'O-O')
-    .replace(/[+#!?]+$/g, '');
-}
+import { t, getLocale } from '../i18n.js?v=55';
+import { createLockSvg, normalizeSan, bindDialogDismiss } from '../ui-helpers.js?v=1';
 
 /**
  * Play a scroll's SAN moves up to `stepIndex` (`0..scroll.moves.length`) from
@@ -109,7 +74,7 @@ export class GrimoireModal {
     this._lastRenderedScrollId = null;
     this._sanStripScrollId = null;
     this._sanStripLocale = null;
-    this._backdropPointerDown = false;
+    this._dialogDismiss = null;
 
     this._cacheDom();
     this.miniBoard = null;
@@ -160,17 +125,7 @@ export class GrimoireModal {
     this._dom.btnCloseX?.addEventListener('click', () => this.close());
     this._dom.btnClose?.addEventListener('click', () => this.close());
 
-    this.dialogEl.addEventListener('pointerdown', (e) => {
-      this._backdropPointerDown = e.target === this.dialogEl;
-    });
-
-    this.dialogEl.addEventListener('click', (e) => {
-      const wasBackdropDown = this._backdropPointerDown;
-      this._backdropPointerDown = false;
-      if (e.target === this.dialogEl && wasBackdropDown) {
-        this.close();
-      }
-    });
+    this._dialogDismiss = bindDialogDismiss(this.dialogEl, () => this.close());
 
     this.dialogEl.addEventListener('keydown', (e) => {
       if (!this.dialogEl.open) return;
@@ -263,7 +218,7 @@ export class GrimoireModal {
       }
     }
 
-    this._backdropPointerDown = false;
+    this._dialogDismiss?.reset();
     this._lastRenderedScrollId = null;
     this._ensureMiniBoard();
     this.render();
@@ -308,7 +263,7 @@ export class GrimoireModal {
     this.activeTab = scroll.tab;
     this.activeScrollId = scroll.id;
     this.stepIndex = scroll.moves.length;
-    this._backdropPointerDown = false;
+    this._dialogDismiss?.reset();
     this._lastRenderedScrollId = null;
     this._ensureMiniBoard();
     this.render();

@@ -18,6 +18,7 @@
 import { START_FEN } from '../chess.js?v=2';
 import { Maia3Engine, computeBossMoveTags, MOVE_TAG } from '../maia.js?v=8';
 import { StockfishJudge, evalForColor } from '../judge.js?v=10';
+import { normalizeSan } from '../ui-helpers.js?v=1';
 
 const DEFAULT_BOOK_MAX_PLIES = 12;
 const UCI_MOVE_RE = /^[a-h][1-8][a-h][1-8][qrbn]?$/i;
@@ -86,14 +87,6 @@ export function selectBlunderFilterCandidates(
   return selected;
 }
 
-function normalizeSanToken(token) {
-  return String(token || '')
-    .trim()
-    .replace(/0-0-0/g, 'O-O-O')
-    .replace(/0-0/g, 'O-O')
-    .replace(/[+#!?]+$/g, '');
-}
-
 /**
  * Parse an opening line string (e.g. "1. e4 e5 2. Nf3" or "e2e4 e7e5 g1f3")
  * or array of move tokens into a clean flat token list.
@@ -117,8 +110,8 @@ function historyMoveMatchesToken(histMove, token) {
   if (UCI_MOVE_RE.test(token)) {
     return histMove.uci.toLowerCase() === token.toLowerCase();
   }
-  const cleanTok = normalizeSanToken(token);
-  const cleanSan = normalizeSanToken(histMove.san);
+  const cleanTok = normalizeSan(token);
+  const cleanSan = normalizeSan(histMove.san);
   return Boolean(cleanTok) && cleanTok === cleanSan;
 }
 
@@ -129,10 +122,10 @@ function resolveBookMoveUci(chess, token, legalMoves) {
     const hit = legalMoves.find((m) => m.uci === lower);
     return hit ? hit.uci : null;
   }
-  const cleanTok = normalizeSanToken(token);
+  const cleanTok = normalizeSan(token);
   if (!cleanTok) return null;
   for (const m of legalMoves) {
-    const san = normalizeSanToken(chess.uciToSan(m.uci));
+    const san = normalizeSan(chess.uciToSan(m.uci));
     if (san === cleanTok) {
       return m.uci;
     }

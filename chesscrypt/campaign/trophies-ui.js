@@ -20,13 +20,13 @@ import {
   getBoardAura
 } from '../data/cosmetics.js?v=5';
 import { BADGES, BADGE_ORDER, getBadge } from '../data/badges.js?v=3';
-import { SECTORS } from '../data/sectors.js?v=4';
-import { BOSSES } from '../data/bosses.js?v=4';
+import { SECTORS } from '../data/sectors.js?v=5';
+import { BOSSES } from '../data/bosses.js?v=5';
 import { RELICS, CURSED_SEAL_ORDER } from '../data/relics.js?v=4';
-import { computeCrestTier, evaluateCampaignBadges } from '../adapters/achievement-bus.js?v=8';
-import { t, getLocale } from '../i18n.js?v=54';
+import { computeCrestTier, evaluateCampaignBadges } from '../adapters/achievement-bus.js?v=9';
+import { t, getLocale } from '../i18n.js?v=55';
+import { svgEl, appendHourglassIcon20 } from '../ui-helpers.js?v=1';
 
-const SVG_NS = 'http://www.w3.org/2000/svg';
 const VALID_COSMETIC_SLOTS = new Set(['board', 'pieces', 'aura']);
 
 /**
@@ -222,14 +222,6 @@ export function formatBadgeUnlockToast(badgeId, locale = 'en', { tierUpTo = null
   return base;
 }
 
-function svgEl(tag, attrs = {}) {
-  const el = document.createElementNS(SVG_NS, tag);
-  for (const [k, v] of Object.entries(attrs)) {
-    el.setAttribute(k, String(v));
-  }
-  return el;
-}
-
 /**
  * Crisp inline SVG icons for Crypt Achievements (Option 1 pure geometric primitives).
  */
@@ -251,11 +243,7 @@ export function createBadgeIconSvg(iconId) {
       svgEl('path', { d: 'M6 10.5 9.5 14M5.4 14.6 3.5 16.5M4.4 13.6l2 2' })
     );
   } else if (iconId === 'hourglass') {
-    svg.append(
-      svgEl('path', { d: 'M5.5 3h9M5.5 17h9' }),
-      svgEl('path', { d: 'M6.8 3v2.8c0 1.4.8 2.6 2 3.3L10 10l1.2-.9c1.2-.7 2-1.9 2-3.3V3', fill: 'currentColor', 'fill-opacity': '0.16' }),
-      svgEl('path', { d: 'M13.2 17v-2.8c0-1.4-.8-2.6-2-3.3L10 10l-1.2.9c-1.2.7-2 1.9-2 3.3V17', fill: 'currentColor', 'fill-opacity': '0.24' })
-    );
+    appendHourglassIcon20(svg);
   } else if (iconId === 'moon') {
     svg.append(
       svgEl('path', {

@@ -216,6 +216,148 @@ suite.test('sw.js behaviorally preserves chesscrypt-maia3-v1, skips .wasm/.onnx/
   }
 });
 
+suite.test('sw.js recursively pre-warms & prune-protects lazy dynamic import() chunks while skipping vendor binaries', async () => {
+  const swPath = resolve(CHESSCRYPT_DIR, 'sw.js');
+  const src = readFileSync(swPath, 'utf8');
+
+  const BASE = 'https://szumiecm.github.io/chesscrypt/';
+  const listeners = new Map();
+  const cacheStore = new Map();
+  const fetchedUrls = [];
+
+  const mockFiles = new Map([
+    [`${BASE}`, `<!doctype html><html><head>
+      <link rel="stylesheet" href="style.css?v=69">
+      <link rel="modulepreload" href="app.js?v=101">
+      <link rel="modulepreload" href="judge.js?v=10">
+      <link rel="modulepreload" href="campaign/map-view.js?v=38">
+      <script src="boot.js?v=5"></script>
+    </head></html>`],
+    [`${BASE}manifest.webmanifest`, '{"name":"Chess Crypt"}'],
+    [`${BASE}icons/icon-180.png`, 'png'],
+    [`${BASE}icons/icon-192.png`, 'png'],
+    [`${BASE}icons/icon-512.png`, 'png'],
+    [`${BASE}icons/icon-maskable-512.png`, 'png'],
+    [`${BASE}style.css?v=69`, 'body{}'],
+    [`${BASE}boot.js?v=5`, '/* boot */'],
+    [`${BASE}app.js?v=101`, `
+      import { x } from './ui-helpers.js?v=1';
+      async function loadLazy() {
+        await import('./explainer.js?v=58');
+        await import('./campaign/tutorial-ui.js?v=15');
+        await import('./campaign/grimoire-ui.js?v=7');
+        // Vendor binary references must always be skipped even if mentioned
+        // import('./vendor/maia3-5m.fp16.onnx?v=1');
+      }
+      const fakeVendor = () => import('./vendor/stockfish-19-lite-single.wasm?v=1');
+      const fakeVendorJs = () => import('./vendor/ort.wasm.min.js?v=1');
+    `],
+    [`${BASE}ui-helpers.js?v=1`, 'export const x = 1;'],
+    [`${BASE}judge.js?v=10`, `const w = new Worker('./stockfish-worker.js?v=4');`],
+    [`${BASE}stockfish-worker.js?v=4`, '/* sf worker */'],
+    [`${BASE}explainer.js?v=58`, `import { t } from './i18n.js?v=55';`],
+    [`${BASE}i18n.js?v=55`, 'export const t = (k) => k;'],
+    [`${BASE}campaign/map-view.js?v=38`, `const g = () => import('../data/grimoire.js?v=2');`],
+    [`${BASE}campaign/tutorial-ui.js?v=15`, `import { TUTORIAL_STEPS } from '../data/tutorial.js?v=8';`],
+    [`${BASE}data/tutorial.js?v=8`, 'export const TUTORIAL_STEPS = [];'],
+    [`${BASE}campaign/grimoire-ui.js?v=7`, `import { GRIMOIRE_ORDER } from '../data/grimoire.js?v=2';`],
+    [`${BASE}data/grimoire.js?v=2`, 'export const GRIMOIRE_ORDER = [];'],
+    [`${BASE}vendor/ort.wasm.min.js`, '/* ort glue */'],
+    [`${BASE}vendor/ort-wasm-simd-threaded.mjs`, '/* ort mjs */'],
+    [`${BASE}vendor/stockfish-19-lite-single.js`, '/* sf glue */'],
+    [`${BASE}vendor/maia3-meta.json`, '{"ok":true}']
+  ]);
+
+  const selfMock = {
+    location: { href: `${BASE}sw.js` },
+    clients: { async claim() {} },
+    addEventListener(type, fn) {
+      listeners.set(type, fn);
+    }
+  };
+  const cachesMock = {
+    async keys() {
+      return Array.from(cacheStore.keys());
+    },
+    async open(name) {
+      if (!cacheStore.has(name)) cacheStore.set(name, createMockCacheBucket());
+      return cacheStore.get(name);
+    },
+    async delete(name) {
+      return cacheStore.delete(name);
+    }
+  };
+
+  const sandbox = {
+    self: selfMock,
+    caches: cachesMock,
+    URL,
+    fetch: async (url) => {
+      const href = typeof url === 'string' ? url : url?.url;
+      fetchedUrls.push(href);
+      if (mockFiles.has(href)) {
+        return createMockResponse(mockFiles.get(href));
+      }
+      return createMockResponse('not-found', { status: 404 });
+    }
+  };
+  vm.createContext(sandbox);
+  new vm.Script(src, { filename: 'sw.js' }).runInContext(sandbox);
+
+  // 1. Install pre-warm must discover all lazy dynamic import() chunks + their static deps + workers
+  const installWaits = [];
+  listeners.get('install')({ waitUntil: (p) => installWaits.push(p) });
+  await Promise.all(installWaits);
+
+  const appCache = cacheStore.get('chesscrypt-app-v1');
+  assert.ok(appCache, 'Expected chesscrypt-app-v1 cache');
+
+  const mustBePrewarmed = [
+    `${BASE}app.js?v=101`,
+    `${BASE}ui-helpers.js?v=1`,
+    `${BASE}explainer.js?v=58`,
+    `${BASE}i18n.js?v=55`,
+    `${BASE}campaign/tutorial-ui.js?v=15`,
+    `${BASE}data/tutorial.js?v=8`,
+    `${BASE}campaign/grimoire-ui.js?v=7`,
+    `${BASE}data/grimoire.js?v=2`,
+    `${BASE}stockfish-worker.js?v=4`
+  ];
+  for (const href of mustBePrewarmed) {
+    assert.ok(
+      appCache._entries.has(href),
+      `sw.js install BFS must pre-warm lazy/transitive module: ${href}`
+    );
+  }
+
+  // Must NEVER cache vendor/ scripts or .wasm/.onnx binaries inside chesscrypt-app-v1
+  for (const key of appCache._entries.keys()) {
+    assert.equal(key.includes('/vendor/'), false, `chesscrypt-app-v1 must never cache vendor asset: ${key}`);
+    assert.equal(/\.(?:wasm|onnx)(?:\?|$)/i.test(key), false, `chesscrypt-app-v1 must never cache binary: ${key}`);
+  }
+  assert.equal(
+    fetchedUrls.some((u) => /\.(?:wasm|onnx)(?:\?|$)/i.test(u)),
+    false,
+    'sw.js BFS must never fetch .wasm or .onnx binaries'
+  );
+
+  // 2. Prune protection: stuff 80 stale old-versioned entries into appCache and trigger activate()
+  for (let i = 1; i <= 80; i++) {
+    await appCache.put(`${BASE}stale-old-chunk.js?v=${i}`, createMockResponse('stale'));
+  }
+  const activateWaits = [];
+  listeners.get('activate')({ waitUntil: (p) => activateWaits.push(p) });
+  await Promise.all(activateWaits);
+
+  assert.ok(appCache._entries.size <= 80, `Expected pruned appCache <= 80 entries, got ${appCache._entries.size}`);
+  for (const href of mustBePrewarmed) {
+    assert.ok(
+      appCache._entries.has(href),
+      `pruneAppCache() MUST protect active lazy/transitive module from eviction: ${href}`
+    );
+  }
+});
+
 suite.test('boot.js synchronously pre-hydrates mode, cryptView, locale, and ownership-verified cosmetics', () => {
   const bootSrc = readFileSync(resolve(CHESSCRYPT_DIR, 'boot.js'), 'utf8');
 

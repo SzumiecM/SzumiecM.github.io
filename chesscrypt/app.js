@@ -7,26 +7,23 @@
  */
 
 import { Chess, START_FEN } from './chess.js?v=2';
-import { SoulsBoard } from './board.js?v=60';
+import { SoulsBoard } from './board.js?v=61';
 import { SoulsAudio } from './audio.js?v=9';
 import { computeBossMoveTags } from './maia.js?v=8';
 import { evalForColor, evalWinProb, detectBlunder } from './judge.js?v=10';
 import { SaveStore, STORAGE_KEYS, MAX_IMPORT_BYTES } from './adapters/save-store.js?v=8';
-import { AchievementBus } from './adapters/achievement-bus.js?v=8';
-import { EngineAdapter } from './adapters/engine-adapter.js?v=16';
+import { AchievementBus } from './adapters/achievement-bus.js?v=9';
+import { EngineAdapter } from './adapters/engine-adapter.js?v=17';
 import { loc } from './data/loc.js?v=1';
-import { isNodeUnlocked, isSectorUnlocked, resolveActiveSectorId } from './data/sectors.js?v=4';
-import { getBoss } from './data/bosses.js?v=4';
+import { isNodeUnlocked, isSectorUnlocked, resolveActiveSectorId } from './data/sectors.js?v=5';
+import { getBoss } from './data/bosses.js?v=5';
 import { getRelic, isCursedSeal } from './data/relics.js?v=4';
 import { getCosmetic } from './data/cosmetics.js?v=5';
-import { GRIMOIRE_ORDER, getGrimoireScroll, isScrollUnlocked, getScrollsForBoss } from './data/grimoire.js?v=2';
 import {
   CryptMapView,
   buildCryptEncounterConfig,
   applyCryptVictoryProgression
-} from './campaign/map-view.js?v=37';
-import { GrimoireModal } from './campaign/grimoire-ui.js?v=6';
-import { TutorialModal } from './campaign/tutorial-ui.js?v=14';
+} from './campaign/map-view.js?v=38';
 import {
   hasEquippedRelic,
   normalizeEquippedRelics,
@@ -42,11 +39,11 @@ import {
   generateThreeOmensCandidates,
   isPureCryptVictory,
   createRelicIconSvg
-} from './campaign/loadout-ui.js?v=22';
+} from './campaign/loadout-ui.js?v=23';
 import {
   recordCompletedGame,
   buildMimicCounterPlan
-} from './campaign/habit-profiler.js?v=6';
+} from './campaign/habit-profiler.js?v=7';
 import {
   resolveEquippedCosmetics,
   equipCosmeticInState,
@@ -55,25 +52,13 @@ import {
   renderAppearanceSection,
   renderAppearancePickerPopup,
   renderAchievementsSection
-} from './campaign/trophies-ui.js?v=15';
-import {
-  analyzeBlunder,
-  analyzeMissedWin,
-  analyzeBleedOut,
-  buildGameHistorySteps,
-  classifyMovePrinciple,
-  hasTacticalStaggerPayoff,
-  evaluateRiposteEarned,
-  hasImmediateTacticalRefutation,
-  formatGameSummaryForClipboard
-} from './explainer.js?v=57';
+} from './campaign/trophies-ui.js?v=16';
 import {
   BOSS_ROSTER,
   BOSS_STYLE_IDS,
   getBossMeta,
   isValidBossStyle,
   getBossStyleMeta,
-  formatBossTitle,
   detectInitialLocale,
   normalizeLocale,
   setLocale,
@@ -82,123 +67,12 @@ import {
   pluralPl,
   pluralEn,
   applyDomTranslations
-} from './i18n.js?v=54';
-
-const SVG_NS = 'http://www.w3.org/2000/svg';
-
-function createStyleIconSvg(styleId) {
-  const svg = document.createElementNS(SVG_NS, 'svg');
-  svg.setAttribute('viewBox', '0 0 16 16');
-  svg.setAttribute('fill', 'none');
-  svg.setAttribute('stroke', 'currentColor');
-  svg.setAttribute('stroke-width', '1.6');
-  svg.setAttribute('stroke-linecap', 'round');
-  svg.setAttribute('stroke-linejoin', 'round');
-  svg.setAttribute('aria-hidden', 'true');
-
-  if (styleId === 'relentless') {
-    const flame = document.createElementNS(SVG_NS, 'path');
-    flame.setAttribute('d', 'M8.7 1.8c.2 2-1.1 3.3-1.1 4.7 0 .9.6 1.5 1.4 1.5.9 0 1.5-.8 1.5-1.8 1.5 1.2 2.5 2.9 2.5 4.8A5 5 0 0 1 3 11c0-2.5 1.9-4.3 3.5-5.9.9-.9 1.9-2 2.2-3.3Z');
-    flame.setAttribute('fill', 'currentColor');
-    flame.setAttribute('fill-opacity', '0.18');
-    svg.appendChild(flame);
-  } else if (styleId === 'trickster') {
-    const mask = document.createElementNS(SVG_NS, 'path');
-    mask.setAttribute(
-      'd',
-      'M1.6 5.6c2-.8 4.4-.2 6.4 1.2 2-1.4 4.4-2 6.4-1.2l-.6 3.5c-.4 1.9-2 2.8-3.6 2.5-.9-.2-1.6-.8-2.2-1.6-.6.8-1.3 1.4-2.2 1.6-1.6.3-3.2-.6-3.6-2.5l-.6-3.5Z'
-    );
-    mask.setAttribute('fill', 'currentColor');
-    mask.setAttribute('fill-opacity', '0.18');
-    const eyeL = document.createElementNS(SVG_NS, 'circle');
-    eyeL.setAttribute('cx', '5.3');
-    eyeL.setAttribute('cy', '8.2');
-    eyeL.setAttribute('r', '1');
-    eyeL.setAttribute('fill', 'currentColor');
-    eyeL.setAttribute('stroke', 'none');
-    const eyeR = document.createElementNS(SVG_NS, 'circle');
-    eyeR.setAttribute('cx', '10.7');
-    eyeR.setAttribute('cy', '8.2');
-    eyeR.setAttribute('r', '1');
-    eyeR.setAttribute('fill', 'currentColor');
-    eyeR.setAttribute('stroke', 'none');
-    svg.append(mask, eyeL, eyeR);
-  } else if (styleId === 'steadfast') {
-    const shield = document.createElementNS(SVG_NS, 'path');
-    shield.setAttribute('d', 'M8 1.8 13.2 4v3.8c0 3.2-2.2 5.4-5.2 6.4-3-1-5.2-3.2-5.2-6.4V4L8 1.8Z');
-    shield.setAttribute('fill', 'currentColor');
-    shield.setAttribute('fill-opacity', '0.16');
-    svg.appendChild(shield);
-  } else if (styleId === 'schemer') {
-    const eye = document.createElementNS(SVG_NS, 'path');
-    eye.setAttribute('d', 'M1.6 8s2.4-4 6.4-4 6.4 4 6.4 4-2.4 4-6.4 4-6.4-4-6.4-4Z');
-    eye.setAttribute('fill', 'currentColor');
-    eye.setAttribute('fill-opacity', '0.14');
-    const pupil = document.createElementNS(SVG_NS, 'circle');
-    pupil.setAttribute('cx', '8');
-    pupil.setAttribute('cy', '8');
-    pupil.setAttribute('r', '1.8');
-    pupil.setAttribute('fill', 'currentColor');
-    pupil.setAttribute('stroke', 'none');
-    svg.append(eye, pupil);
-  }
-
-  return svg;
-}
-
-function createBossIconSvg(elo) {
-  const svg = document.createElementNS(SVG_NS, 'svg');
-  svg.setAttribute('viewBox', '0 0 24 24');
-  svg.setAttribute('fill', 'none');
-  svg.setAttribute('stroke', 'currentColor');
-  svg.setAttribute('stroke-width', '1.65');
-  svg.setAttribute('stroke-linecap', 'round');
-  svg.setAttribute('stroke-linejoin', 'round');
-  svg.setAttribute('aria-hidden', 'true');
-
-  const add = (tag, attrs) => {
-    const el = document.createElementNS(SVG_NS, tag);
-    for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
-    svg.appendChild(el);
-  };
-
-  if (elo <= 600) {
-    // Hollow Pawn
-    add('circle', { cx: '12', cy: '7.5', r: '3', fill: 'currentColor', 'fill-opacity': '0.16' });
-    add('path', { d: 'M9 12.5h6M8 19.5h8l-1.4-7H9.4L8 19.5Z', fill: 'currentColor', 'fill-opacity': '0.14' });
-    add('path', { d: 'M6.5 20.5h11' });
-  } else if (elo <= 800) {
-    // Crypt Knight
-    add('path', { d: 'M7.5 20.5h9M8.5 18.5h7l-.7-3c1.6-1.2 2.5-3 2.5-5.2 0-2.8-1.9-4.7-4.7-5L11.2 4l-1.1 1.9C8 6.8 6.6 8.5 6.6 10.5c0 1.2.7 2 1.8 2 .9 0 1.6-.5 2.2-1.1l.4 1.5c-1.4 1-2.2 2.6-2.5 5.6Z', fill: 'currentColor', 'fill-opacity': '0.15' });
-  } else if (elo <= 1000) {
-    // Cathedral Bishop
-    add('circle', { cx: '12', cy: '4.5', r: '1.3', fill: 'currentColor' });
-    add('path', { d: 'M12 6.2c-2.8 1.8-4.2 4.3-4.2 7.1 0 1.4.6 2.5 1.5 3.2h5.4c.9-.7 1.5-1.8 1.5-3.2 0-2.8-1.4-5.3-4.2-7.1Z', fill: 'currentColor', 'fill-opacity': '0.15' });
-    add('path', { d: 'M10.4 10.8h3.2M12 9.2v3.2M7.5 19.5h9' });
-  } else if (elo <= 1200) {
-    // Iron Rook
-    add('path', { d: 'M7 5.5v3h2.2v-3h1.8v3h2v-3h1.8v3H17v-3', fill: 'none' });
-    add('path', { d: 'M7 8.5h10l-1 2.2v6.3l1.3 2.5H6.7L8 17v-6.3L7 8.5Z', fill: 'currentColor', 'fill-opacity': '0.15' });
-    add('path', { d: 'M6 20.5h12' });
-  } else if (elo <= 1500) {
-    // Abyssal Queen
-    add('path', { d: 'M5 8.5 8 15h8l3-6.5-4 3-3-5-3 5-4-3Z', fill: 'currentColor', 'fill-opacity': '0.16' });
-    add('path', { d: 'M7.5 17.5h9M6.5 20h11' });
-    add('circle', { cx: '12', cy: '4.6', r: '1', fill: 'currentColor', stroke: 'none' });
-  } else if (elo <= 1800) {
-    // Ashen King
-    add('path', { d: 'M12 3.5v4.2M10 5.4h4' });
-    add('path', { d: 'M6.5 10.5c0-1.6 1.3-2.6 2.9-2.6 1.1 0 2 .5 2.6 1.4.6-.9 1.5-1.4 2.6-1.4 1.6 0 2.9 1 2.9 2.6 0 2-1.2 4.2-2.2 6H8.7c-1-1.8-2.2-4-2.2-6Z', fill: 'currentColor', 'fill-opacity': '0.16' });
-    add('path', { d: 'M7 19.5h10' });
-  } else {
-    // Obsidian Sovereign (Gothic Arch + Crown)
-    add('path', { d: 'M12 3.5 9.2 7.2 5 6l2.2 8.5h9.6L19 6l-4.2 1.2L12 3.5Z', fill: 'currentColor', 'fill-opacity': '0.2' });
-    add('path', { d: 'M7.5 17.3h9M6 20h12' });
-    add('path', { d: 'M12 9.5v2.8' });
-  }
-
-  return svg;
-}
+} from './i18n.js?v=55';
+import {
+  createStyleIconSvg,
+  createBossIconSvg,
+  bindDialogDismiss
+} from './ui-helpers.js?v=1';
 
 const STORAGE_PREFS_KEY = STORAGE_KEYS.prefs;
 const STORAGE_STATS_KEY = STORAGE_KEYS.stats;
@@ -298,6 +172,8 @@ class ChesscryptApp {
     this.splashShownAt = 0;
     this.splashDismissTimer = null;
     this.postMortem = null;
+    this._pendingPostMortemSnapshot = null;
+    this._pendingPostMortemLoad = false;
     this.pendingMissedWin = null;
     this.missedWinTimer = null;
     this.vitalityHitTimer = null;
@@ -358,18 +234,18 @@ class ChesscryptApp {
       onSelectSector: (sectorId) => this._handleCryptSectorChange(sectorId),
       onOpenGrimoire: (scrollId) => this._openGrimoire(scrollId)
     });
-    this.grimoireModal = new GrimoireModal(this.dom.grimoireModal, {
-      getCampaignState: () => this.campaignState,
-      isInCryptBattle: () => this._isInCryptBattle(),
-      onSparScroll: (scroll) => this.startTrainerScrollSpar(scroll?.id)
-    });
-    this.tutorialModal = new TutorialModal(this.dom.tutorialModal, {
-      onComplete: (outcome) => this._handleTutorialComplete(outcome),
-      isInCryptBattle: () =>
-        this._isInCryptBattle() ||
-        Boolean(this.campaignState?.activeCryptRun && !this.campaignState.activeCryptRun.pausedOnMap),
-      onPlayCue: (cue) => this._playAudio(cue)
-    });
+    // Stage-1 lazy-loaded modules (0 KB cold-start parse for non-initial surfaces)
+    this._explainerMod = null;
+    this._explainerPromise = null;
+    this._grimoireDataMod = null;
+    this._grimoireDataPromise = null;
+    this.grimoireModal = null;
+    this._grimoireModalPromise = null;
+    this._grimoireOpenSeq = 0;
+    this._grimoireLoading = false;
+    this.tutorialModal = null;
+    this._tutorialModalPromise = null;
+    this._tutorialLoading = false;
 
     this._bindUi();
     this.achievementBus.onUnlock((event) => {
@@ -403,10 +279,125 @@ class ChesscryptApp {
     if (this.prefs.coffeeThanksPending && !document.hidden) {
       this._flushPendingCoffeeThanks();
     }
-    if (this._isVirginVisit && !this.prefs.tutorialSeen && this.tutorialModal) {
-      this.tutorialModal.open();
+    if (this._isVirginVisit && !this.prefs.tutorialSeen) {
+      this._openTutorialModalLazy();
     }
     this._bootEngines();
+  }
+
+  _loadExplainer() {
+    if (this._explainerMod) return Promise.resolve(this._explainerMod);
+    if (!this._explainerPromise) {
+      this._explainerPromise = import('./explainer.js?v=58')
+        .then((mod) => {
+          this._explainerMod = mod;
+          return mod;
+        })
+        .catch((err) => {
+          this._explainerPromise = null;
+          throw err;
+        });
+    }
+    return this._explainerPromise;
+  }
+
+  _loadGrimoireData() {
+    if (this._grimoireDataMod) return Promise.resolve(this._grimoireDataMod);
+    if (!this._grimoireDataPromise) {
+      this._grimoireDataPromise = import('./data/grimoire.js?v=2')
+        .then((mod) => {
+          this._grimoireDataMod = mod;
+          return mod;
+        })
+        .catch((err) => {
+          this._grimoireDataPromise = null;
+          throw err;
+        });
+    }
+    return this._grimoireDataPromise;
+  }
+
+  _ensureGrimoireModal() {
+    if (this.grimoireModal) return Promise.resolve(this.grimoireModal);
+    if (!this._grimoireModalPromise) {
+      this._grimoireModalPromise = import('./campaign/grimoire-ui.js?v=7')
+        .then(({ GrimoireModal }) => {
+          if (!this.grimoireModal) {
+            this.grimoireModal = new GrimoireModal(this.dom.grimoireModal, {
+              getCampaignState: () => this.campaignState,
+              isInCryptBattle: () => this._isInCryptBattle(),
+              onSparScroll: (scroll) => this.startTrainerScrollSpar(scroll?.id)
+            });
+          }
+          return this.grimoireModal;
+        })
+        .catch((err) => {
+          this._grimoireModalPromise = null;
+          throw err;
+        });
+    }
+    return this._grimoireModalPromise;
+  }
+
+  _ensureTutorialModal() {
+    if (this.tutorialModal) return Promise.resolve(this.tutorialModal);
+    if (!this._tutorialModalPromise) {
+      this._tutorialModalPromise = import('./campaign/tutorial-ui.js?v=15')
+        .then(({ TutorialModal }) => {
+          if (!this.tutorialModal) {
+            this.tutorialModal = new TutorialModal(this.dom.tutorialModal, {
+              onComplete: (outcome) => this._handleTutorialComplete(outcome),
+              isInCryptBattle: () =>
+                this._isInCryptBattle() ||
+                Boolean(this.campaignState?.activeCryptRun && !this.campaignState.activeCryptRun.pausedOnMap),
+              onPlayCue: (cue) => this._playAudio(cue)
+            });
+          }
+          return this.tutorialModal;
+        })
+        .catch((err) => {
+          this._tutorialModalPromise = null;
+          throw err;
+        });
+    }
+    return this._tutorialModalPromise;
+  }
+
+  _hasActiveOrPendingPostMortem() {
+    return Boolean(this.postMortem || this._pendingPostMortemLoad);
+  }
+
+  _isTutorialOpen() {
+    return Boolean(this._tutorialLoading || this.tutorialModal?.isOpen?.() || this.dom.tutorialModal?.open);
+  }
+
+  async _openTutorialModalLazy({ afterOpen = null } = {}) {
+    if (this.tutorialModal) {
+      this.tutorialModal.open();
+      afterOpen?.();
+      return;
+    }
+    if (this._tutorialLoading) return;
+    this._tutorialLoading = true;
+    try {
+      const modal = await this._ensureTutorialModal();
+      this._tutorialLoading = false;
+      modal?.open();
+      afterOpen?.();
+    } catch {
+      this._tutorialLoading = false;
+      this._resumeDeferredBossTurnIfReady();
+      if (
+        this._isInPlayableArena() &&
+        !this._isBlockingModalOpen() &&
+        !this.overlayActive &&
+        !this._hasActiveOrPendingPostMortem() &&
+        !this.chess.isGameOver() &&
+        this.chess.turn !== this._getActivePlayerColor()
+      ) {
+        this._triggerBossTurn();
+      }
+    }
   }
 
   _detectVirginVisit() {
@@ -417,13 +408,13 @@ class ChesscryptApp {
     }
   }
 
-  _openTutorialReplay() {
+  _openTutorialReplay({ afterOpen = null } = {}) {
     this._stopPostMortemAutoplay();
     this._closeStylePopover();
     if (
       this._isInPlayableArena() &&
       !this.overlayActive &&
-      !this.postMortem &&
+      !this._hasActiveOrPendingPostMortem() &&
       !this.chess.isGameOver()
     ) {
       let rolledBackUnjudged = false;
@@ -463,7 +454,7 @@ class ChesscryptApp {
         this._renderForesightButton();
       }
     }
-    this.tutorialModal?.open();
+    this._openTutorialModalLazy({ afterOpen });
   }
 
   _handleTutorialComplete({ targetMode = null } = {}) {
@@ -493,7 +484,7 @@ class ChesscryptApp {
       !switchedMode &&
       this._isInPlayableArena() &&
       !this.overlayActive &&
-      !this.postMortem &&
+      !this._hasActiveOrPendingPostMortem() &&
       !this.chess.isGameOver() &&
       this.chess.turn !== this._getActivePlayerColor()
     ) {
@@ -915,7 +906,7 @@ class ChesscryptApp {
 
   _serializePostMortemSnapshot() {
     const pm = this.postMortem;
-    if (!pm) return null;
+    if (!pm) return this._pendingPostMortemSnapshot || null;
     const base = {
       stepIndex: Number.isFinite(pm.stepIndex) ? pm.stepIndex : 0,
       viewingGame: Boolean(pm.viewingGame),
@@ -1148,6 +1139,50 @@ class ChesscryptApp {
     this._saveActiveRunNow(opts);
   }
 
+  _captureActiveRunTransientState({ pmSnapshot, currentFen, foresightCap, deathMode, bossStaggerOn, includeOmens = false }) {
+    const foresightBannerOpen = Boolean(
+      !pmSnapshot &&
+      foresightCap !== 0 &&
+      this.foresightRevealed &&
+      this.foresightRevealed.fen === currentFen &&
+      this.dom.foresightBanner &&
+      !this.dom.foresightBanner.classList.contains('hidden')
+    );
+    const foresightActiveBanner = foresightBannerOpen
+      ? {
+        fen: this.foresightRevealed.fen,
+        bestMove: this.foresightRevealed.bestMove,
+        evalCp: this.foresightRevealed.evalCp ?? null,
+        evalMate: this.foresightRevealed.evalMate ?? null,
+        ...(includeOmens
+          ? { omenMoves: Array.isArray(this.foresightRevealed.omenMoves) ? this.foresightRevealed.omenMoves : null }
+          : {})
+      }
+      : null;
+    const bossStaggerPly = (
+      !pmSnapshot &&
+      deathMode === 'blunder' &&
+      bossStaggerOn &&
+      this.bossStaggered &&
+      Number.isInteger(this.bossStaggerPly)
+    ) ? this.bossStaggerPly : null;
+    const bossStaggerPreWin = (
+      bossStaggerPly !== null && typeof this.bossStaggerPreWin === 'number' && Number.isFinite(this.bossStaggerPreWin)
+    ) ? this.bossStaggerPreWin : null;
+    return {
+      foresightUnlockedFens: Array.from(this.foresightUnlockedFens).slice(-24),
+      foresightActiveBanner,
+      bossStaggerPly,
+      bossStaggerPreWin,
+      moveEvalLog: this._compactMoveEvalLog(this.moveEvalLog),
+      deepLostStreak: this.deepLostStreak,
+      lastVitalityEval: this.lastVitalityEval
+        ? { cp: this.lastVitalityEval.cp ?? null, mate: this.lastVitalityEval.mate ?? null }
+        : null,
+      ...(pmSnapshot ? { postMortemSnapshot: pmSnapshot } : {})
+    };
+  }
+
   _saveActiveRunNow({ pausedOnMap = false } = {}) {
     const pmSnapshot = this._serializePostMortemSnapshot();
     const inCrypt = this._isInCryptBattle();
@@ -1163,36 +1198,14 @@ class ChesscryptApp {
     if (inCrypt) {
       const enc = this.cryptEncounter;
       const currentFen = this.chess.fen();
-      const foresightBannerOpen = Boolean(
-        !pmSnapshot &&
-        foresightCap !== 0 &&
-        this.foresightRevealed &&
-        this.foresightRevealed.fen === currentFen &&
-        this.dom.foresightBanner &&
-        !this.dom.foresightBanner.classList.contains('hidden')
-      );
-      const foresightActiveBanner = foresightBannerOpen
-        ? {
-          fen: this.foresightRevealed.fen,
-          bestMove: this.foresightRevealed.bestMove,
-          evalCp: this.foresightRevealed.evalCp ?? null,
-          evalMate: this.foresightRevealed.evalMate ?? null,
-          omenMoves: Array.isArray(this.foresightRevealed.omenMoves)
-            ? this.foresightRevealed.omenMoves
-            : null
-        }
-        : null;
-      const bossStaggerPly = (
-        !pmSnapshot &&
-        deathMode === 'blunder' &&
-        bossStaggerOn &&
-        this.bossStaggered &&
-        Number.isInteger(this.bossStaggerPly)
-      ) ? this.bossStaggerPly : null;
-      const bossStaggerPreWin = (
-        bossStaggerPly !== null && typeof this.bossStaggerPreWin === 'number' && Number.isFinite(this.bossStaggerPreWin)
-      ) ? this.bossStaggerPreWin : null;
-
+      const shared = this._captureActiveRunTransientState({
+        pmSnapshot,
+        currentFen,
+        foresightCap,
+        deathMode,
+        bossStaggerOn,
+        includeOmens: true
+      });
       const cryptPayload = {
         nodeId: enc.nodeId,
         sectorId: enc.sectorId,
@@ -1212,28 +1225,19 @@ class ChesscryptApp {
         runForesightCap: enc.foresightCap,
         foresightSpent: this.foresightSpent,
         foresightLeft: this.foresightLeft,
-        foresightUnlockedFens: Array.from(this.foresightUnlockedFens).slice(-24),
-        foresightActiveBanner,
-        bossStaggerPly,
-        bossStaggerPreWin,
         dreadBellPly: (!pmSnapshot && this.dreadBellActive && Number.isInteger(this.dreadBellPly)) ? this.dreadBellPly : null,
         dreadBellMateIn: (!pmSnapshot && this.dreadBellActive && Number.isInteger(this.dreadBellMateIn)) ? this.dreadBellMateIn : null,
-        moveEvalLog: this._compactMoveEvalLog(this.moveEvalLog),
-        deepLostStreak: this.deepLostStreak,
         bleedOutContinued: Boolean(this.bleedOutContinued),
         ironcladUsed: Boolean(this.ironcladUsed),
         focusCensorUsed: Boolean(this.focusCensorUsed),
         focusCensorStreak: Math.max(0, Math.floor(Number(this.focusCensorStreak) || 0)),
         relicsUsed: Math.max(0, Math.floor(Number(this.cryptRelicsUsed) || 0)),
-        lastVitalityEval: this.lastVitalityEval
-          ? { cp: this.lastVitalityEval.cp ?? null, mate: this.lastVitalityEval.mate ?? null }
-          : null,
         loadout: Array.isArray(enc.loadout) ? [...enc.loadout] : ['hourglass', null, null],
         cursedSeal: enc.cursedSeal || null,
         isCursed: Boolean(enc.cursedSeal),
         outcomeRecorded: Boolean(enc.outcomeRecorded),
         pausedOnMap: Boolean(pausedOnMap),
-        ...(pmSnapshot ? { postMortemSnapshot: pmSnapshot } : {})
+        ...shared
       };
       this.campaignState = this.saveStore.saveCampaignState({ activeCryptRun: cryptPayload });
       return;
@@ -1250,33 +1254,14 @@ class ChesscryptApp {
     }
     try {
       const currentFen = this.chess.fen();
-      const foresightBannerOpen = Boolean(
-        !pmSnapshot &&
-        foresightCap !== 0 &&
-        this.foresightRevealed &&
-        this.foresightRevealed.fen === currentFen &&
-        this.dom.foresightBanner &&
-        !this.dom.foresightBanner.classList.contains('hidden')
-      );
-      const foresightActiveBanner = foresightBannerOpen
-        ? {
-          fen: this.foresightRevealed.fen,
-          bestMove: this.foresightRevealed.bestMove,
-          evalCp: this.foresightRevealed.evalCp ?? null,
-          evalMate: this.foresightRevealed.evalMate ?? null
-        }
-        : null;
-      const bossStaggerPly = (
-        !pmSnapshot &&
-        deathMode === 'blunder' &&
-        bossStaggerOn &&
-        this.bossStaggered &&
-        Number.isInteger(this.bossStaggerPly)
-      ) ? this.bossStaggerPly : null;
-      const bossStaggerPreWin = (
-        bossStaggerPly !== null && typeof this.bossStaggerPreWin === 'number' && Number.isFinite(this.bossStaggerPreWin)
-      ) ? this.bossStaggerPreWin : null;
-
+      const shared = this._captureActiveRunTransientState({
+        pmSnapshot,
+        currentFen,
+        foresightCap,
+        deathMode,
+        bossStaggerOn,
+        includeOmens: false
+      });
       const payload = {
         startFen: this.chess.startFen,
         trainerStartFen: isScrollSpar ? this.trainerStartFen : null,
@@ -1292,16 +1277,7 @@ class ChesscryptApp {
         runFlaskCap: this.runFlaskCap,
         foresightSpent: this.foresightSpent,
         foresightLeft: this.foresightLeft,
-        foresightUnlockedFens: Array.from(this.foresightUnlockedFens).slice(-24),
-        foresightActiveBanner,
-        bossStaggerPly,
-        bossStaggerPreWin,
-        moveEvalLog: this._compactMoveEvalLog(this.moveEvalLog),
-        deepLostStreak: this.deepLostStreak,
-        lastVitalityEval: this.lastVitalityEval
-          ? { cp: this.lastVitalityEval.cp ?? null, mate: this.lastVitalityEval.mate ?? null }
-          : null,
-        ...(pmSnapshot ? { postMortemSnapshot: pmSnapshot } : {})
+        ...shared
       };
       localStorage.setItem(STORAGE_RUN_KEY, JSON.stringify(payload));
     } catch {
@@ -1389,16 +1365,21 @@ class ChesscryptApp {
       this.dom.bossDropdownMenu.replaceChildren(frag);
     }
 
-    if (this.dom.sideModeControl) {
-      for (const btn of this.dom.sideModeControl.querySelectorAll('.seg-btn')) {
-        const active = btn.dataset.side === this.prefs.sideMode;
-        btn.classList.toggle('active', active);
-        btn.setAttribute('aria-checked', String(active));
-      }
-    }
+    this._syncSegButtons(this.dom.sideModeControl, 'side', this.prefs.sideMode);
 
     if (this.dom.bossModal?.open) {
       this._renderBossModalState({ rebuild: true });
+    }
+  }
+
+  _syncSegButtons(container, dataKey, activeVal, { numeric = false } = {}) {
+    if (!container) return;
+    for (const btn of container.querySelectorAll('.seg-btn')) {
+      const active = numeric
+        ? Number(btn.dataset[dataKey]) === Number(activeVal)
+        : btn.dataset[dataKey] === activeVal;
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-checked', String(active));
     }
   }
 
@@ -1506,21 +1487,8 @@ class ChesscryptApp {
       }
     }
 
-    if (this.dom.bossModalSideControl) {
-      for (const btn of this.dom.bossModalSideControl.querySelectorAll('.seg-btn')) {
-        const active = btn.dataset.side === pendingSide;
-        btn.classList.toggle('active', active);
-        btn.setAttribute('aria-checked', String(active));
-      }
-    }
-
-    if (this.dom.bossModalModeControl) {
-      for (const btn of this.dom.bossModalModeControl.querySelectorAll('.seg-btn')) {
-        const active = btn.dataset.mode === pendingMode;
-        btn.classList.toggle('active', active);
-        btn.setAttribute('aria-checked', String(active));
-      }
-    }
+    this._syncSegButtons(this.dom.bossModalSideControl, 'side', pendingSide);
+    this._syncSegButtons(this.dom.bossModalModeControl, 'mode', pendingMode);
 
     if (this.dom.bossModalModeHint) {
       this.dom.bossModalModeHint.textContent = pendingMode === 'checkmate'
@@ -1586,44 +1554,23 @@ class ChesscryptApp {
     this.dom.toggleThreat.checked = Boolean(this.prefs.showThreat);
 
     for (const ctrl of [this.dom.languageControl, this.dom.helpLangControl, this.dom.tutorialLangControl]) {
-      if (!ctrl) continue;
-      for (const btn of ctrl.querySelectorAll('.seg-btn')) {
-        const active = btn.dataset.locale === this.prefs.locale;
-        btn.classList.toggle('active', active);
-        btn.setAttribute('aria-checked', String(active));
-      }
+      this._syncSegButtons(ctrl, 'locale', this.prefs.locale);
     }
 
-    for (const btn of this.dom.deathModeControl.querySelectorAll('.seg-btn')) {
-      const active = btn.dataset.mode === this.prefs.deathMode;
-      btn.classList.toggle('active', active);
-      btn.setAttribute('aria-checked', String(active));
-    }
+    this._syncSegButtons(this.dom.deathModeControl, 'mode', this.prefs.deathMode);
     if (this.dom.deathModeHint) {
       this.dom.deathModeHint.textContent = this.prefs.deathMode === 'checkmate'
         ? t('settings.deathModeHintCheckmate')
         : t('settings.deathModeHintSouls');
     }
 
-    if (this.dom.strictnessControl) {
-      for (const btn of this.dom.strictnessControl.querySelectorAll('.seg-btn')) {
-        const active = btn.dataset.strictness === this.prefs.judgeStrictness;
-        btn.classList.toggle('active', active);
-        btn.setAttribute('aria-checked', String(active));
-      }
-    }
+    this._syncSegButtons(this.dom.strictnessControl, 'strictness', this.prefs.judgeStrictness);
     if (this.dom.judgeStrictnessHint) {
       this.dom.judgeStrictnessHint.textContent = this.prefs.judgeStrictness === 'strict'
         ? t('settings.strictnessHintStrict')
         : t('settings.strictnessHintStandard');
     }
-    if (this.dom.missedWinControl) {
-      for (const btn of this.dom.missedWinControl.querySelectorAll('.seg-btn')) {
-        const active = btn.dataset.missed === this.prefs.missedWinMode;
-        btn.classList.toggle('active', active);
-        btn.setAttribute('aria-checked', String(active));
-      }
-    }
+    this._syncSegButtons(this.dom.missedWinControl, 'missed', this.prefs.missedWinMode);
     if (this.dom.missedWinHint) {
       this.dom.missedWinHint.textContent = this.prefs.missedWinMode === 'pause'
         ? t('settings.missedWinHintPause')
@@ -1637,13 +1584,7 @@ class ChesscryptApp {
     if (this.dom.toggleBossStagger) {
       this.dom.toggleBossStagger.checked = Boolean(this.prefs.bossStagger);
     }
-    if (this.dom.foresightControl) {
-      for (const btn of this.dom.foresightControl.querySelectorAll('.seg-btn')) {
-        const active = Number(btn.dataset.foresight) === Number(this.prefs.foresightCap);
-        btn.classList.toggle('active', active);
-        btn.setAttribute('aria-checked', String(active));
-      }
-    }
+    this._syncSegButtons(this.dom.foresightControl, 'foresight', this.prefs.foresightCap, { numeric: true });
     if (this.dom.foresightCapHint) {
       const fCap = this.prefs.foresightCap;
       this.dom.foresightCapHint.textContent = fCap === 0
@@ -1652,13 +1593,7 @@ class ChesscryptApp {
           ? t('settings.foresightHintUnlimited')
           : t('settings.foresightHintCount');
     }
-    if (this.dom.flaskControl) {
-      for (const btn of this.dom.flaskControl.querySelectorAll('.seg-btn')) {
-        const active = Number(btn.dataset.flasks) === Number(this.prefs.flaskCap);
-        btn.classList.toggle('active', active);
-        btn.setAttribute('aria-checked', String(active));
-      }
-    }
+    this._syncSegButtons(this.dom.flaskControl, 'flasks', this.prefs.flaskCap, { numeric: true });
     if (this.dom.flaskCapHint) {
       const cap = this.prefs.flaskCap;
       if (cap === 0) {
@@ -1672,13 +1607,7 @@ class ChesscryptApp {
         this.dom.flaskCapHint.textContent = t('settings.hourglassesHintCount', { cap, unit });
       }
     }
-    if (this.dom.bossPaceControl) {
-      for (const btn of this.dom.bossPaceControl.querySelectorAll('.seg-btn')) {
-        const active = btn.dataset.pace === this.prefs.bossPace;
-        btn.classList.toggle('active', active);
-        btn.setAttribute('aria-checked', String(active));
-      }
-    }
+    this._syncSegButtons(this.dom.bossPaceControl, 'pace', this.prefs.bossPace);
     if (this.dom.bossPaceHint) {
       this.dom.bossPaceHint.textContent = this.prefs.bossPace === 'human'
         ? t('settings.bossPaceHintHuman')
@@ -1690,13 +1619,7 @@ class ChesscryptApp {
     if (this.dom.appShell) {
       this.dom.appShell.classList.toggle('simple-mode', this._isSimpleMode());
     }
-    if (this.dom.displayModeControl) {
-      for (const btn of this.dom.displayModeControl.querySelectorAll('.seg-btn')) {
-        const active = btn.dataset.display === this.prefs.displayMode;
-        btn.classList.toggle('active', active);
-        btn.setAttribute('aria-checked', String(active));
-      }
-    }
+    this._syncSegButtons(this.dom.displayModeControl, 'display', this.prefs.displayMode);
     if (this.dom.displayModeHint) {
       this.dom.displayModeHint.textContent = this._isSimpleMode()
         ? t('settings.interfaceHintSimple')
@@ -2743,9 +2666,7 @@ class ChesscryptApp {
       this.dom.btnCloseBossX.addEventListener('click', closeBossModal);
     }
     if (this.dom.bossModal) {
-      this.dom.bossModal.addEventListener('click', (e) => {
-        if (e.target === this.dom.bossModal) closeBossModal();
-      });
+      bindDialogDismiss(this.dom.bossModal, closeBossModal);
       this.dom.bossModal.addEventListener('close', () => {
         this._bossModalPending = null;
         const suppress = this._bossModalClosingForRestart;
@@ -2875,12 +2796,14 @@ class ChesscryptApp {
       }
     });
 
-    const closeSettings = () => this.dom.settingsModal.close();
+    const closeSettings = () => {
+      if (this.dom.settingsModal?.open) {
+        this.dom.settingsModal.close();
+      }
+    };
     this.dom.btnCloseSettingsX.addEventListener('click', closeSettings);
     this.dom.btnCloseSettings.addEventListener('click', closeSettings);
-    this.dom.settingsModal.addEventListener('click', (e) => {
-      if (e.target === this.dom.settingsModal) closeSettings();
-    });
+    bindDialogDismiss(this.dom.settingsModal, closeSettings);
     this.dom.settingsModal.addEventListener('cancel', (e) => {
       if (this.dom.bossDropdownMenu && !this.dom.bossDropdownMenu.classList.contains('hidden')) {
         e.preventDefault();
@@ -2944,26 +2867,22 @@ class ChesscryptApp {
     }
     if (this.dom.btnHelpOpenSettings) {
       this.dom.btnHelpOpenSettings.addEventListener('click', () => {
-        closeHelp();
         openSettings();
+        closeHelp();
       });
     }
     if (this.dom.btnHelpOpenTutorial) {
       this.dom.btnHelpOpenTutorial.addEventListener('click', () => {
-        closeHelp();
-        this._openTutorialReplay();
+        this._openTutorialReplay({ afterOpen: closeHelp });
       });
     }
     if (this.dom.btnSettingsOpenTutorial) {
       this.dom.btnSettingsOpenTutorial.addEventListener('click', () => {
-        closeSettings();
-        this._openTutorialReplay();
+        this._openTutorialReplay({ afterOpen: closeSettings });
       });
     }
     if (this.dom.helpModal) {
-      this.dom.helpModal.addEventListener('click', (e) => {
-        if (e.target === this.dom.helpModal) closeHelp();
-      });
+      bindDialogDismiss(this.dom.helpModal, closeHelp);
       this.dom.helpModal.addEventListener('close', () => {
         this._resumeDeferredBossTurnIfReady();
       });
@@ -3332,8 +3251,9 @@ class ChesscryptApp {
       this.dom.settingsModal?.open ||
       this.dom.helpModal?.open ||
       this.dom.bossModal?.open ||
+      this._grimoireLoading ||
       this.dom.grimoireModal?.open ||
-      this.tutorialModal?.isOpen?.()
+      this._isTutorialOpen()
     );
   }
 
@@ -3359,7 +3279,7 @@ class ChesscryptApp {
     if (
       pending.token === this.turnToken &&
       !this.overlayActive &&
-      !this.postMortem &&
+      !this._hasActiveOrPendingPostMortem() &&
       !this.chess.isGameOver() &&
       this.chess.turn !== this._getActivePlayerColor()
     ) {
@@ -3476,7 +3396,7 @@ class ChesscryptApp {
     if (
       this._isInPlayableArena() &&
       !this.overlayActive &&
-      !this.postMortem &&
+      !this._hasActiveOrPendingPostMortem() &&
       !this.chess.isGameOver() &&
       this.chess.turn === this._getActivePlayerColor() &&
       this.engine.isJudgeReady()
@@ -3699,7 +3619,11 @@ class ChesscryptApp {
       !this.postMortem &&
       !this.overlayActive
     ) {
-      const fbScroll = getGrimoireScroll(this._grimoireFeedback.scrollId);
+      if (!this._grimoireDataMod) {
+        this._loadGrimoireData().then(() => this._syncGrimoireSparBanner()).catch(() => {});
+        return;
+      }
+      const fbScroll = this._grimoireDataMod.getGrimoireScroll(this._grimoireFeedback.scrollId);
       if (fbScroll) {
         const locale = getLocale();
         const isPlan = this._grimoireFeedback.kind === 'plan';
@@ -3723,7 +3647,7 @@ class ChesscryptApp {
     }
 
     banner.classList.remove('is-feedback-plan', 'is-feedback-trap');
-    const scroll = (
+    const wantsSparBanner = Boolean(
       this.activeMode === 'trainer' &&
       !this._isInCryptBattle() &&
       !this.postMortem &&
@@ -3732,8 +3656,13 @@ class ChesscryptApp {
       this.trainerScrollId &&
       this.trainerStartFen &&
       this.trainerStartFen !== START_FEN
-    )
-      ? getGrimoireScroll(this.trainerScrollId)
+    );
+    if (wantsSparBanner && !this._grimoireDataMod) {
+      this._loadGrimoireData().then(() => this._syncGrimoireSparBanner()).catch(() => {});
+      return;
+    }
+    const scroll = wantsSparBanner
+      ? this._grimoireDataMod.getGrimoireScroll(this.trainerScrollId)
       : null;
 
     if (!scroll) {
@@ -3751,29 +3680,53 @@ class ChesscryptApp {
     banner.classList.remove('hidden');
   }
 
-  _openGrimoire(scrollId = null) {
+  async _openGrimoire(scrollId = null) {
     this._stopPostMortemAutoplay();
     this._closeStylePopover();
     this._closeRelicPopover();
+    this._pauseBossDelayForModal();
+    const seq = ++this._grimoireOpenSeq;
+    this._grimoireLoading = true;
+    let grimoireData;
+    let modal;
+    try {
+      [grimoireData, modal] = await Promise.all([
+        this._loadGrimoireData(),
+        this._ensureGrimoireModal()
+      ]);
+    } catch {
+      if (seq === this._grimoireOpenSeq) {
+        this._grimoireLoading = false;
+        this._resumeDeferredBossTurnIfReady();
+      }
+      return;
+    }
+    if (seq !== this._grimoireOpenSeq) return;
+    this._grimoireLoading = false;
+    this._pauseBossDelayForModal();
     let resolvedScrollId = scrollId;
     if (!resolvedScrollId) {
       if (this._isInCryptBattle() && this.cryptEncounter?.nodeId) {
-        const match = getScrollsForBoss(this.cryptEncounter.nodeId)
-          .find((s) => isScrollUnlocked(s.id, this.campaignState));
+        const match = grimoireData.getScrollsForBoss(this.cryptEncounter.nodeId)
+          .find((s) => grimoireData.isScrollUnlocked(s.id, this.campaignState));
         if (match) resolvedScrollId = match.id;
-      } else if (this.trainerScrollId && isScrollUnlocked(this.trainerScrollId, this.campaignState)) {
+      } else if (this.trainerScrollId && grimoireData.isScrollUnlocked(this.trainerScrollId, this.campaignState)) {
         resolvedScrollId = this.trainerScrollId;
       }
     }
-    this._pauseBossDelayForModal();
-    this.grimoireModal?.open({ scrollId: resolvedScrollId });
+    modal?.open({ scrollId: resolvedScrollId });
   }
 
   startTrainerScrollSpar(scrollId) {
     if (this._isInCryptBattle()) return false;
-    const scroll = getGrimoireScroll(scrollId);
+    const grimoireData = this._grimoireDataMod;
+    if (!grimoireData) {
+      this._loadGrimoireData().then(() => this.startTrainerScrollSpar(scrollId)).catch(() => {});
+      return false;
+    }
+    const scroll = grimoireData.getGrimoireScroll(scrollId);
     if (!scroll) return false;
-    if (!isScrollUnlocked(scroll.id, this.campaignState)) return false;
+    if (!grimoireData.isScrollUnlocked(scroll.id, this.campaignState)) return false;
 
     this.grimoireModal?.close();
 
@@ -3834,12 +3787,8 @@ class ChesscryptApp {
     this._hideForesightBanner({ keepRevealed: false });
     this._exitPostMortem();
 
-    // Snapshot unlocked Grimoire scrolls before incrementing attempts so first-encounter unlocks can toast
-    const prevUnlockedScrolls = new Set(
-      GRIMOIRE_ORDER.filter((id) => isScrollUnlocked(id, this.campaignState))
-    );
-
-    // Increment attempt counter in save-store (never mutates Trainer prefs or stats)
+    // Snapshot pre-encounter state before incrementing attempts so first-encounter Grimoire unlocks can toast
+    const prevCampaignState = this.campaignState;
     const prevMastery = this.campaignState.nodeMastery?.[boss.id] || {
       slain: false,
       shadow: false,
@@ -3848,6 +3797,7 @@ class ChesscryptApp {
       attempts: 0,
       bestStreak: 0
     };
+    const isFirstBossAttempt = (Number(prevMastery.attempts) || 0) === 0 && !prevMastery.slain;
     this.campaignState = this.saveStore.saveCampaignState((cur) => ({
       ...cur,
       activeMode: 'crypt',
@@ -3860,11 +3810,7 @@ class ChesscryptApp {
         }
       }
     }));
-
-    const newlyUnlockedScrolls = GRIMOIRE_ORDER
-      .filter((id) => !prevUnlockedScrolls.has(id) && isScrollUnlocked(id, this.campaignState))
-      .map((id) => getGrimoireScroll(id))
-      .filter(Boolean);
+    const nextCampaignState = this.campaignState;
 
     this.activeMode = 'crypt';
     this._arenaOwner = 'crypt';
@@ -3929,13 +3875,20 @@ class ChesscryptApp {
 
     if (config.mimicPlan?.calloutText && !opts.skipAutoTurn) {
       this._showToast(config.mimicPlan.calloutText, 4600, { variant: 'mimic' });
-    } else if (newlyUnlockedScrolls.length > 0 && !opts.skipAutoTurn) {
-      const locale = getLocale();
-      const firstName = loc(newlyUnlockedScrolls[0].name, locale);
-      const msg = newlyUnlockedScrolls.length > 1
-        ? t('grimoire.unlockToastMulti', { name: firstName, extra: newlyUnlockedScrolls.length - 1 })
-        : t('grimoire.unlockToast', { name: firstName });
-      this._showToast(msg, 4400, { variant: 'badge' });
+    } else if (isFirstBossAttempt && !opts.skipAutoTurn) {
+      this._loadGrimoireData().then((grimoireData) => {
+        const newlyUnlockedScrolls = grimoireData.GRIMOIRE_ORDER
+          .filter((id) => !grimoireData.isScrollUnlocked(id, prevCampaignState) && grimoireData.isScrollUnlocked(id, nextCampaignState))
+          .map((id) => grimoireData.getGrimoireScroll(id))
+          .filter(Boolean);
+        if (newlyUnlockedScrolls.length === 0) return;
+        const locale = getLocale();
+        const firstName = loc(newlyUnlockedScrolls[0].name, locale);
+        const msg = newlyUnlockedScrolls.length > 1
+          ? t('grimoire.unlockToastMulti', { name: firstName, extra: newlyUnlockedScrolls.length - 1 })
+          : t('grimoire.unlockToast', { name: firstName });
+        this._showToast(msg, 4400, { variant: 'badge' });
+      }).catch(() => {});
     }
 
     const bootStarted = Boolean(this.maiaBootPromise || this.judgeBootPromise);
@@ -4136,96 +4089,43 @@ class ChesscryptApp {
       this._syncGrimoireSparBanner();
 
       if (hasPmSnap) {
-        const restoredPm = this._restorePostMortemFromSnapshot(saved.postMortemSnapshot);
-        if (restoredPm) {
-          document.documentElement.dataset.mode = 'crypt';
-          document.documentElement.dataset.cryptView = 'battle';
-          if (this.dom.appShell) {
-            this.dom.appShell.classList.add('mode-crypt', 'crypt-battle');
+        if (this._explainerMod) {
+          if (this._restorePostMortemFromSnapshot(saved.postMortemSnapshot)) {
+            this._presentCryptBattleChrome();
+            this._presentRestoredPostMortem({ pausedOnMap: Boolean(saved.pausedOnMap) });
+            return true;
           }
-          this._resetViewportScroll();
-          if (this.dom.modeTabTrainer && this.dom.modeTabCrypt) {
-            this.dom.modeTabTrainer.classList.remove('active');
-            this.dom.modeTabTrainer.setAttribute('aria-selected', 'false');
-            this.dom.modeTabCrypt.classList.add('active');
-            this.dom.modeTabCrypt.setAttribute('aria-selected', 'true');
+          if (this.chess.isGameOver()) {
+            this.cryptEncounter = null;
+            this.campaignState = this.saveStore.saveCampaignState({ activeCryptRun: null });
+            return false;
           }
+        } else {
+          this._pendingPostMortemSnapshot = saved.postMortemSnapshot;
+          this._pendingPostMortemLoad = true;
+          this._presentCryptBattleChrome();
           this.board.setInteractive(false);
           this._applyPrefsToUi();
+          this._syncBoard();
           this.dom.statusFooter.classList.add('hidden');
-          this.dom.postMortemPanel.classList.add('is-restored');
-          this.dom.postMortemPanel.classList.remove('hidden');
-          this._syncReplayVisualState();
-          this._renderPostMortemPanel();
-          if (this.postMortem.steps.length > 0) {
-            this._renderPostMortemBoardStep(this.postMortem.stepIndex, { animate: false, sound: false });
-          } else {
-            this._syncBoard();
-          }
           this._updateTurnUi(false);
-          if (saved.pausedOnMap) {
-            this._saveActiveRun({ pausedOnMap: false });
-          }
+          this._restorePostMortemAsync(saved.postMortemSnapshot, {
+            mode: 'crypt',
+            pausedOnMap: Boolean(saved.pausedOnMap),
+            skipAutoTurn,
+            token: this.turnToken
+          });
           return true;
         }
-        if (this.chess.isGameOver()) {
-          this.cryptEncounter = null;
-          this.campaignState = this.saveStore.saveCampaignState({ activeCryptRun: null });
-          return false;
-        }
       }
 
-      document.documentElement.dataset.mode = 'crypt';
-      document.documentElement.dataset.cryptView = 'battle';
-      if (this.dom.appShell) {
-        this.dom.appShell.classList.add('mode-crypt', 'crypt-battle');
-      }
-      this._resetViewportScroll();
-      if (this.dom.modeTabTrainer && this.dom.modeTabCrypt) {
-        this.dom.modeTabTrainer.classList.remove('active');
-        this.dom.modeTabTrainer.setAttribute('aria-selected', 'false');
-        this.dom.modeTabCrypt.classList.add('active');
-        this.dom.modeTabCrypt.setAttribute('aria-selected', 'true');
-      }
-
-      const savedBanner = saved.foresightActiveBanner;
-      if (
-        foresightCap !== 0 &&
-        !this.chess.isGameOver() &&
-        this.chess.turn === playerColor &&
-        savedBanner &&
-        typeof savedBanner === 'object' &&
-        savedBanner.fen === this.chess.fen() &&
-        typeof savedBanner.bestMove === 'string' &&
-        savedBanner.bestMove.length >= 4
-      ) {
-        const entry = {
-          bestMove: savedBanner.bestMove,
-          evalCp: savedBanner.evalCp ?? null,
-          evalMate: savedBanner.evalMate ?? null,
-          omenMoves: Array.isArray(savedBanner.omenMoves) ? savedBanner.omenMoves : null
-        };
-        this.foresightCache.set(savedBanner.fen, entry);
-        this.foresightUnlockedFens.add(savedBanner.fen);
-        this.foresightRevealed = { fen: savedBanner.fen, ply: this.chess.history.length, ...entry };
-        this._renderForesightBannerText();
-        this.dom.foresightBanner?.classList.remove('hidden');
-      }
-
-      if (
-        !this.chess.isGameOver() &&
-        this.chess.turn === playerColor &&
-        this._isBossStaggerEnabled() &&
-        Number.isInteger(saved.bossStaggerPly) &&
-        saved.bossStaggerPly > 0 &&
-        saved.bossStaggerPly === this.chess.history.length
-      ) {
-        const savedPreWin = typeof saved.bossStaggerPreWin === 'number' && Number.isFinite(saved.bossStaggerPreWin)
-          ? saved.bossStaggerPreWin
-          : (this.evalBeforeBossMove ? evalWinProb(this.evalBeforeBossMove) : null);
-        this.staggerEvaluatedPly = this.chess.history.length;
-        this._setBossStaggered({ ply: this.chess.history.length, preWin: savedPreWin, silent: true });
-      }
+      this._presentCryptBattleChrome();
+      this._restoreTransientForesightAndStagger(saved, {
+        playerColor,
+        foresightCap,
+        bossStaggerOn: this._isBossStaggerEnabled(),
+        includeOmens: true
+      });
 
       if (
         !this.chess.isGameOver() &&
@@ -4417,7 +4317,7 @@ class ChesscryptApp {
       this._pausedMidJudge = null;
       this._judgeSeq++;
       const activeColor = this._getActivePlayerColor();
-      if (!this.postMortem && !this.overlayActive && this.chess.turn !== activeColor && this.chess.history.length > 0) {
+      if (!this._hasActiveOrPendingPostMortem() && !this.overlayActive && this.chess.turn !== activeColor && this.chess.history.length > 0) {
         this.chess.undo();
         rolledBackUnjudged = true;
       }
@@ -4428,6 +4328,8 @@ class ChesscryptApp {
       this._flushActiveRunSave();
     }
     this.turnToken++;
+    this._grimoireOpenSeq++;
+    this._grimoireLoading = false;
     this._judgeSeq++;
     this._bossThinkSeq++;
     this._closeStylePopover();
@@ -4488,6 +4390,12 @@ class ChesscryptApp {
         // Preserve active Post-Mortem replay step instead of overwriting with live board state
         this._renderPostMortemPanel();
         this._renderPostMortemBoardStep(this.postMortem.stepIndex, { animate: false, sound: false });
+      } else if (this._pendingPostMortemLoad) {
+        // Post-Mortem explainer chunk is still loading; keep board locked until restore completes
+        this.board.setInteractive(false);
+        this._syncBoard();
+        this.dom.statusFooter.classList.add('hidden');
+        this._updateTurnUi(false);
       } else {
         this._syncBoard();
         if (!this.overlayActive && !this.chess.isGameOver()) {
@@ -4731,7 +4639,7 @@ class ChesscryptApp {
         res.ok &&
         this._isInPlayableArena() &&
         !this.overlayActive &&
-        !this.postMortem &&
+        !this._hasActiveOrPendingPostMortem() &&
         !this.chess.isGameOver() &&
         this.chess.turn === this._getActivePlayerColor()
       ) {
@@ -4763,7 +4671,7 @@ class ChesscryptApp {
 
     // Progressive unlock: never block Move 1 as White (or any player-to-move turn)
     // while Maia-3 finishes downloading/compiling in its background Web Worker.
-    if (this._isInPlayableArena() && !this.overlayActive && !this.postMortem && !this.chess.isGameOver()) {
+    if (this._isInPlayableArena() && !this.overlayActive && !this._hasActiveOrPendingPostMortem() && !this.chess.isGameOver()) {
       if (this.chess.turn === this._getActivePlayerColor()) {
         this.board.setInteractive(true);
         this._syncFooterButtons();
@@ -4775,7 +4683,7 @@ class ChesscryptApp {
       } else {
         this.board.setInteractive(false);
         this._syncFooterButtons();
-        if (!this.tutorialModal?.isOpen()) {
+        if (!this._isTutorialOpen()) {
           this._triggerBossTurn();
         }
       }
@@ -4867,8 +4775,271 @@ class ChesscryptApp {
     return Math.max(0, steps.length - 1);
   }
 
+  _presentCryptBattleChrome() {
+    document.documentElement.dataset.mode = 'crypt';
+    document.documentElement.dataset.cryptView = 'battle';
+    if (this.dom.appShell) {
+      this.dom.appShell.classList.add('mode-crypt', 'crypt-battle');
+    }
+    this._resetViewportScroll();
+    if (this.dom.modeTabTrainer && this.dom.modeTabCrypt) {
+      this.dom.modeTabTrainer.classList.remove('active');
+      this.dom.modeTabTrainer.setAttribute('aria-selected', 'false');
+      this.dom.modeTabCrypt.classList.add('active');
+      this.dom.modeTabCrypt.setAttribute('aria-selected', 'true');
+    }
+  }
+
+  _presentRestoredPostMortem({ pausedOnMap = false, needsResave = false } = {}) {
+    this.board.setInteractive(false);
+    this._applyPrefsToUi();
+    this.dom.statusFooter.classList.add('hidden');
+    this.dom.postMortemPanel.classList.add('is-restored');
+    this.dom.postMortemPanel.classList.remove('hidden');
+    this._syncReplayVisualState();
+    this._renderPostMortemPanel();
+    if (this.postMortem.steps.length > 0) {
+      this._renderPostMortemBoardStep(this.postMortem.stepIndex, { animate: false, sound: false });
+    } else {
+      this._syncBoard();
+    }
+    this._updateTurnUi(false);
+    if (pausedOnMap) {
+      this._saveActiveRun({ pausedOnMap: false });
+    } else if (needsResave) {
+      this._saveActiveRun();
+    }
+  }
+
+  _recoverFailedPostMortemRestore({ mode, skipAutoTurn = false }) {
+    if (this.chess.isGameOver()) {
+      if (mode === 'crypt') {
+        this.cryptEncounter = null;
+        this.campaignState = this.saveStore.saveCampaignState({ activeCryptRun: null });
+        this._applyActiveMode('crypt', { persist: false, resumeTrainer: false });
+      } else {
+        this._clearActiveRun();
+        this.startFreshGame(false, { skipAutoTurn });
+        this._applyPrefsToUi();
+      }
+      return;
+    }
+    this.dom.statusFooter.classList.remove('hidden');
+    const isPlayerTurn = this.chess.turn === this._getActivePlayerColor();
+    this.board.setInteractive(isPlayerTurn);
+    this._syncFooterButtons();
+    this._updateTurnUi(false);
+    if (!skipAutoTurn && !isPlayerTurn && !this._isTutorialOpen() && (this.maiaBootPromise || this.judgeBootPromise)) {
+      this._triggerBossTurn();
+    }
+  }
+
+  async _restorePostMortemAsync(snap, { mode, pausedOnMap = false, needsResave = false, skipAutoTurn = false, token }) {
+    this._pendingPostMortemSnapshot = snap;
+    this._pendingPostMortemLoad = true;
+    try {
+      await this._loadExplainer();
+    } catch {
+      if (this.turnToken !== token || this.postMortem) return;
+      this._pendingPostMortemSnapshot = null;
+      this._pendingPostMortemLoad = false;
+      this._recoverFailedPostMortemRestore({ mode, skipAutoTurn });
+      return;
+    }
+    if (this.turnToken !== token || this.postMortem) return;
+    this._pendingPostMortemSnapshot = null;
+    this._pendingPostMortemLoad = false;
+    if (this._restorePostMortemFromSnapshot(snap)) {
+      this._presentRestoredPostMortem({ pausedOnMap, needsResave });
+      return;
+    }
+    this._recoverFailedPostMortemRestore({ mode, skipAutoTurn });
+  }
+
+  _restoreTransientForesightAndStagger(saved, { playerColor, foresightCap, bossStaggerOn, includeOmens = false }) {
+    const savedBanner = saved.foresightActiveBanner;
+    if (
+      foresightCap !== 0 &&
+      !this.chess.isGameOver() &&
+      this.chess.turn === playerColor &&
+      savedBanner &&
+      typeof savedBanner === 'object' &&
+      savedBanner.fen === this.chess.fen() &&
+      typeof savedBanner.bestMove === 'string' &&
+      savedBanner.bestMove.length >= 4
+    ) {
+      const entry = {
+        bestMove: savedBanner.bestMove,
+        evalCp: savedBanner.evalCp ?? null,
+        evalMate: savedBanner.evalMate ?? null,
+        ...(includeOmens
+          ? { omenMoves: Array.isArray(savedBanner.omenMoves) ? savedBanner.omenMoves : null }
+          : {})
+      };
+      this.foresightCache.set(savedBanner.fen, entry);
+      this.foresightUnlockedFens.add(savedBanner.fen);
+      this.foresightRevealed = { fen: savedBanner.fen, ply: this.chess.history.length, ...entry };
+      this._renderForesightBannerText();
+      this.dom.foresightBanner?.classList.remove('hidden');
+    }
+
+    if (
+      !this.chess.isGameOver() &&
+      this.chess.turn === playerColor &&
+      bossStaggerOn &&
+      Number.isInteger(saved.bossStaggerPly) &&
+      saved.bossStaggerPly > 0 &&
+      saved.bossStaggerPly === this.chess.history.length
+    ) {
+      const savedPreWin = typeof saved.bossStaggerPreWin === 'number' && Number.isFinite(saved.bossStaggerPreWin)
+        ? saved.bossStaggerPreWin
+        : (this.evalBeforeBossMove ? evalWinProb(this.evalBeforeBossMove) : null);
+      this.staggerEvaluatedPly = this.chess.history.length;
+      this._setBossStaggered({ ply: this.chess.history.length, preWin: savedPreWin, silent: true });
+    }
+  }
+
+  _buildBlunderLogEntry({ plyIndex = this.chess.history.length, moveNumber, played, fenBefore, fenAfter, verdict }) {
+    return {
+      plyIndex,
+      moveNumber,
+      played,
+      fenBefore,
+      fenAfter,
+      prevCp: verdict.prevCp,
+      currCp: verdict.currCp,
+      prevMate: verdict.prevMate,
+      currMate: verdict.currMate,
+      winDrop: verdict.winDrop,
+      dropCp: verdict.dropCp,
+      missedBestUci: verdict.missedBestUci,
+      missedBestPv: verdict.missedBestPv,
+      punishUci: verdict.punishUci,
+      punishPv: verdict.punishPv,
+      isBlunder: true,
+      reason: verdict.reason || null
+    };
+  }
+
+  _buildPostMortemPayload(fields) {
+    return {
+      kind: 'died',
+      badge: '',
+      allowUndo: false,
+      allowResume: false,
+      allowRestart: true,
+      isHeavyHit: false,
+      isBlunder: false,
+      isMissedWin: false,
+      isMistakeReview: false,
+      isBleedOut: false,
+      mistakesCount: 0,
+      headline: '',
+      bestLabel: null,
+      bestPrincipleTag: null,
+      evalBadge: '',
+      copyText: '',
+      primarySteps: [],
+      altSteps: [],
+      gameSteps: [],
+      primaryLabel: null,
+      altLabel: null,
+      viewingAlt: false,
+      viewingGame: false,
+      stepsExpanded: !this._isSimpleMode(),
+      steps: [],
+      startStepIndex: 0,
+      stepIndex: 0,
+      playing: false,
+      userStepped: false,
+      autoplayTimer: null,
+      bossElo: null,
+      bossStyle: null,
+      blunderCtx: null,
+      bleedCtx: null,
+      gameEndCtx: null,
+      ...fields
+    };
+  }
+
+  _computeGameEndAnalysis({ kind, reason, earnedNoHit, moveCount, bossElo, bossStyle, currentFen, lastLoggedCp, lastLoggedMate, finalEval }) {
+    const explainer = this._explainerMod;
+    const displayMode = this.prefs.displayMode;
+    const locale = this.prefs.locale;
+    const copy = this._buildGameEndCopy({ kind, reason, earnedNoHit, moveCount, bossElo, bossStyle });
+    const { boss, bossTitle, bossStyle: effStyle, badge, summary } = copy;
+    const pgn = this._buildCurrentPgn(effStyle);
+    const playerColor = this._getActivePlayerColor();
+
+    let mistakeAnalysis = null;
+    if (kind === 'died' && this.moveEvalLog.length > 0) {
+      const candidate = explainer.analyzeBleedOut({
+        moveEvalLog: this.moveEvalLog,
+        currentFen,
+        currentCp: lastLoggedCp ?? null,
+        currentMate: lastLoggedMate ?? null,
+        pgn,
+        bossName: bossTitle,
+        bossElo: boss.elo,
+        playerColor,
+        badge,
+        isBleedOut: false,
+        customHeadline: summary,
+        displayMode,
+        locale
+      });
+      if (candidate.mistakesCount > 0) {
+        mistakeAnalysis = candidate;
+      }
+    }
+
+    const copyText = mistakeAnalysis
+      ? mistakeAnalysis.copyText
+      : explainer.formatGameSummaryForClipboard({
+        pgn,
+        fen: currentFen,
+        summary,
+        bossName: bossTitle,
+        bossElo: boss.elo,
+        playerColor,
+        locale
+      });
+
+    const hasMistakes = Boolean(mistakeAnalysis && mistakeAnalysis.steps.length > 0);
+    const resolvedFinalEval = finalEval ?? (
+      kind === 'victory'
+        ? { cp: 1000, mate: 0, checkmate: 'win' }
+        : kind === 'died' && reason === 'checkmate'
+          ? { cp: -1000, mate: 0, checkmate: 'loss' }
+          : kind === 'draw'
+            ? { cp: 0, mate: null }
+            : this.lastVitalityEval
+    );
+    const gameSteps = explainer.buildGameHistorySteps({
+      chess: this.chess,
+      moveEvalLog: this.moveEvalLog,
+      mistakePlies: mistakeAnalysis?.mistakePlies || [],
+      playerColor,
+      finalEval: resolvedFinalEval,
+      displayMode,
+      locale
+    });
+
+    return {
+      ...copy,
+      pgn,
+      mistakeAnalysis,
+      hasMistakes,
+      copyText,
+      finalEval: resolvedFinalEval,
+      gameSteps
+    };
+  }
+
   _restorePostMortemFromSnapshot(snap) {
     if (!snap || typeof snap !== 'object' || !snap.ctx) return false;
+    const explainer = this._explainerMod;
+    if (!explainer) return false;
     const displayMode = this.prefs.displayMode;
     const locale = this.prefs.locale;
     const c = snap.ctx;
@@ -4881,7 +5052,7 @@ class ChesscryptApp {
       const bossTitle = this._formatActiveBossTitle(boss, bossStyle);
       const pgn = this._buildCurrentPgn(bossStyle);
 
-      const analysis = analyzeBlunder({
+      const analysis = explainer.analyzeBlunder({
         fenBefore: c.fenBefore,
         fenAfter: c.fenAfter,
         playedMove: c.played,
@@ -4896,27 +5067,15 @@ class ChesscryptApp {
         locale
       });
 
-      const blunderLogEntry = {
-        plyIndex: this.chess.history.length,
+      const blunderLogEntry = this._buildBlunderLogEntry({
         moveNumber: c.moveNumber,
         played: c.played,
         fenBefore: c.fenBefore,
         fenAfter: c.fenAfter,
-        prevCp: c.verdict.prevCp,
-        currCp: c.verdict.currCp,
-        prevMate: c.verdict.prevMate,
-        currMate: c.verdict.currMate,
-        winDrop: c.verdict.winDrop,
-        dropCp: c.verdict.dropCp,
-        missedBestUci: c.verdict.missedBestUci,
-        missedBestPv: c.verdict.missedBestPv,
-        punishUci: c.verdict.punishUci,
-        punishPv: c.verdict.punishPv,
-        isBlunder: true,
-        reason: c.verdict.reason || null
-      };
+        verdict: c.verdict
+      });
 
-      const gameSteps = buildGameHistorySteps({
+      const gameSteps = explainer.buildGameHistorySteps({
         chess: this.chess,
         moveEvalLog: [...this.moveEvalLog, blunderLogEntry],
         playerColor: this._getActivePlayerColor(),
@@ -4944,20 +5103,14 @@ class ChesscryptApp {
         })
       );
 
-      this.postMortem = {
-        kind: 'died',
+      this.postMortem = this._buildPostMortemPayload({
         badge: isHeavyHit ? t('pm.badgeHeavyHit') : analysis.badge,
         allowUndo: true,
         allowResume: isHeavyHit,
-        allowRestart: true,
         isHeavyHit,
         isBlunder: true,
-        isMissedWin: false,
-        isMistakeReview: false,
-        isBleedOut: false,
         isMultiMoveTactic: Boolean(analysis.isMultiMoveTactic),
         payoffStepIndex: analysis.payoffStepIndex ?? Math.max(0, analysis.steps.length - 1),
-        mistakesCount: 0,
         headline: analysis.headline,
         bestLabel: analysis.bestLabel,
         bestPrincipleTag: analysis.bestPrincipleTag || null,
@@ -4974,10 +5127,8 @@ class ChesscryptApp {
         steps: activeSteps,
         startStepIndex: fallbackIdx,
         stepIndex,
-        playing: false,
         userStepped: true,
         autoPlayedOnce: true,
-        autoplayTimer: null,
         bossElo: boss.elo,
         bossStyle,
         blunderCtx: {
@@ -4989,10 +5140,8 @@ class ChesscryptApp {
           pgn,
           bossElo: boss.elo,
           bossStyle
-        },
-        bleedCtx: null,
-        gameEndCtx: null
-      };
+        }
+      });
       return true;
     }
 
@@ -5008,7 +5157,7 @@ class ChesscryptApp {
       const finalEval = c.finalEval ?? { cp: currentCp, mate: currentMate };
       const playerColor = this._getActivePlayerColor();
 
-      const analysis = analyzeBleedOut({
+      const analysis = explainer.analyzeBleedOut({
         moveEvalLog: this.moveEvalLog,
         currentFen,
         currentCp,
@@ -5023,7 +5172,7 @@ class ChesscryptApp {
         locale
       });
 
-      const gameSteps = buildGameHistorySteps({
+      const gameSteps = explainer.buildGameHistorySteps({
         chess: this.chess,
         moveEvalLog: this.moveEvalLog,
         mistakePlies: analysis.mistakePlies,
@@ -5041,41 +5190,28 @@ class ChesscryptApp {
         ? Math.max(0, Math.min(snap.stepIndex, Math.max(0, activeSteps.length - 1)))
         : defaultIdx;
 
-      this.postMortem = {
-        kind: 'died',
+      this.postMortem = this._buildPostMortemPayload({
         badge: analysis.badge,
         allowUndo: activeSteps.some((s) => s.rewindToPly !== null && s.rewindToPly !== undefined),
-        allowResume: false,
-        allowRestart: true,
-        isBlunder: false,
-        isMissedWin: false,
         isMistakeReview: true,
         isBleedOut: true,
         mistakesCount: analysis.mistakesCount,
         headline: analysis.headline,
-        bestLabel: null,
         evalBadge: analysis.evalBadge,
         copyText: analysis.copyText,
         primarySteps: analysis.steps,
-        altSteps: [],
         gameSteps,
         primaryLabel: analysis.mistakesCount > 0 ? t('pm.mistakesCount', { n: analysis.mistakesCount }) : null,
-        altLabel: null,
-        viewingAlt: false,
         viewingGame,
         stepsExpanded: snap.stepsExpanded !== undefined ? Boolean(snap.stepsExpanded) : !this._isSimpleMode(),
         steps: activeSteps,
         startStepIndex: defaultIdx,
         stepIndex,
-        playing: false,
         userStepped: true,
-        autoplayTimer: null,
         bossElo: boss.elo,
         bossStyle,
-        blunderCtx: null,
-        bleedCtx: { currentFen, currentCp, currentMate, pgn, bossElo: boss.elo, bossStyle, finalEval },
-        gameEndCtx: null
-      };
+        bleedCtx: { currentFen, currentCp, currentMate, pgn, bossElo: boss.elo, bossStyle, finalEval }
+      });
       return true;
     }
 
@@ -5085,126 +5221,62 @@ class ChesscryptApp {
       if (kind === 'died') {
         this.noHitEligible = false;
       }
-      const { boss, bossTitle, bossStyle, badge, summary } = this._buildGameEndCopy({
+      const currentFen = c.currentFen || this.chess.fen();
+      const moveCount = c.moveCount ?? Math.max(1, Math.ceil(this.chess.history.length / 2));
+      const res = this._computeGameEndAnalysis({
         kind,
         reason: c.reason ?? null,
         earnedNoHit: Boolean(c.earnedNoHit),
-        moveCount: c.moveCount ?? Math.max(1, Math.ceil(this.chess.history.length / 2)),
+        moveCount,
         bossElo: c.bossElo ?? this._getActiveBossElo(),
-        bossStyle: c.bossStyle
-      });
-      const pgn = this._buildCurrentPgn(bossStyle);
-      const currentFen = c.currentFen || this.chess.fen();
-      const playerColor = this._getActivePlayerColor();
-
-      let mistakeAnalysis = null;
-      if (kind === 'died' && this.moveEvalLog.length > 0) {
-        const candidate = analyzeBleedOut({
-          moveEvalLog: this.moveEvalLog,
-          currentFen,
-          currentCp: c.lastLoggedCp ?? null,
-          currentMate: c.lastLoggedMate ?? null,
-          pgn,
-          bossName: bossTitle,
-          bossElo: boss.elo,
-          playerColor,
-          badge,
-          isBleedOut: false,
-          customHeadline: summary,
-          displayMode,
-          locale
-        });
-        if (candidate.mistakesCount > 0) {
-          mistakeAnalysis = candidate;
-        }
-      }
-
-      const copyText = mistakeAnalysis
-        ? mistakeAnalysis.copyText
-        : formatGameSummaryForClipboard({
-          pgn,
-          fen: currentFen,
-          summary,
-          bossName: bossTitle,
-          bossElo: boss.elo,
-          playerColor,
-          locale
-        });
-
-      const hasMistakes = Boolean(mistakeAnalysis && mistakeAnalysis.steps.length > 0);
-      const finalEval = c.finalEval ?? (
-        kind === 'victory'
-          ? { cp: 1000, mate: 0, checkmate: 'win' }
-          : kind === 'died' && c.reason === 'checkmate'
-            ? { cp: -1000, mate: 0, checkmate: 'loss' }
-            : kind === 'draw'
-              ? { cp: 0, mate: null }
-              : this.lastVitalityEval
-      );
-      const gameSteps = buildGameHistorySteps({
-        chess: this.chess,
-        moveEvalLog: this.moveEvalLog,
-        mistakePlies: mistakeAnalysis?.mistakePlies || [],
-        playerColor,
-        finalEval,
-        displayMode,
-        locale
+        bossStyle: c.bossStyle,
+        currentFen,
+        lastLoggedCp: c.lastLoggedCp ?? null,
+        lastLoggedMate: c.lastLoggedMate ?? null,
+        finalEval: c.finalEval ?? null
       });
 
-      const hasGame = gameSteps.length > 0;
-      const viewingGame = Boolean(hasGame && (snap.viewingGame !== false || !hasMistakes));
-      const activeSteps = viewingGame ? gameSteps : (hasMistakes ? mistakeAnalysis.steps : []);
+      const hasGame = res.gameSteps.length > 0;
+      const viewingGame = Boolean(hasGame && (snap.viewingGame !== false || !res.hasMistakes));
+      const activeSteps = viewingGame ? res.gameSteps : (res.hasMistakes ? res.mistakeAnalysis.steps : []);
       const fallbackIdx = activeSteps.length > 0 ? activeSteps.length - 1 : 0;
       const stepIndex = Number.isFinite(snap.stepIndex)
         ? Math.max(0, Math.min(snap.stepIndex, Math.max(0, activeSteps.length - 1)))
         : fallbackIdx;
 
-      this.postMortem = {
+      this.postMortem = this._buildPostMortemPayload({
         kind,
-        badge,
-        allowUndo: false,
-        allowResume: false,
-        isBlunder: false,
-        isMissedWin: false,
-        isMistakeReview: hasMistakes,
-        isBleedOut: false,
-        mistakesCount: mistakeAnalysis?.mistakesCount || 0,
-        headline: summary,
-        bestLabel: null,
-        evalBadge: '',
-        copyText,
-        primarySteps: hasMistakes ? mistakeAnalysis.steps : [],
-        altSteps: [],
-        gameSteps,
-        primaryLabel: hasMistakes ? t('pm.mistakesCount', { n: mistakeAnalysis.mistakesCount }) : null,
-        altLabel: null,
-        viewingAlt: false,
+        badge: res.badge,
+        allowRestart: undefined,
+        isMistakeReview: res.hasMistakes,
+        mistakesCount: res.mistakeAnalysis?.mistakesCount || 0,
+        headline: res.summary,
+        copyText: res.copyText,
+        primarySteps: res.hasMistakes ? res.mistakeAnalysis.steps : [],
+        gameSteps: res.gameSteps,
+        primaryLabel: res.hasMistakes ? t('pm.mistakesCount', { n: res.mistakeAnalysis.mistakesCount }) : null,
         viewingGame: Boolean(viewingGame && hasGame),
         stepsExpanded: snap.stepsExpanded !== undefined ? Boolean(snap.stepsExpanded) : !this._isSimpleMode(),
         steps: activeSteps,
         startStepIndex: fallbackIdx,
         stepIndex,
-        playing: false,
         userStepped: true,
-        autoplayTimer: null,
-        bossElo: boss.elo,
-        bossStyle,
-        blunderCtx: null,
-        bleedCtx: null,
+        bossElo: res.boss.elo,
+        bossStyle: res.bossStyle,
         gameEndCtx: {
           kind,
           reason: c.reason ?? null,
           earnedNoHit: Boolean(c.earnedNoHit),
-          moveCount: c.moveCount ?? Math.max(1, Math.ceil(this.chess.history.length / 2)),
-          bossElo: boss.elo,
-          bossStyle,
-          pgn,
+          moveCount,
+          bossElo: res.boss.elo,
+          bossStyle: res.bossStyle,
+          pgn: res.pgn,
           currentFen,
           lastLoggedCp: c.lastLoggedCp ?? null,
           lastLoggedMate: c.lastLoggedMate ?? null,
-          finalEval
+          finalEval: res.finalEval
         }
-      };
+      });
       return true;
     }
 
@@ -5223,6 +5295,8 @@ class ChesscryptApp {
 
   _restoreTrainerRun({ skipAutoTurn = false } = {}) {
     this._arenaOwner = 'trainer';
+    this._pendingPostMortemSnapshot = null;
+    this._pendingPostMortemLoad = false;
     this.board.clearArrows();
     this.board.clearHighlights();
     const saved = this._loadJson(STORAGE_RUN_KEY, null);
@@ -5239,9 +5313,20 @@ class ChesscryptApp {
         this.trainerStartFen = hasCustomTrainerFen
           ? saved.trainerStartFen
           : (restoredStartFen !== START_FEN ? restoredStartFen : START_FEN);
-        this.trainerScrollId = (typeof saved.trainerScrollId === 'string' && getGrimoireScroll(saved.trainerScrollId))
-          ? saved.trainerScrollId
+        this.trainerScrollId = (typeof saved.trainerScrollId === 'string' && saved.trainerScrollId.length > 0)
+          ? (this._grimoireDataMod
+            ? (this._grimoireDataMod.getGrimoireScroll(saved.trainerScrollId) ? saved.trainerScrollId : null)
+            : saved.trainerScrollId)
           : null;
+        if (this.trainerScrollId && !this._grimoireDataMod) {
+          const restoredScrollId = this.trainerScrollId;
+          this._loadGrimoireData().then((mod) => {
+            if (this.trainerScrollId === restoredScrollId && !mod.getGrimoireScroll(restoredScrollId)) {
+              this.trainerScrollId = null;
+            }
+            this._syncGrimoireSparBanner();
+          }).catch(() => {});
+        }
         for (const uci of saved.moves) {
           if (!this.chess.moveUci(uci)) throw new Error('Bad saved move');
         }
@@ -5346,30 +5431,31 @@ class ChesscryptApp {
           this._syncGrimoireSparBanner();
 
           if (hasPmSnap) {
-            const restoredPm = this._restorePostMortemFromSnapshot(saved.postMortemSnapshot);
-            if (restoredPm) {
+            if (this._explainerMod) {
+              if (this._restorePostMortemFromSnapshot(saved.postMortemSnapshot)) {
+                this._presentRestoredPostMortem({ needsResave });
+                return;
+              }
+              if (this.chess.isGameOver()) {
+                this._clearActiveRun();
+                this.startFreshGame(false, { skipAutoTurn });
+                this._applyPrefsToUi();
+                return;
+              }
+            } else {
+              this._pendingPostMortemSnapshot = saved.postMortemSnapshot;
+              this._pendingPostMortemLoad = true;
               this.board.setInteractive(false);
               this._applyPrefsToUi();
+              this._syncBoard();
               this.dom.statusFooter.classList.add('hidden');
-              this.dom.postMortemPanel.classList.add('is-restored');
-              this.dom.postMortemPanel.classList.remove('hidden');
-              this._syncReplayVisualState();
-              this._renderPostMortemPanel();
-              if (this.postMortem.steps.length > 0) {
-                this._renderPostMortemBoardStep(this.postMortem.stepIndex, { animate: false, sound: false });
-              } else {
-                this._syncBoard();
-              }
               this._updateTurnUi(false);
-              if (needsResave) {
-                this._saveActiveRun();
-              }
-              return;
-            }
-            if (this.chess.isGameOver()) {
-              this._clearActiveRun();
-              this.startFreshGame(false, { skipAutoTurn });
-              this._applyPrefsToUi();
+              this._restorePostMortemAsync(saved.postMortemSnapshot, {
+                mode: 'trainer',
+                needsResave,
+                skipAutoTurn,
+                token: this.turnToken
+              });
               return;
             }
           }
@@ -5388,44 +5474,12 @@ class ChesscryptApp {
             };
           }
 
-          const savedBanner = saved.foresightActiveBanner;
-          if (
-            this.prefs.foresightCap !== 0 &&
-            !this.chess.isGameOver() &&
-            this.chess.turn === this.prefs.playerColor &&
-            savedBanner &&
-            typeof savedBanner === 'object' &&
-            savedBanner.fen === this.chess.fen() &&
-            typeof savedBanner.bestMove === 'string' &&
-            savedBanner.bestMove.length >= 4
-          ) {
-            const entry = {
-              bestMove: savedBanner.bestMove,
-              evalCp: savedBanner.evalCp ?? null,
-              evalMate: savedBanner.evalMate ?? null
-            };
-            this.foresightCache.set(savedBanner.fen, entry);
-            this.foresightUnlockedFens.add(savedBanner.fen);
-            this.foresightRevealed = { fen: savedBanner.fen, ply: this.chess.history.length, ...entry };
-            this._renderForesightBannerText();
-            this.dom.foresightBanner?.classList.remove('hidden');
-          }
-
-          if (
-            this.prefs.deathMode === 'blunder' &&
-            this.prefs.bossStagger &&
-            !this.chess.isGameOver() &&
-            this.chess.turn === this.prefs.playerColor &&
-            Number.isInteger(saved.bossStaggerPly) &&
-            saved.bossStaggerPly > 0 &&
-            saved.bossStaggerPly === this.chess.history.length
-          ) {
-            const savedPreWin = typeof saved.bossStaggerPreWin === 'number' && Number.isFinite(saved.bossStaggerPreWin)
-              ? saved.bossStaggerPreWin
-              : (this.evalBeforeBossMove ? evalWinProb(this.evalBeforeBossMove) : null);
-            this.staggerEvaluatedPly = this.chess.history.length;
-            this._setBossStaggered({ ply: this.chess.history.length, preWin: savedPreWin, silent: true });
-          }
+          this._restoreTransientForesightAndStagger(saved, {
+            playerColor: this.prefs.playerColor,
+            foresightCap: this.prefs.foresightCap,
+            bossStaggerOn: this.prefs.deathMode === 'blunder' && this.prefs.bossStagger,
+            includeOmens: false
+          });
 
           this.board.setInteractive(this.chess.turn === this.prefs.playerColor);
           this._applyPrefsToUi();
@@ -5467,7 +5521,9 @@ class ChesscryptApp {
     const isCustomStart = typeof startFen === 'string' && startFen.trim().length > 0 && startFen !== START_FEN;
     if (isCustomStart) {
       this.trainerStartFen = startFen;
-      this.trainerScrollId = (typeof scrollId === 'string' && getGrimoireScroll(scrollId)) ? scrollId : null;
+      this.trainerScrollId = (typeof scrollId === 'string' && scrollId.length > 0 && (!this._grimoireDataMod || this._grimoireDataMod.getGrimoireScroll(scrollId)))
+        ? scrollId
+        : null;
       this.chess.load(startFen);
       this.prefs.playerColor = (forcedPlayerColor === 'w' || forcedPlayerColor === 'b')
         ? forcedPlayerColor
@@ -5630,7 +5686,7 @@ class ChesscryptApp {
   }
 
   _canManualUndo() {
-    if (this.overlayActive || this.postMortem || this.chess.isGameOver()) return false;
+    if (this.overlayActive || this._hasActiveOrPendingPostMortem() || this.chess.isGameOver()) return false;
     if (!this._hasFlaskAvailable()) return false;
     const playerColor = this._getActivePlayerColor();
     const minPly = getMinPlayerDecisionPly(this.chess.startFen, playerColor);
@@ -5656,7 +5712,7 @@ class ChesscryptApp {
 
   _canUseForesight() {
     if (this._getActiveForesightCap() === 0) return false;
-    if (this.overlayActive || this.postMortem || this.chess.isGameOver()) return false;
+    if (this.overlayActive || this._hasActiveOrPendingPostMortem() || this.chess.isGameOver()) return false;
     if (this.chess.turn !== this._getActivePlayerColor()) return false;
     if (!this.engine.isJudgeReady() || this._foresightPending) return false;
     return this._hasRevealedForesightForCurrentPly() || this._hasForesightAvailable();
@@ -5703,8 +5759,16 @@ class ChesscryptApp {
   _renderForesightBannerText() {
     if (!this.foresightRevealed || !this.dom.foresightText) return;
     const { fen, bestMove, evalCp, evalMate, omenMoves } = this.foresightRevealed;
+    if (!this._explainerMod) {
+      this._loadExplainer().then(() => {
+        if (this.foresightRevealed?.fen === fen) {
+          this._renderForesightBannerText();
+        }
+      }).catch(() => {});
+      return;
+    }
     const isStaggered = Boolean(this.bossStaggered && this.bossStaggerPly === this.chess.history.length);
-    const principle = classifyMovePrinciple(fen, bestMove, {
+    const principle = this._explainerMod.classifyMovePrinciple(fen, bestMove, {
       evalCp,
       evalMate,
       isStaggered,
@@ -5786,8 +5850,9 @@ class ChesscryptApp {
     }
 
     let raw = null;
+    let explainer = this._explainerMod;
     try {
-      raw = await evalPromise;
+      [raw, explainer] = await Promise.all([evalPromise, this._loadExplainer()]);
     } catch {
       raw = null;
     }
@@ -5841,7 +5906,17 @@ class ChesscryptApp {
     const evPlayer = evalForColor(raw, playerColor, playerColor);
     const evalCp = evPlayer?.cp ?? null;
     const evalMate = evPlayer?.mate ?? null;
-    const principle = classifyMovePrinciple(fen, bestMove, {
+    if (!explainer) {
+      try {
+        explainer = await this._loadExplainer();
+      } catch {
+        this._foresightPending = false;
+        this._renderForesightButton();
+        return;
+      }
+      if (reqId !== this._foresightReqId || myToken !== this.turnToken) return;
+    }
+    const principle = explainer.classifyMovePrinciple(fen, bestMove, {
       evalCp,
       evalMate,
       locale: this.prefs.locale
@@ -6097,7 +6172,7 @@ class ChesscryptApp {
       this.chess.history.length === 0 &&
       this.chess.turn !== this._getActivePlayerColor();
     this.dom.btnResign.disabled =
-      awaitingOpeningBoss || this.chess.isGameOver() || this.overlayActive || Boolean(this.postMortem);
+      awaitingOpeningBoss || this.chess.isGameOver() || this.overlayActive || this._hasActiveOrPendingPostMortem();
     this._renderForesightButton();
   }
 
@@ -6301,7 +6376,7 @@ class ChesscryptApp {
       if (
         myToken !== this.turnToken ||
         this.overlayActive ||
-        this.postMortem ||
+        this._hasActiveOrPendingPostMortem() ||
         !raw ||
         this.chess.fen() !== fen ||
         this.chess.turn !== playerColor
@@ -6335,13 +6410,29 @@ class ChesscryptApp {
             : (raw.bestMove ? [raw.bestMove] : []);
           if (
             prevCp < 400 &&
-            (bossWalkedIntoMate || (winGain >= 22 && currCp >= 220)) &&
-            hasTacticalStaggerPayoff(fen, rawPv, playerColor, {
-              evalCp: evPlayer.cp,
-              evalMate: evPlayer.mate
-            })
+            (bossWalkedIntoMate || (winGain >= 22 && currCp >= 220))
           ) {
-            this._setBossStaggered({ ply, preWin });
+            const checkStagger = (explainer) => {
+              if (
+                explainer &&
+                myToken === this.turnToken &&
+                !this.overlayActive &&
+                !this._hasActiveOrPendingPostMortem() &&
+                this.chess.fen() === fen &&
+                this.chess.history.length === ply &&
+                explainer.hasTacticalStaggerPayoff(fen, rawPv, playerColor, {
+                  evalCp: evPlayer.cp,
+                  evalMate: evPlayer.mate
+                })
+              ) {
+                this._setBossStaggered({ ply, preWin });
+              }
+            };
+            if (this._explainerMod) {
+              checkStagger(this._explainerMod);
+            } else {
+              this._loadExplainer().then(checkStagger).catch(() => {});
+            }
           }
         }
 
@@ -6465,18 +6556,30 @@ class ChesscryptApp {
       this._savePrefs();
 
       if (this.trainerScrollId && this.trainerStartFen !== START_FEN && this.chess.history.length === 1) {
-        const scroll = getGrimoireScroll(this.trainerScrollId);
+        const scrollIdAtMove = this.trainerScrollId;
         const playedEntry = this.chess.history[0];
         const playedUci = (playedEntry?.move?.uci || played.uci || '').slice(0, 4);
         const san = playedEntry?.san || playedUci;
-        const planUci = scroll ? `${scroll.planArrow.from}${scroll.planArrow.to}` : '';
-        const trapUci = scroll ? `${scroll.trapArrow.from}${scroll.trapArrow.to}` : '';
-        if (scroll && playedUci === planUci) {
-          this._showGrimoireMoveFeedback({ kind: 'plan', scrollId: scroll.id, san });
-        } else if (scroll && playedUci === trapUci) {
-          this._showGrimoireMoveFeedback({ kind: 'trap', scrollId: scroll.id, san });
+        const applyScrollFeedback = (grimoireData) => {
+          const scroll = grimoireData?.getGrimoireScroll?.(scrollIdAtMove);
+          const planUci = scroll ? `${scroll.planArrow.from}${scroll.planArrow.to}` : '';
+          const trapUci = scroll ? `${scroll.trapArrow.from}${scroll.trapArrow.to}` : '';
+          if (scroll && playedUci === planUci) {
+            this._showGrimoireMoveFeedback({ kind: 'plan', scrollId: scroll.id, san });
+          } else if (scroll && playedUci === trapUci) {
+            this._showGrimoireMoveFeedback({ kind: 'trap', scrollId: scroll.id, san });
+          } else {
+            this._clearGrimoireFeedback();
+          }
+        };
+        if (this._grimoireDataMod) {
+          applyScrollFeedback(this._grimoireDataMod);
         } else {
-          this._clearGrimoireFeedback();
+          this._loadGrimoireData().then((mod) => {
+            if (this.trainerScrollId === scrollIdAtMove && this.chess.history.length === 1) {
+              applyScrollFeedback(mod);
+            }
+          }).catch(() => {});
         }
       } else if (this._grimoireFeedback) {
         this._clearGrimoireFeedback();
@@ -6578,7 +6681,8 @@ class ChesscryptApp {
         const prevP = prevEvalPromise || this.engine.evaluatePosition(fenBefore, { nodes: 35000 });
         [rawPrev, rawCurr] = await Promise.all([
           prevP,
-          this.engine.evaluatePosition(fenAfter, { nodes: 35000 })
+          this.engine.evaluatePosition(fenAfter, { nodes: 35000 }),
+          this._loadExplainer().catch(() => null)
         ]);
 
         if (myToken !== this.turnToken || myJudgeSeq !== this._judgeSeq) return;
@@ -6619,7 +6723,7 @@ class ChesscryptApp {
       if (
         (verdict.isMissedWin || verdict.missedWinDetected) &&
         verdict.currCp <= 50 &&
-        hasImmediateTacticalRefutation(fenAfter, played, verdict.punishPv)
+        this._explainerMod?.hasImmediateTacticalRefutation(fenAfter, played, verdict.punishPv)
       ) {
         verdict.isBlunder = true;
         verdict.isMissedWin = false;
@@ -6647,7 +6751,7 @@ class ChesscryptApp {
         : null;
 
       // Riposte critical hit if player punished a Staggered boss cleanly (identical in Trainer & Crypt)
-      if (evaluateRiposteEarned({
+      if (this._explainerMod?.evaluateRiposteEarned({
         wasBossStaggered,
         staggerEnabled: this._isBossStaggerEnabled(),
         playedUci: played.uci,
@@ -6828,7 +6932,7 @@ class ChesscryptApp {
       ? (this.engine.isMaiaReady() ? `${bossTitle} (Maia-3 ${boss.elo})` : `${bossTitle} (${boss.elo})`)
       : (this.engine.isMaiaReady() ? `Maia-3 ${boss.elo}` : `${boss.name} (${boss.elo})`);
     const trainerScroll = (!this._isInCryptBattle() && this.trainerScrollId && this.chess.startFen !== START_FEN)
-      ? getGrimoireScroll(this.trainerScrollId)
+      ? this._grimoireDataMod?.getGrimoireScroll(this.trainerScrollId)
       : null;
     const eventHeader = this._isInCryptBattle()
       ? buildCryptPgnEventHeader(this.cryptEncounter?.cursedSeal)
@@ -6887,7 +6991,36 @@ class ChesscryptApp {
     const bossTitle = this._formatActiveBossTitle(boss, bossStyle);
     const pgn = this._buildCurrentPgn(bossStyle);
 
-    const analysis = analyzeBlunder({
+    const explainer = this._explainerMod;
+    if (!explainer) {
+      const headline = isHeavyHit ? t('splash.heavyHit') : t('splash.youFell');
+      this.postMortem = this._buildPostMortemPayload({
+        badge: isHeavyHit ? t('pm.badgeHeavyHit') : t('pm.badgeBlunder'),
+        allowUndo: true,
+        allowResume: isHeavyHit,
+        isHeavyHit,
+        isBlunder: true,
+        headline,
+        copyText: pgn,
+        bossElo: boss.elo,
+        bossStyle,
+        blunderCtx: { played, moveNumber, fenBefore, fenAfter, verdict, pgn, bossElo: boss.elo, bossStyle }
+      });
+      this._saveActiveRun();
+      this._syncReplayVisualState();
+      this._syncBoard();
+      this._updateTurnUi(false);
+      this._playAudio('playDefeat');
+      this._showSplashOverlay({
+        kind: 'died',
+        title: isHeavyHit ? t('splash.heavyHit') : t('splash.youFell'),
+        tag: isHeavyHit ? t('splash.heavyHitTag') : null,
+        diagnosis: headline,
+        promptKey: 'splash.promptBoardHtml'
+      });
+      return;
+    }
+    const analysis = explainer.analyzeBlunder({
       fenBefore,
       fenAfter,
       playedMove: played,
@@ -6902,27 +7035,15 @@ class ChesscryptApp {
       locale: this.prefs.locale
     });
 
-    const blunderLogEntry = {
-      plyIndex: this.chess.history.length,
+    const blunderLogEntry = this._buildBlunderLogEntry({
       moveNumber,
       played,
       fenBefore,
       fenAfter,
-      prevCp: verdict.prevCp,
-      currCp: verdict.currCp,
-      prevMate: verdict.prevMate,
-      currMate: verdict.currMate,
-      winDrop: verdict.winDrop,
-      dropCp: verdict.dropCp,
-      missedBestUci: verdict.missedBestUci,
-      missedBestPv: verdict.missedBestPv,
-      punishUci: verdict.punishUci,
-      punishPv: verdict.punishPv,
-      isBlunder: true,
-      reason: verdict.reason || null
-    };
+      verdict
+    });
 
-    const gameSteps = buildGameHistorySteps({
+    const gameSteps = explainer.buildGameHistorySteps({
       chess: this.chess,
       moveEvalLog: [...this.moveEvalLog, blunderLogEntry],
       playerColor: this._getActivePlayerColor(),
@@ -6931,20 +7052,14 @@ class ChesscryptApp {
       locale: this.prefs.locale
     });
 
-    this.postMortem = {
-      kind: 'died',
+    this.postMortem = this._buildPostMortemPayload({
       badge: isHeavyHit ? t('pm.badgeHeavyHit') : analysis.badge,
       allowUndo: true,
       allowResume: isHeavyHit,
-      allowRestart: true,
       isHeavyHit,
       isBlunder: true,
-      isMissedWin: false,
-      isMistakeReview: false,
-      isBleedOut: false,
       isMultiMoveTactic: Boolean(analysis.isMultiMoveTactic),
       payoffStepIndex: analysis.payoffStepIndex ?? Math.max(0, analysis.steps.length - 1),
-      mistakesCount: 0,
       headline: analysis.headline,
       bestLabel: analysis.bestLabel,
       bestPrincipleTag: analysis.bestPrincipleTag || null,
@@ -6955,22 +7070,14 @@ class ChesscryptApp {
       gameSteps,
       primaryLabel: analysis.primaryLabel,
       altLabel: analysis.altLabel,
-      viewingAlt: false,
-      viewingGame: false,
-      stepsExpanded: !this._isSimpleMode(),
       steps: analysis.steps,
       startStepIndex: analysis.startStepIndex,
       stepIndex: analysis.startStepIndex,
-      playing: false,
-      userStepped: false,
       autoPlayedOnce: false,
-      autoplayTimer: null,
       bossElo: boss.elo,
       bossStyle,
-      blunderCtx: { played, moveNumber, fenBefore, fenAfter, verdict, pgn, bossElo: boss.elo, bossStyle },
-      bleedCtx: null,
-      gameEndCtx: null
-    };
+      blunderCtx: { played, moveNumber, fenBefore, fenAfter, verdict, pgn, bossElo: boss.elo, bossStyle }
+    });
     this._saveActiveRun();
 
     // Position the board at Step 1 (blunder + red punishment arrow) behind the splash
@@ -7006,7 +7113,13 @@ class ChesscryptApp {
     const bossTitle = this._formatActiveBossTitle(boss, bossStyle);
     const pgn = this._buildCurrentPgn(bossStyle);
 
-    const analysis = analyzeMissedWin({
+    const explainer = this._explainerMod;
+    if (!explainer) {
+      this._showMissedWinPill({ played, moveNumber, fenBefore, fenAfter: resolvedFenAfter, verdict });
+      this._triggerBossTurn();
+      return;
+    }
+    const analysis = explainer.analyzeMissedWin({
       fenBefore,
       fenAfter: resolvedFenAfter,
       playedMove: played,
@@ -7021,7 +7134,7 @@ class ChesscryptApp {
       locale: this.prefs.locale
     });
 
-    const gameSteps = buildGameHistorySteps({
+    const gameSteps = explainer.buildGameHistorySteps({
       chess: this.chess,
       moveEvalLog: this.moveEvalLog,
       playerColor: this._getActivePlayerColor(),
@@ -7030,16 +7143,13 @@ class ChesscryptApp {
       locale: this.prefs.locale
     });
 
-    this.postMortem = {
+    this.postMortem = this._buildPostMortemPayload({
       kind: 'missed',
       badge: analysis.badge,
       allowUndo: true,
       allowResume: true,
-      isBlunder: false,
+      allowRestart: undefined,
       isMissedWin: true,
-      isMistakeReview: false,
-      isBleedOut: false,
-      mistakesCount: 0,
       historyLenAtMissed: this.chess.history.length,
       headline: analysis.headline,
       bestLabel: analysis.bestLabel,
@@ -7051,21 +7161,13 @@ class ChesscryptApp {
       gameSteps,
       primaryLabel: analysis.primaryLabel,
       altLabel: analysis.altLabel,
-      viewingAlt: false,
-      viewingGame: false,
-      stepsExpanded: !this._isSimpleMode(),
       steps: analysis.steps,
       startStepIndex: analysis.startStepIndex,
       stepIndex: analysis.startStepIndex,
-      playing: false,
-      userStepped: false,
-      autoplayTimer: null,
       bossElo: boss.elo,
       bossStyle,
-      blunderCtx: { played, moveNumber, fenBefore, fenAfter: resolvedFenAfter, verdict, pgn, bossElo: boss.elo, bossStyle },
-      bleedCtx: null,
-      gameEndCtx: null
-    };
+      blunderCtx: { played, moveNumber, fenBefore, fenAfter: resolvedFenAfter, verdict, pgn, bossElo: boss.elo, bossStyle }
+    });
 
     // Open unobstructed gold review card directly below the board (non-lethal pause, no death splash)
     this.dom.statusFooter.classList.add('hidden');
@@ -7086,8 +7188,8 @@ class ChesscryptApp {
     const ctx = this.pendingMissedWin;
     if (!ctx || !this.dom.missedWinText) return;
     const isSimple = this._isSimpleMode();
-    const principle = ctx.verdict?.missedBestUci
-      ? classifyMovePrinciple(ctx.fenBefore, ctx.verdict.missedBestUci, {
+    const principle = ctx.verdict?.missedBestUci && this._explainerMod
+      ? this._explainerMod.classifyMovePrinciple(ctx.fenBefore, ctx.verdict.missedBestUci, {
         evalCp: ctx.verdict?.prevCp ?? null,
         evalMate: ctx.verdict?.prevMate ?? null,
         locale: this.prefs.locale
@@ -7172,7 +7274,35 @@ class ChesscryptApp {
     const finalEval = currPlayer ? { cp: currPlayer.cp ?? null, mate: currPlayer.mate ?? null } : null;
     const playerColor = this._getActivePlayerColor();
 
-    const analysis = analyzeBleedOut({
+    const explainer = this._explainerMod;
+    if (!explainer) {
+      const headline = t('pm.badgeBledOut');
+      this.postMortem = this._buildPostMortemPayload({
+        badge: headline,
+        isMistakeReview: true,
+        isBleedOut: true,
+        headline,
+        copyText: pgn,
+        userStepped: true,
+        bossElo: boss.elo,
+        bossStyle,
+        bleedCtx: { currentFen, currentCp, currentMate, pgn, bossElo: boss.elo, bossStyle, finalEval }
+      });
+      this._saveActiveRun();
+      this._syncReplayVisualState();
+      this._syncBoard();
+      this._updateTurnUi(false);
+      this._playAudio('playDefeat');
+      this._showSplashOverlay({
+        kind: 'died',
+        title: t('splash.youFell'),
+        tag: t('splash.bledOut'),
+        diagnosis: headline,
+        promptKey: 'splash.promptBoardHtml'
+      });
+      return;
+    }
+    const analysis = explainer.analyzeBleedOut({
       moveEvalLog: this.moveEvalLog,
       currentFen,
       currentCp,
@@ -7187,7 +7317,7 @@ class ChesscryptApp {
       locale: this.prefs.locale
     });
 
-    const gameSteps = buildGameHistorySteps({
+    const gameSteps = explainer.buildGameHistorySteps({
       chess: this.chess,
       moveEvalLog: this.moveEvalLog,
       mistakePlies: analysis.mistakePlies,
@@ -7200,41 +7330,27 @@ class ChesscryptApp {
     const initialSteps = hasGame ? gameSteps : analysis.steps;
     const initialIdx = this._getDefaultBleedOutStepIndex(initialSteps);
 
-    this.postMortem = {
-      kind: 'died',
+    this.postMortem = this._buildPostMortemPayload({
       badge: analysis.badge,
       allowUndo: initialSteps.some((s) => s.rewindToPly !== null && s.rewindToPly !== undefined),
-      allowResume: false,
-      allowRestart: true,
-      isBlunder: false,
-      isMissedWin: false,
       isMistakeReview: true,
       isBleedOut: true,
       mistakesCount: analysis.mistakesCount,
       headline: analysis.headline,
-      bestLabel: null,
       evalBadge: analysis.evalBadge,
       copyText: analysis.copyText,
       primarySteps: analysis.steps,
-      altSteps: [],
       gameSteps,
       primaryLabel: analysis.mistakesCount > 0 ? t('pm.mistakesCount', { n: analysis.mistakesCount }) : null,
-      altLabel: null,
-      viewingAlt: false,
       viewingGame: hasGame,
-      stepsExpanded: !this._isSimpleMode(),
       steps: initialSteps,
       startStepIndex: initialIdx,
       stepIndex: initialIdx,
-      playing: false,
       userStepped: true,
-      autoplayTimer: null,
       bossElo: boss.elo,
       bossStyle,
-      blunderCtx: null,
-      bleedCtx: { currentFen, currentCp, currentMate, pgn, bossElo: boss.elo, bossStyle, finalEval },
-      gameEndCtx: null
-    };
+      bleedCtx: { currentFen, currentCp, currentMate, pgn, bossElo: boss.elo, bossStyle, finalEval }
+    });
     this._saveActiveRun();
 
     this._syncReplayVisualState();
@@ -7253,7 +7369,7 @@ class ChesscryptApp {
     });
   }
 
-  _openNonLethalMissedWinInspect() {
+  async _openNonLethalMissedWinInspect() {
     const ctx = this.pendingMissedWin;
     if (!ctx || this.overlayActive || this.postMortem) return;
     this._hideMissedWinPill();
@@ -7270,13 +7386,16 @@ class ChesscryptApp {
     this.engine.cancelAll();
     this.board.setInteractive(false);
 
+    const explainer = this._explainerMod || await this._loadExplainer().catch(() => null);
+    if (!explainer || myToken !== this.turnToken || this.overlayActive || this.postMortem) return;
+
     const boss = this._getActiveBossMeta(ctx.bossElo);
     const bossStyle = (this._isInCryptBattle() || this.prefs.bossStyles)
       ? this._getEffectiveBossStyle(ctx.bossStyle ?? this.activeBossStyle)
       : null;
     const bossTitle = this._formatActiveBossTitle(boss, bossStyle);
     const pgn = this._buildCurrentPgn(bossStyle);
-    const analysis = analyzeMissedWin({
+    const analysis = explainer.analyzeMissedWin({
       fenBefore: ctx.fenBefore,
       fenAfter: ctx.fenAfter,
       playedMove: ctx.played,
@@ -7291,7 +7410,7 @@ class ChesscryptApp {
       locale: this.prefs.locale
     });
 
-    const gameSteps = buildGameHistorySteps({
+    const gameSteps = explainer.buildGameHistorySteps({
       chess: this.chess,
       moveEvalLog: this.moveEvalLog,
       playerColor: this._getActivePlayerColor(),
@@ -7300,16 +7419,13 @@ class ChesscryptApp {
       locale: this.prefs.locale
     });
 
-    this.postMortem = {
+    this.postMortem = this._buildPostMortemPayload({
       kind: 'missed',
       badge: analysis.badge,
       allowUndo: true,
       allowResume: true,
-      isBlunder: false,
+      allowRestart: undefined,
       isMissedWin: true,
-      isMistakeReview: false,
-      isBleedOut: false,
-      mistakesCount: 0,
       historyLenAtMissed: ctx.historyLenAtMissed,
       headline: analysis.headline,
       bestLabel: analysis.bestLabel,
@@ -7321,15 +7437,9 @@ class ChesscryptApp {
       gameSteps,
       primaryLabel: analysis.primaryLabel,
       altLabel: analysis.altLabel,
-      viewingAlt: false,
-      viewingGame: false,
-      stepsExpanded: !this._isSimpleMode(),
       steps: analysis.steps,
       startStepIndex: analysis.startStepIndex,
       stepIndex: analysis.startStepIndex,
-      playing: false,
-      userStepped: false,
-      autoplayTimer: null,
       bossElo: boss.elo,
       bossStyle,
       blunderCtx: {
@@ -7341,10 +7451,8 @@ class ChesscryptApp {
         pgn,
         bossElo: boss.elo,
         bossStyle
-      },
-      bleedCtx: null,
-      gameEndCtx: null
-    };
+      }
+    });
 
     this.dom.statusFooter.classList.add('hidden');
     this.dom.postMortemPanel.classList.remove('hidden');
@@ -7473,6 +7581,8 @@ class ChesscryptApp {
       return;
     }
 
+    const explainer = this._explainerMod;
+    if (!explainer) return;
     const liveCtx = this.postMortem.blunderCtx;
     const boss = this._getActiveBossMeta(bossElo);
     const effStyle = this._getEffectiveBossStyle(liveCtx.bossStyle);
@@ -7492,7 +7602,7 @@ class ChesscryptApp {
         updatedVerdict.prevMate = refinedPlayerEval.mate;
         updatedVerdict.missedMateIn = Math.abs(refinedPlayerEval.mate);
       }
-      updated = analyzeMissedWin({
+      updated = explainer.analyzeMissedWin({
         fenBefore,
         fenAfter,
         playedMove: played,
@@ -7518,7 +7628,7 @@ class ChesscryptApp {
         updatedVerdict.mateIn = Math.abs(refinedPlayerEval.mate);
         updatedVerdict.currMate = refinedPlayerEval.mate;
       }
-      updated = analyzeBlunder({
+      updated = explainer.analyzeBlunder({
         fenBefore,
         fenAfter,
         playedMove: played,
@@ -7560,7 +7670,7 @@ class ChesscryptApp {
         logEntry.prevMate = updatedVerdict.prevMate;
         logEntry.reason = updatedVerdict.reason || logEntry.reason;
       }
-      cur.gameSteps = buildGameHistorySteps({
+      cur.gameSteps = explainer.buildGameHistorySteps({
         chess: this.chess,
         moveEvalLog: this.moveEvalLog,
         playerColor: this._getActivePlayerColor(),
@@ -7569,26 +7679,14 @@ class ChesscryptApp {
         locale: this.prefs.locale
       });
     } else if (cur.isBlunder) {
-      const refinedBlunderEntry = {
-        plyIndex: this.chess.history.length,
+      const refinedBlunderEntry = this._buildBlunderLogEntry({
         moveNumber,
         played,
         fenBefore,
         fenAfter,
-        prevCp: updatedVerdict.prevCp,
-        currCp: updatedVerdict.currCp,
-        prevMate: updatedVerdict.prevMate,
-        currMate: updatedVerdict.currMate,
-        winDrop: updatedVerdict.winDrop,
-        dropCp: updatedVerdict.dropCp,
-        missedBestUci: updatedVerdict.missedBestUci,
-        missedBestPv: updatedVerdict.missedBestPv,
-        punishUci: updatedVerdict.punishUci,
-        punishPv: updatedVerdict.punishPv,
-        isBlunder: true,
-        reason: updatedVerdict.reason || null
-      };
-      cur.gameSteps = buildGameHistorySteps({
+        verdict: updatedVerdict
+      });
+      cur.gameSteps = explainer.buildGameHistorySteps({
         chess: this.chess,
         moveEvalLog: [...this.moveEvalLog, refinedBlunderEntry],
         playerColor: this._getActivePlayerColor(),
@@ -7687,8 +7785,8 @@ class ChesscryptApp {
 
   async _triggerBossTurn() {
     if (!this._isInPlayableArena()) return;
-    if (this.tutorialModal?.isOpen()) return;
-    if (this.overlayActive || this.postMortem || this.chess.isGameOver()) return;
+    if (this._isTutorialOpen()) return;
+    if (this.overlayActive || this._hasActiveOrPendingPostMortem() || this.chess.isGameOver()) return;
     const playerColor = this._getActivePlayerColor();
     if (this.chess.turn === playerColor) return;
 
@@ -7715,9 +7813,9 @@ class ChesscryptApp {
         if (
           myToken !== this.turnToken ||
           myThinkSeq !== this._bossThinkSeq ||
-          this.tutorialModal?.isOpen() ||
+          this._isTutorialOpen() ||
           this.overlayActive ||
-          this.postMortem ||
+          this._hasActiveOrPendingPostMortem() ||
           this.chess.isGameOver() ||
           this.chess.turn === this._getActivePlayerColor()
         ) {
@@ -7732,9 +7830,9 @@ class ChesscryptApp {
         if (
           myToken !== this.turnToken ||
           myThinkSeq !== this._bossThinkSeq ||
-          this.tutorialModal?.isOpen() ||
+          this._isTutorialOpen() ||
           this.overlayActive ||
-          this.postMortem ||
+          this._hasActiveOrPendingPostMortem() ||
           this.chess.isGameOver() ||
           this.chess.turn === this._getActivePlayerColor()
         ) {
@@ -7767,12 +7865,12 @@ class ChesscryptApp {
           openingBook,
           blunderFilterCp
         });
-        if (myToken !== this.turnToken || myThinkSeq !== this._bossThinkSeq || this.overlayActive || this.postMortem) return;
+        if (myToken !== this.turnToken || myThinkSeq !== this._bossThinkSeq || this.overlayActive || this._hasActiveOrPendingPostMortem()) return;
         if (document.hidden || this._deferredBossTurn?.resumeBossThink) return;
         if (picked === null) return;
         chosenUci = picked.uci || pickEmergencyLocalMove(this.chess);
       } catch {
-        if (myToken !== this.turnToken || myThinkSeq !== this._bossThinkSeq || this.overlayActive || this.postMortem) return;
+        if (myToken !== this.turnToken || myThinkSeq !== this._bossThinkSeq || this.overlayActive || this._hasActiveOrPendingPostMortem()) return;
         if (document.hidden || this._deferredBossTurn?.resumeBossThink) return;
         chosenUci = pickEmergencyLocalMove(this.chess);
       }
@@ -7785,9 +7883,9 @@ class ChesscryptApp {
     if (
       myToken !== this.turnToken ||
       myThinkSeq !== this._bossThinkSeq ||
-      this.tutorialModal?.isOpen() ||
+      this._isTutorialOpen() ||
       this.overlayActive ||
-      this.postMortem ||
+      this._hasActiveOrPendingPostMortem() ||
       this.chess.isGameOver() ||
       this.chess.turn === this._getActivePlayerColor()
     ) {
@@ -7803,9 +7901,9 @@ class ChesscryptApp {
   _scheduleBossMoveCommit(myToken, chosenUci, waitMs) {
     if (
       myToken !== this.turnToken ||
-      this.tutorialModal?.isOpen() ||
+      this._isTutorialOpen() ||
       this.overlayActive ||
-      this.postMortem ||
+      this._hasActiveOrPendingPostMortem() ||
       this.chess.isGameOver() ||
       this.chess.turn === this._getActivePlayerColor()
     ) {
@@ -7843,9 +7941,9 @@ class ChesscryptApp {
   _commitBossMove(myToken, chosenUci) {
     if (
       myToken !== this.turnToken ||
-      this.tutorialModal?.isOpen() ||
+      this._isTutorialOpen() ||
       this.overlayActive ||
-      this.postMortem ||
+      this._hasActiveOrPendingPostMortem() ||
       this.chess.isGameOver() ||
       this.chess.turn === this._getActivePlayerColor()
     ) {
@@ -8033,7 +8131,7 @@ class ChesscryptApp {
   }
 
   _handleResign() {
-    if (this.overlayActive || this.postMortem || this.chess.isGameOver()) return;
+    if (this.overlayActive || this._hasActiveOrPendingPostMortem() || this.chess.isGameOver()) return;
     this._awaitingPlayerMoveJudge = false;
     this._activeJudgeContext = null;
     this._pausedMidJudge = null;
@@ -8056,149 +8154,153 @@ class ChesscryptApp {
     });
   }
 
-  _enterNonBlunderPostMortem({ kind, reason = null, earnedNoHit = false, moveCount = 1, bossElo }) {
+  _enterMinimalNonBlunderPostMortem(args) {
+    const { kind, reason = null, earnedNoHit = false, moveCount = 1, bossElo } = args;
     if (kind === 'died') {
       this.noHitEligible = false;
     }
-    const { boss, bossTitle, bossStyle, title, badge, tag, summary } = this._buildGameEndCopy({
-      kind,
-      reason,
-      earnedNoHit,
-      moveCount,
-      bossElo
-    });
-    const pgn = this._buildCurrentPgn(bossStyle);
+    const copy = this._buildGameEndCopy({ kind, reason, earnedNoHit, moveCount, bossElo });
+    const pgn = this._buildCurrentPgn(copy.bossStyle);
     const currentFen = this.chess.fen();
-
-    // For Checkmate deaths & Resignations in Souls mode, attach top turning-point mistakes if available
-    const playerColor = this._getActivePlayerColor();
-    let mistakeAnalysis = null;
     const lastLogged = this.moveEvalLog.length > 0
       ? this.moveEvalLog[this.moveEvalLog.length - 1]
       : null;
-    if (kind === 'died' && this.moveEvalLog.length > 0) {
-      const candidate = analyzeBleedOut({
-        moveEvalLog: this.moveEvalLog,
+    this.postMortem = this._buildPostMortemPayload({
+      kind,
+      badge: copy.badge,
+      allowRestart: undefined,
+      headline: copy.summary,
+      copyText: pgn,
+      userStepped: true,
+      bossElo: copy.boss.elo,
+      bossStyle: copy.bossStyle,
+      gameEndCtx: {
+        kind,
+        reason,
+        earnedNoHit,
+        moveCount,
+        bossElo: copy.boss.elo,
+        bossStyle: copy.bossStyle,
+        pgn,
         currentFen,
-        currentCp: lastLogged?.currCp ?? null,
-        currentMate: lastLogged?.currMate ?? null,
-        pgn,
-        bossName: bossTitle,
-        bossElo: boss.elo,
-        playerColor,
-        badge,
-        isBleedOut: false,
-        customHeadline: summary,
-        displayMode: this.prefs.displayMode,
-        locale: this.prefs.locale
-      });
-      if (candidate.mistakesCount > 0) {
-        mistakeAnalysis = candidate;
+        lastLoggedCp: lastLogged?.currCp ?? null,
+        lastLoggedMate: lastLogged?.currMate ?? null,
+        finalEval: null
       }
+    });
+    this._saveActiveRun();
+    this._syncReplayVisualState();
+    this._updateTurnUi(false);
+    this._showSplashOverlay({
+      kind,
+      title: copy.title,
+      tag: copy.tag,
+      diagnosis: copy.summary,
+      promptKey: 'splash.promptBoardHtml'
+    });
+  }
+
+  _enterNonBlunderPostMortem(args) {
+    if (!this._explainerMod) {
+      const myToken = this.turnToken;
+      this._pendingPostMortemLoad = true;
+      this.board.setInteractive(false);
+      this._syncFooterButtons();
+      this._loadExplainer()
+        .then(() => {
+          if (this.turnToken !== myToken || this.postMortem) return;
+          this._pendingPostMortemLoad = false;
+          this._enterNonBlunderPostMortem(args);
+        })
+        .catch(() => {
+          if (this.turnToken !== myToken || this.postMortem) return;
+          this._pendingPostMortemLoad = false;
+          this._enterMinimalNonBlunderPostMortem(args);
+        });
+      return;
     }
-
-    const copyText = mistakeAnalysis
-      ? mistakeAnalysis.copyText
-      : formatGameSummaryForClipboard({
-        pgn,
-        fen: currentFen,
-        summary,
-        bossName: bossTitle,
-        bossElo: boss.elo,
-        playerColor,
-        locale: this.prefs.locale
-      });
-
-    const hasMistakes = Boolean(mistakeAnalysis && mistakeAnalysis.steps.length > 0);
-    const finalEval = kind === 'victory'
+    this._pendingPostMortemLoad = false;
+    const { kind, reason = null, earnedNoHit = false, moveCount = 1, bossElo } = args;
+    if (kind === 'died') {
+      this.noHitEligible = false;
+    }
+    const currentFen = this.chess.fen();
+    const lastLogged = this.moveEvalLog.length > 0
+      ? this.moveEvalLog[this.moveEvalLog.length - 1]
+      : null;
+    const resolvedFinalEval = kind === 'victory'
       ? { cp: 1000, mate: 0, checkmate: 'win' }
       : kind === 'died' && reason === 'checkmate'
         ? { cp: -1000, mate: 0, checkmate: 'loss' }
         : kind === 'draw'
           ? { cp: 0, mate: null }
           : (this.lastVitalityEval ?? (lastLogged ? { cp: lastLogged.currCp ?? null, mate: lastLogged.currMate ?? null } : null));
-    const gameSteps = buildGameHistorySteps({
-      chess: this.chess,
-      moveEvalLog: this.moveEvalLog,
-      mistakePlies: mistakeAnalysis?.mistakePlies || [],
-      playerColor,
-      finalEval,
-      displayMode: this.prefs.displayMode,
-      locale: this.prefs.locale
+
+    const res = this._computeGameEndAnalysis({
+      kind,
+      reason,
+      earnedNoHit,
+      moveCount,
+      bossElo,
+      bossStyle: undefined,
+      currentFen,
+      lastLoggedCp: lastLogged?.currCp ?? null,
+      lastLoggedMate: lastLogged?.currMate ?? null,
+      finalEval: resolvedFinalEval
     });
-    const hasGame = gameSteps.length > 0;
+
+    const hasGame = res.gameSteps.length > 0;
     // Start viewing the full game timeline so Victory / Draw / Checkmate / Resign
     // can immediately step through every played move, with Mistakes filter if available.
-    const initialSteps = hasGame ? gameSteps : (hasMistakes ? mistakeAnalysis.steps : []);
+    const initialSteps = hasGame ? res.gameSteps : (res.hasMistakes ? res.mistakeAnalysis.steps : []);
     const initialStep = initialSteps.length > 0 ? initialSteps.length - 1 : 0;
 
-    this.postMortem = {
+    this.postMortem = this._buildPostMortemPayload({
       kind,
-      badge,
-      allowUndo: false,
-      allowResume: false,
-      isBlunder: false,
-      isMissedWin: false,
-      isMistakeReview: hasMistakes,
-      isBleedOut: false,
-      mistakesCount: mistakeAnalysis?.mistakesCount || 0,
-      headline: summary,
-      bestLabel: null,
-      evalBadge: '',
-      copyText,
-      primarySteps: hasMistakes ? mistakeAnalysis.steps : [],
-      altSteps: [],
-      gameSteps,
-      primaryLabel: hasMistakes ? t('pm.mistakesCount', { n: mistakeAnalysis.mistakesCount }) : null,
-      altLabel: null,
-      viewingAlt: false,
+      badge: res.badge,
+      allowRestart: undefined,
+      isMistakeReview: res.hasMistakes,
+      mistakesCount: res.mistakeAnalysis?.mistakesCount || 0,
+      headline: res.summary,
+      copyText: res.copyText,
+      primarySteps: res.hasMistakes ? res.mistakeAnalysis.steps : [],
+      gameSteps: res.gameSteps,
+      primaryLabel: res.hasMistakes ? t('pm.mistakesCount', { n: res.mistakeAnalysis.mistakesCount }) : null,
       viewingGame: hasGame,
-      stepsExpanded: !this._isSimpleMode(),
       steps: initialSteps,
       startStepIndex: initialStep,
       stepIndex: initialStep,
-      playing: false,
       userStepped: true,
-      autoplayTimer: null,
-      bossElo: boss.elo,
-      bossStyle,
-      blunderCtx: null,
-      bleedCtx: null,
+      bossElo: res.boss.elo,
+      bossStyle: res.bossStyle,
       gameEndCtx: {
         kind,
         reason,
         earnedNoHit,
         moveCount,
-        bossElo: boss.elo,
-        bossStyle,
-        pgn,
+        bossElo: res.boss.elo,
+        bossStyle: res.bossStyle,
+        pgn: res.pgn,
         currentFen,
         lastLoggedCp: lastLogged?.currCp ?? null,
         lastLoggedMate: lastLogged?.currMate ?? null,
-        finalEval
+        finalEval: res.finalEval
       }
-    };
+    });
     this._saveActiveRun();
 
     this._syncReplayVisualState();
     this._updateTurnUi(false);
     this._showSplashOverlay({
       kind,
-      title,
-      tag,
-      diagnosis: summary,
+      title: res.title,
+      tag: res.tag,
+      diagnosis: res.summary,
       promptKey: 'splash.promptBoardHtml'
     });
   }
 
-  _handleUndoFromDeath() {
-    if (!this.postMortem?.allowUndo || !this._hasFlaskAvailable()) return;
-    const pm = this.postMortem;
-    const historyLenAtMissed = pm.historyLenAtMissed ?? null;
-    const activeStep = pm.isMistakeReview ? pm.steps[pm.stepIndex] : null;
-    const rewindToPly = pm.isMistakeReview ? (activeStep?.rewindToPly ?? null) : null;
-    if (pm.isMistakeReview && rewindToPly === null) return;
-
+  _prepareUndoState({ exitPostMortem = false } = {}) {
     this._awaitingPlayerMoveJudge = false;
     this._activeJudgeContext = null;
     this._pausedMidJudge = null;
@@ -8213,8 +8315,71 @@ class ChesscryptApp {
     this._hideRiposteCue();
     this._clearGrimoireFeedback();
     this._hideForesightBanner({ keepRevealed: false });
-    this._exitPostMortem();
+    if (exitPostMortem) {
+      this._exitPostMortem();
+    }
     this._consumeFlask();
+  }
+
+  _finalizeUndoState(playerColor, { animateUndone = null } = {}) {
+    this.moveEvalLog = this.moveEvalLog.filter((e) => e.plyIndex <= this.chess.history.length);
+    this.deepLostStreak = 0;
+    this.bleedOutContinued = false;
+    const prevLogEval = this.moveEvalLog.length > 0 ? this.moveEvalLog[this.moveEvalLog.length - 1] : null;
+    this._updateVitalityBar(prevLogEval ? { cp: prevLogEval.currCp ?? null, mate: prevLogEval.currMate ?? null } : null);
+
+    this.noHitEligible = false;
+    this.cleanMoves = 0;
+    this.focusCensorStreak = 0;
+    this.evalBeforeBossMove = (prevLogEval && prevLogEval.plyIndex === this.chess.history.length - 1)
+      ? { cp: prevLogEval.currCp ?? null, mate: prevLogEval.currMate ?? null, ply: prevLogEval.plyIndex }
+      : (this.chess.history.length === 1 && this.chess.startFen === START_FEN ? { cp: 0, mate: null, ply: 0 } : null);
+    this.staggerEvaluatedPly = -1;
+    this.dreadBellEvaluatedPly = -1;
+    this.bossStaggerPreWin = null;
+    this.baselineFen = null;
+    this.baselinePromise = null;
+
+    this.board.clearArrows();
+    this.board.clearHighlights();
+    this._syncBoard();
+    this._syncGrimoireSparBanner();
+    this._saveActiveRun();
+
+    if (animateUndone) {
+      try {
+        const { slides, restoredSqs } = this._buildMoveSlides(animateUndone, true);
+        this.board.animateTransition?.(slides, { duration: 240, restoredSqs });
+        this.board.flashSquare?.(animateUndone.from);
+      } catch {
+        // Never let visual animation errors stall rollback
+      }
+      this._playAudio('playRollback');
+    }
+
+    if (this.chess.turn !== playerColor) {
+      this.board.setInteractive(false);
+      this._renderStats();
+      this._updateTurnUi(false);
+      this._triggerBossTurn();
+    } else {
+      this.board.setInteractive(true);
+      this._renderStats();
+      this._updateTurnUi(false);
+      this._primeBaselineEval();
+      this._updateThreatArrow();
+    }
+  }
+
+  _handleUndoFromDeath() {
+    if (!this.postMortem?.allowUndo || !this._hasFlaskAvailable()) return;
+    const pm = this.postMortem;
+    const historyLenAtMissed = pm.historyLenAtMissed ?? null;
+    const activeStep = pm.isMistakeReview ? pm.steps[pm.stepIndex] : null;
+    const rewindToPly = pm.isMistakeReview ? (activeStep?.rewindToPly ?? null) : null;
+    if (pm.isMistakeReview && rewindToPly === null) return;
+
+    this._prepareUndoState({ exitPostMortem: true });
 
     const playerColor = this._getActivePlayerColor();
     const minDecisionPly = getMinPlayerDecisionPly(this.chess.startFen, playerColor);
@@ -8239,73 +8404,12 @@ class ChesscryptApp {
       }
     }
 
-    // Trim eval log to match rewound history & reset slow-bleed counter
-    this.moveEvalLog = this.moveEvalLog.filter((e) => e.plyIndex <= this.chess.history.length);
-    this.deepLostStreak = 0;
-    this.bleedOutContinued = false;
-    const prevLogEval = this.moveEvalLog.length > 0 ? this.moveEvalLog[this.moveEvalLog.length - 1] : null;
-    this._updateVitalityBar(prevLogEval ? { cp: prevLogEval.currCp ?? null, mate: prevLogEval.currMate ?? null } : null);
-
-    this.noHitEligible = false;
-    this.cleanMoves = 0;
-    this.focusCensorStreak = 0;
-    this.evalBeforeBossMove = (prevLogEval && prevLogEval.plyIndex === this.chess.history.length - 1)
-      ? { cp: prevLogEval.currCp ?? null, mate: prevLogEval.currMate ?? null, ply: prevLogEval.plyIndex }
-      : (this.chess.history.length === 1 && this.chess.startFen === START_FEN ? { cp: 0, mate: null, ply: 0 } : null);
-    this.staggerEvaluatedPly = -1;
-    this.dreadBellEvaluatedPly = -1;
-    this.bossStaggerPreWin = null;
-    this.baselineFen = null;
-    this.baselinePromise = null;
-
-    this.board.clearArrows();
-    this.board.clearHighlights();
-    this._syncBoard();
-    this._syncGrimoireSparBanner();
-    this._saveActiveRun();
-
-    if (undone) {
-      try {
-        const { slides, restoredSqs } = this._buildMoveSlides(undone, true);
-        this.board.animateTransition?.(slides, { duration: 240, restoredSqs });
-        this.board.flashSquare?.(undone.from);
-      } catch {
-        // Never let visual animation errors stall rollback
-      }
-      this._playAudio('playRollback');
-    }
-
-    if (this.chess.turn !== playerColor) {
-      this.board.setInteractive(false);
-      this._renderStats();
-      this._updateTurnUi(false);
-      this._triggerBossTurn();
-    } else {
-      this.board.setInteractive(true);
-      this._renderStats();
-      this._updateTurnUi(false);
-      this._primeBaselineEval();
-      this._updateThreatArrow();
-    }
+    this._finalizeUndoState(playerColor, { animateUndone: undone });
   }
 
   _handleManualUndo() {
     if (!this._canManualUndo()) return;
-    this._awaitingPlayerMoveJudge = false;
-    this._activeJudgeContext = null;
-    this._pausedMidJudge = null;
-    this.turnToken++;
-    this._closeStylePopover();
-    this._closeRelicPopover();
-    this._clearPendingBossDelay();
-    this.engine.cancelAll();
-    this._hideMissedWinPill();
-    this._clearBossStagger();
-    this._clearDreadBellAlert();
-    this._hideRiposteCue();
-    this._clearGrimoireFeedback();
-    this._hideForesightBanner({ keepRevealed: false });
-    this._consumeFlask();
+    this._prepareUndoState();
 
     const playerColor = this._getActivePlayerColor();
     const minDecisionPly = getMinPlayerDecisionPly(this.chess.startFen, playerColor);
@@ -8320,42 +8424,7 @@ class ChesscryptApp {
       if (this.chess.history.length > minDecisionPly) this.chess.undo();
     }
 
-    this.moveEvalLog = this.moveEvalLog.filter((e) => e.plyIndex <= this.chess.history.length);
-    this.deepLostStreak = 0;
-    this.bleedOutContinued = false;
-    const prevLogEval = this.moveEvalLog.length > 0 ? this.moveEvalLog[this.moveEvalLog.length - 1] : null;
-    this._updateVitalityBar(prevLogEval ? { cp: prevLogEval.currCp ?? null, mate: prevLogEval.currMate ?? null } : null);
-
-    this.noHitEligible = false;
-    this.cleanMoves = 0;
-    this.focusCensorStreak = 0;
-    this.evalBeforeBossMove = (prevLogEval && prevLogEval.plyIndex === this.chess.history.length - 1)
-      ? { cp: prevLogEval.currCp ?? null, mate: prevLogEval.currMate ?? null, ply: prevLogEval.plyIndex }
-      : (this.chess.history.length === 1 && this.chess.startFen === START_FEN ? { cp: 0, mate: null, ply: 0 } : null);
-    this.staggerEvaluatedPly = -1;
-    this.dreadBellEvaluatedPly = -1;
-    this.bossStaggerPreWin = null;
-    this.baselineFen = null;
-    this.baselinePromise = null;
-
-    this.board.clearArrows();
-    this.board.clearHighlights();
-    this._syncBoard();
-    this._syncGrimoireSparBanner();
-    if (this.chess.turn !== playerColor) {
-      this.board.setInteractive(false);
-      this._renderStats();
-      this._updateTurnUi(false);
-      this._saveActiveRun();
-      this._triggerBossTurn();
-    } else {
-      this.board.setInteractive(true);
-      this._renderStats();
-      this._updateTurnUi(false);
-      this._saveActiveRun();
-      this._primeBaselineEval();
-      this._updateThreatArrow();
-    }
+    this._finalizeUndoState(playerColor);
   }
 
   _showSplashOverlay({ kind, title, diagnosis, tag = null, promptKey = 'splash.promptBoardHtml', prompt = '' }) {
@@ -8493,6 +8562,8 @@ class ChesscryptApp {
       this._stopPostMortemAutoplay();
     }
     this.postMortem = null;
+    this._pendingPostMortemSnapshot = null;
+    this._pendingPostMortemLoad = false;
     this.replayVitalityEval = null;
     this.overlayActive = false;
     if (this.dom.appShell) this.dom.appShell.inert = false;
@@ -8542,6 +8613,8 @@ class ChesscryptApp {
     const pm = this.postMortem;
     if (!pm) return;
 
+    const explainer = this._explainerMod;
+    if (!explainer) return;
     const displayMode = this.prefs.displayMode;
     const locale = this.prefs.locale;
     const prevStepIndex = pm.stepIndex;
@@ -8557,7 +8630,7 @@ class ChesscryptApp {
       const bossTitle = this._formatActiveBossTitle(boss, effStyle);
       const pgn = this._buildCurrentPgn(effStyle);
       pm.blunderCtx.pgn = pgn;
-      const updated = analyzeBlunder({
+      const updated = explainer.analyzeBlunder({
         fenBefore,
         fenAfter,
         playedMove: played,
@@ -8571,25 +8644,13 @@ class ChesscryptApp {
         displayMode,
         locale
       });
-      const blunderLogEntry = {
-        plyIndex: this.chess.history.length,
+      const blunderLogEntry = this._buildBlunderLogEntry({
         moveNumber,
         played,
         fenBefore,
         fenAfter,
-        prevCp: verdict.prevCp,
-        currCp: verdict.currCp,
-        prevMate: verdict.prevMate,
-        currMate: verdict.currMate,
-        winDrop: verdict.winDrop,
-        dropCp: verdict.dropCp,
-        missedBestUci: verdict.missedBestUci,
-        missedBestPv: verdict.missedBestPv,
-        punishUci: verdict.punishUci,
-        punishPv: verdict.punishPv,
-        isBlunder: true,
-        reason: verdict.reason || null
-      };
+        verdict
+      });
       pm.badge = pm.isHeavyHit ? t('pm.badgeHeavyHit') : updated.badge;
       pm.headline = updated.headline;
       pm.bestLabel = updated.bestLabel;
@@ -8602,7 +8663,7 @@ class ChesscryptApp {
       pm.altLabel = updated.altLabel;
       pm.isMultiMoveTactic = Boolean(updated.isMultiMoveTactic);
       pm.payoffStepIndex = updated.payoffStepIndex ?? Math.max(0, updated.steps.length - 1);
-      pm.gameSteps = buildGameHistorySteps({
+      pm.gameSteps = explainer.buildGameHistorySteps({
         chess: this.chess,
         moveEvalLog: [...this.moveEvalLog, blunderLogEntry],
         playerColor,
@@ -8617,7 +8678,7 @@ class ChesscryptApp {
       const bossTitle = this._formatActiveBossTitle(boss, effStyle);
       const pgn = this._buildCurrentPgn(effStyle);
       pm.blunderCtx.pgn = pgn;
-      const updated = analyzeMissedWin({
+      const updated = explainer.analyzeMissedWin({
         fenBefore,
         fenAfter,
         playedMove: played,
@@ -8641,7 +8702,7 @@ class ChesscryptApp {
       pm.altSteps = updated.altSteps;
       pm.primaryLabel = updated.primaryLabel;
       pm.altLabel = updated.altLabel;
-      pm.gameSteps = buildGameHistorySteps({
+      pm.gameSteps = explainer.buildGameHistorySteps({
         chess: this.chess,
         moveEvalLog: this.moveEvalLog,
         playerColor,
@@ -8656,7 +8717,7 @@ class ChesscryptApp {
       const bossTitle = this._formatActiveBossTitle(boss, effStyle);
       const pgn = this._buildCurrentPgn(effStyle);
       pm.bleedCtx.pgn = pgn;
-      const updated = analyzeBleedOut({
+      const updated = explainer.analyzeBleedOut({
         moveEvalLog: this.moveEvalLog,
         currentFen,
         currentCp,
@@ -8677,7 +8738,7 @@ class ChesscryptApp {
       pm.primarySteps = updated.steps;
       pm.mistakesCount = updated.mistakesCount;
       pm.primaryLabel = updated.mistakesCount > 0 ? t('pm.mistakesCount', { n: updated.mistakesCount }) : null;
-      pm.gameSteps = buildGameHistorySteps({
+      pm.gameSteps = explainer.buildGameHistorySteps({
         chess: this.chess,
         moveEvalLog: this.moveEvalLog,
         mistakePlies: updated.mistakePlies,
@@ -8687,68 +8748,19 @@ class ChesscryptApp {
         locale
       });
     } else if (pm.gameEndCtx) {
-      const { kind, reason, earnedNoHit, moveCount, bossElo, bossStyle, currentFen, lastLoggedCp, lastLoggedMate, finalEval } = pm.gameEndCtx;
-      const { boss, bossTitle, bossStyle: effStyle, title, badge, tag, summary } = this._buildGameEndCopy({
-        kind,
-        reason,
-        earnedNoHit,
-        moveCount,
-        bossElo,
-        bossStyle
-      });
-      const pgn = this._buildCurrentPgn(effStyle);
-      pm.gameEndCtx.pgn = pgn;
-      let mistakeAnalysis = null;
-      if (kind === 'died' && this.moveEvalLog.length > 0) {
-        const candidate = analyzeBleedOut({
-          moveEvalLog: this.moveEvalLog,
-          currentFen,
-          currentCp: lastLoggedCp,
-          currentMate: lastLoggedMate,
-          pgn,
-          bossName: bossTitle,
-          bossElo: boss.elo,
-          playerColor,
-          badge,
-          isBleedOut: false,
-          customHeadline: summary,
-          displayMode,
-          locale
-        });
-        if (candidate.mistakesCount > 0) {
-          mistakeAnalysis = candidate;
-        }
-      }
-      const hasMistakes = Boolean(mistakeAnalysis && mistakeAnalysis.steps.length > 0);
-      pm.badge = badge;
-      pm.headline = summary;
-      pm.copyText = mistakeAnalysis
-        ? mistakeAnalysis.copyText
-        : formatGameSummaryForClipboard({
-          pgn,
-          fen: currentFen,
-          summary,
-          bossName: bossTitle,
-          bossElo: boss.elo,
-          playerColor,
-          locale
-        });
-      pm.primarySteps = hasMistakes ? mistakeAnalysis.steps : [];
-      pm.mistakesCount = mistakeAnalysis?.mistakesCount || 0;
-      pm.primaryLabel = hasMistakes ? t('pm.mistakesCount', { n: mistakeAnalysis.mistakesCount }) : null;
-      pm.gameSteps = buildGameHistorySteps({
-        chess: this.chess,
-        moveEvalLog: this.moveEvalLog,
-        mistakePlies: mistakeAnalysis?.mistakePlies || [],
-        playerColor,
-        finalEval,
-        displayMode,
-        locale
-      });
+      const res = this._computeGameEndAnalysis(pm.gameEndCtx);
+      pm.gameEndCtx.pgn = res.pgn;
+      pm.badge = res.badge;
+      pm.headline = res.summary;
+      pm.copyText = res.copyText;
+      pm.primarySteps = res.hasMistakes ? res.mistakeAnalysis.steps : [];
+      pm.mistakesCount = res.mistakeAnalysis?.mistakesCount || 0;
+      pm.primaryLabel = res.hasMistakes ? t('pm.mistakesCount', { n: res.mistakeAnalysis.mistakesCount }) : null;
+      pm.gameSteps = res.gameSteps;
       if (this.overlayActive) {
-        this.dom.overlayTitle.textContent = title;
-        if (tag) {
-          this.dom.overlayTag.textContent = tag;
+        this.dom.overlayTitle.textContent = res.title;
+        if (res.tag) {
+          this.dom.overlayTag.textContent = res.tag;
           this.dom.overlayTag.classList.remove('hidden');
         }
       }

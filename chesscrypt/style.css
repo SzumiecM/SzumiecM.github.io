@@ -9,8 +9,6 @@
   /* Layered Obsidian Surfaces */
   --bg-base: #0b0b0e;
   --bg-surface: #141418;
-  --bg-panel: rgba(20, 20, 24, 0.94);
-  --bg-panel-solid: #141418;
   --bg-elevated: #1c1c22;
   --bg-inset: #0d0d10;
 
@@ -293,8 +291,6 @@ html[data-hydrating="true"][data-locale="pl"] .mode-tab,
 }
 
 .mode-tab {
-  appearance: none;
-  -webkit-appearance: none;
   border: 1px solid transparent;
   border-radius: 7px;
   background: transparent;
@@ -379,8 +375,6 @@ html[data-mode="crypt"] #modeTabCrypt {
 }
 
 .icon-btn {
-  appearance: none;
-  -webkit-appearance: none;
   width: 36px;
   height: 36px;
   border-radius: 9px;
@@ -549,8 +543,6 @@ html[data-mode="crypt"] #modeTabCrypt {
 }
 
 .match-bar-btn {
-  appearance: none;
-  -webkit-appearance: none;
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -694,8 +686,6 @@ html[data-mode="crypt"] #modeTabCrypt {
 }
 
 .boss-style-trigger {
-  appearance: none;
-  -webkit-appearance: none;
   cursor: pointer;
   transition: background 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease, transform 0.1s ease;
 }
@@ -893,8 +883,6 @@ html[data-mode="crypt"] #modeTabCrypt {
 }
 
 .flask-badge {
-  appearance: none;
-  -webkit-appearance: none;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1156,8 +1144,6 @@ html[data-mode="crypt"] #modeTabCrypt {
    Framed Souls Vitality (HP) Bar
    ========================================================= */
 .vitality-hud {
-  appearance: none;
-  -webkit-appearance: none;
   border: none;
   width: 100%;
   background: transparent;
@@ -2999,20 +2985,6 @@ html[data-mode="crypt"] #modeTabCrypt {
   -webkit-backdrop-filter: none;
 }
 
-@media (max-width: 959px) {
-  .souls-overlay {
-    background: rgba(7, 7, 10, 0.84);
-    backdrop-filter: none;
-    -webkit-backdrop-filter: none;
-  }
-
-  .modal-dialog::backdrop {
-    background: rgba(7, 7, 10, 0.84);
-    backdrop-filter: none;
-    -webkit-backdrop-filter: none;
-  }
-}
-
 .modal-card {
   position: relative;
   background: var(--bg-surface);
@@ -3187,68 +3159,6 @@ html[data-mode="crypt"] #modeTabCrypt {
   opacity: 0.5;
 }
 
-.match-setup-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-}
-
-.select-wrap {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  min-width: 0;
-}
-
-.select-boss {
-  flex: 1;
-}
-
-.select-wrap select {
-  appearance: none;
-  -webkit-appearance: none;
-  width: 100%;
-  background: var(--bg-elevated);
-  color: #f3efe6;
-  border: 1px solid #34333c;
-  border-radius: 9px;
-  padding: 8px 30px 8px 11px;
-  font-family: var(--font-mono);
-  font-size: 0.76rem;
-  font-variant-numeric: tabular-nums;
-  cursor: pointer;
-  outline: none;
-  text-overflow: ellipsis;
-  box-shadow: inset 0 1px 0 var(--border-hairline);
-  transition: border-color 0.18s ease, background 0.18s ease;
-}
-
-.select-chevron {
-  position: absolute;
-  right: 9px;
-  top: 50%;
-  width: 13px;
-  height: 13px;
-  transform: translateY(-50%);
-  color: var(--text-sub);
-  pointer-events: none;
-}
-
-.select-compact select {
-  width: auto;
-}
-
-.select-wrap select:hover,
-.select-wrap select:focus-visible {
-  border-color: var(--gold-border-strong);
-}
-
-.select-wrap select option {
-  background-color: var(--bg-surface);
-  color: var(--text-main);
-}
-
 /* =========================================================
    Custom Dark-Fantasy Boss Dropdown & Side Segmented Control
    (Zero generic OS <select> popups)
@@ -3270,7 +3180,6 @@ html[data-mode="crypt"] #modeTabCrypt {
 }
 
 .boss-dd-trigger {
-  appearance: none;
   width: 100%;
   display: flex;
   align-items: center;
@@ -3382,7 +3291,6 @@ html[data-mode="crypt"] #modeTabCrypt {
 }
 
 .boss-dd-option {
-  appearance: none;
   width: 100%;
   display: flex;
   align-items: center;
@@ -3518,7 +3426,6 @@ html[data-mode="crypt"] #modeTabCrypt {
 }
 
 .boss-card {
-  appearance: none;
   position: relative;
   display: flex;
   align-items: center;
@@ -4156,10 +4063,14 @@ html[data-mode="crypt"] #modeTabCrypt {
    CSS Grid `grid-template-areas` · Zero Duplicated IDs
    ========================================================= */
 @media (min-width: 960px) {
+  html {
+    scrollbar-gutter: stable;
+  }
+
   .app-shell {
     max-width: 1120px;
     min-height: 0;
-    padding: calc(clamp(18px, 3.2vh, 40px) + env(safe-area-inset-top, 0px)) calc(28px + env(safe-area-inset-right, 0px)) calc(24px + env(safe-area-inset-bottom, 0px)) calc(28px + env(safe-area-inset-left, 0px));
+    padding: calc(clamp(12px, 2dvh, 26px) + env(safe-area-inset-top, 0px)) calc(28px + env(safe-area-inset-right, 0px)) calc(24px + env(safe-area-inset-bottom, 0px)) calc(28px + env(safe-area-inset-left, 0px));
     display: grid;
     grid-template-columns: minmax(480px, 620px) minmax(340px, 380px);
     grid-template-rows: auto auto auto 1fr auto auto auto;
@@ -4179,9 +4090,7 @@ html[data-mode="crypt"] #modeTabCrypt {
 
   /* Match views (Trainer & Crypt Battle): non-scrollable 100dvh frame with
      licenses & support links permanently anchored at the bottom of the screen */
-  html:not([data-mode="crypt"]) .app-shell:not(.mode-crypt),
-  html[data-mode="crypt"][data-crypt-view="battle"] .app-shell,
-  .app-shell.crypt-battle {
+  :is(html:not([data-mode="crypt"]) .app-shell:not(.mode-crypt), html[data-mode="crypt"][data-crypt-view="battle"] .app-shell, .app-shell.crypt-battle) {
     display: flex;
     flex-direction: column;
     height: 100dvh;
@@ -4191,9 +4100,7 @@ html[data-mode="crypt"] #modeTabCrypt {
     gap: 0;
   }
 
-  html:not([data-mode="crypt"]) .app-shell:not(.mode-crypt) .arena-viewport,
-  html[data-mode="crypt"][data-crypt-view="battle"] .app-shell .arena-viewport,
-  .app-shell.crypt-battle .arena-viewport {
+  :is(html:not([data-mode="crypt"]) .app-shell:not(.mode-crypt), html[data-mode="crypt"][data-crypt-view="battle"] .app-shell, .app-shell.crypt-battle) .arena-viewport {
     display: grid;
     flex: 0 1 auto;
     min-height: 0;
@@ -4212,9 +4119,7 @@ html[data-mode="crypt"] #modeTabCrypt {
     align-content: start;
   }
 
-  html:not([data-mode="crypt"]) .app-shell:not(.mode-crypt) > .coffee-banner,
-  html[data-mode="crypt"][data-crypt-view="battle"] .app-shell > .coffee-banner,
-  .app-shell.crypt-battle > .coffee-banner {
+  :is(html:not([data-mode="crypt"]) .app-shell:not(.mode-crypt), html[data-mode="crypt"][data-crypt-view="battle"] .app-shell, .app-shell.crypt-battle) > .coffee-banner {
     width: 100%;
     max-width: 1024px;
     align-self: center;
@@ -4222,9 +4127,7 @@ html[data-mode="crypt"] #modeTabCrypt {
     margin-top: 8px;
   }
 
-  html:not([data-mode="crypt"]) .app-shell:not(.mode-crypt) > .legal-strip,
-  html[data-mode="crypt"][data-crypt-view="battle"] .app-shell > .legal-strip,
-  .app-shell.crypt-battle > .legal-strip {
+  :is(html:not([data-mode="crypt"]) .app-shell:not(.mode-crypt), html[data-mode="crypt"][data-crypt-view="battle"] .app-shell, .app-shell.crypt-battle) > .legal-strip {
     flex: 0 0 auto;
     margin-top: 8px;
   }
@@ -4870,9 +4773,7 @@ html[data-mode="crypt"] #modeTabCrypt {
   }
 
   @media (max-height: 619px) {
-    html:not([data-mode="crypt"]) .app-shell:not(.mode-crypt),
-    html[data-mode="crypt"][data-crypt-view="battle"] .app-shell,
-    .app-shell.crypt-battle {
+    :is(html:not([data-mode="crypt"]) .app-shell:not(.mode-crypt), html[data-mode="crypt"][data-crypt-view="battle"] .app-shell, .app-shell.crypt-battle) {
       height: auto;
       max-height: none;
       overflow: visible;
@@ -4887,9 +4788,19 @@ html[data-mode="crypt"] #modeTabCrypt {
    inside 100dvh with ZERO vertical scroll in Trainer & Crypt Battle.
    ========================================================= */
 @media (max-width: 959px) {
-  html:not([data-mode="crypt"]) .app-shell:not(.mode-crypt),
-  html[data-mode="crypt"][data-crypt-view="battle"] .app-shell,
-  .app-shell.crypt-battle {
+  .app-shell {
+    padding: calc(8px + env(safe-area-inset-top, 0px)) calc(14px + env(safe-area-inset-right, 0px)) calc(14px + env(safe-area-inset-bottom, 0px)) calc(14px + env(safe-area-inset-left, 0px));
+    gap: 6px;
+  }
+
+  .souls-overlay,
+  .modal-dialog::backdrop {
+    background: rgba(7, 7, 10, 0.84);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+
+  :is(html:not([data-mode="crypt"]) .app-shell:not(.mode-crypt), html[data-mode="crypt"][data-crypt-view="battle"] .app-shell, .app-shell.crypt-battle) {
     height: 100dvh;
     max-height: 100dvh;
     overflow: hidden;
@@ -4901,9 +4812,7 @@ html[data-mode="crypt"] #modeTabCrypt {
     --board-replay-banner-h: 28px;
   }
 
-  html:not([data-mode="crypt"]) .app-shell:not(.mode-crypt) .arena-viewport,
-  html[data-mode="crypt"][data-crypt-view="battle"] .app-shell .arena-viewport,
-  .app-shell.crypt-battle .arena-viewport {
+  :is(html:not([data-mode="crypt"]) .app-shell:not(.mode-crypt), html[data-mode="crypt"][data-crypt-view="battle"] .app-shell, .app-shell.crypt-battle) .arena-viewport {
     display: flex;
     flex-direction: column;
     flex: 1 1 0;
@@ -4914,61 +4823,36 @@ html[data-mode="crypt"] #modeTabCrypt {
     padding: calc(8px + env(safe-area-inset-top, 0px)) calc(14px + env(safe-area-inset-right, 0px)) 2px calc(14px + env(safe-area-inset-left, 0px));
   }
 
-  html:not([data-mode="crypt"]) .app-shell:not(.mode-crypt) > .coffee-banner,
-  html[data-mode="crypt"][data-crypt-view="battle"] .app-shell > .coffee-banner,
-  .app-shell.crypt-battle > .coffee-banner {
+  :is(html:not([data-mode="crypt"]) .app-shell:not(.mode-crypt), html[data-mode="crypt"][data-crypt-view="battle"] .app-shell, .app-shell.crypt-battle) > .coffee-banner {
     margin: 4px calc(14px + env(safe-area-inset-right, 0px)) 0 calc(14px + env(safe-area-inset-left, 0px));
   }
 
-  html:not([data-mode="crypt"]) .app-shell:not(.mode-crypt) > .legal-strip,
-  html[data-mode="crypt"][data-crypt-view="battle"] .app-shell > .legal-strip,
-  .app-shell.crypt-battle > .legal-strip {
+  :is(html:not([data-mode="crypt"]) .app-shell:not(.mode-crypt), html[data-mode="crypt"][data-crypt-view="battle"] .app-shell, .app-shell.crypt-battle) > .legal-strip {
     padding: 4px calc(14px + env(safe-area-inset-right, 0px)) calc(8px + env(safe-area-inset-bottom, 0px)) calc(14px + env(safe-area-inset-left, 0px));
   }
 
   /* Clear front-camera cutouts, rounded top corners, and bottom gesture bar in mobile fullscreen */
-  html[data-fullscreen="true"] .app-shell.mode-crypt:not(.crypt-battle),
-  html:fullscreen .app-shell.mode-crypt:not(.crypt-battle),
-  html[data-fullscreen="true"]:not([data-mode="crypt"]) .app-shell:not(.mode-crypt) .arena-viewport,
-  html[data-fullscreen="true"][data-mode="crypt"][data-crypt-view="battle"] .app-shell .arena-viewport,
-  html[data-fullscreen="true"] .app-shell.crypt-battle .arena-viewport,
-  html:fullscreen:not([data-mode="crypt"]) .app-shell:not(.mode-crypt) .arena-viewport,
-  html:fullscreen[data-mode="crypt"][data-crypt-view="battle"] .app-shell .arena-viewport,
-  html:fullscreen .app-shell.crypt-battle .arena-viewport {
+  html:is([data-fullscreen="true"], :fullscreen) .app-shell.mode-crypt:not(.crypt-battle),
+  html:is([data-fullscreen="true"], :fullscreen):not([data-mode="crypt"]) .app-shell:not(.mode-crypt) .arena-viewport,
+  html:is([data-fullscreen="true"], :fullscreen)[data-mode="crypt"][data-crypt-view="battle"] .app-shell .arena-viewport,
+  html:is([data-fullscreen="true"], :fullscreen) .app-shell.crypt-battle .arena-viewport {
     padding-top: max(36px, calc(env(safe-area-inset-top, 0px) + 12px));
     padding-left: max(12px, env(safe-area-inset-left, 0px));
     padding-right: max(12px, env(safe-area-inset-right, 0px));
   }
 
-  html[data-fullscreen="true"] .app-shell.mode-crypt:not(.crypt-battle),
-  html:fullscreen .app-shell.mode-crypt:not(.crypt-battle),
-  html[data-fullscreen="true"]:not([data-mode="crypt"]) .app-shell:not(.mode-crypt) > .legal-strip,
-  html[data-fullscreen="true"][data-mode="crypt"][data-crypt-view="battle"] .app-shell > .legal-strip,
-  html[data-fullscreen="true"] .app-shell.crypt-battle > .legal-strip,
-  html:fullscreen:not([data-mode="crypt"]) .app-shell:not(.mode-crypt) > .legal-strip,
-  html:fullscreen[data-mode="crypt"][data-crypt-view="battle"] .app-shell > .legal-strip,
-  html:fullscreen .app-shell.crypt-battle > .legal-strip {
+  html:is([data-fullscreen="true"], :fullscreen) .app-shell.mode-crypt:not(.crypt-battle),
+  html:is([data-fullscreen="true"], :fullscreen):not([data-mode="crypt"]) .app-shell:not(.mode-crypt) > .legal-strip,
+  html:is([data-fullscreen="true"], :fullscreen)[data-mode="crypt"][data-crypt-view="battle"] .app-shell > .legal-strip,
+  html:is([data-fullscreen="true"], :fullscreen) .app-shell.crypt-battle > .legal-strip {
     padding-bottom: max(18px, calc(env(safe-area-inset-bottom, 0px) + 8px));
   }
 
-  html:not([data-mode="crypt"]) .app-shell:not(.mode-crypt) .hud-header,
-  html[data-mode="crypt"][data-crypt-view="battle"] .app-shell .hud-header,
-  .app-shell.crypt-battle .hud-header,
-  html:not([data-mode="crypt"]) .app-shell:not(.mode-crypt) .status-footer,
-  html[data-mode="crypt"][data-crypt-view="battle"] .app-shell .status-footer,
-  .app-shell.crypt-battle .status-footer,
-  html:not([data-mode="crypt"]) .app-shell:not(.mode-crypt) .coffee-banner,
-  html[data-mode="crypt"][data-crypt-view="battle"] .app-shell .coffee-banner,
-  .app-shell.crypt-battle .coffee-banner,
-  html:not([data-mode="crypt"]) .app-shell:not(.mode-crypt) .legal-strip,
-  html[data-mode="crypt"][data-crypt-view="battle"] .app-shell .legal-strip,
-  .app-shell.crypt-battle .legal-strip {
+  :is(html:not([data-mode="crypt"]) .app-shell:not(.mode-crypt), html[data-mode="crypt"][data-crypt-view="battle"] .app-shell, .app-shell.crypt-battle) :is(.hud-header, .status-footer, .coffee-banner, .legal-strip) {
     flex: 0 0 auto;
   }
 
-  html:not([data-mode="crypt"]) .app-shell:not(.mode-crypt).replay-mode .fight-stage,
-  html[data-mode="crypt"][data-crypt-view="battle"] .app-shell.replay-mode .fight-stage,
-  .app-shell.crypt-battle.replay-mode .fight-stage {
+  :is(html:not([data-mode="crypt"]) .app-shell:not(.mode-crypt), html[data-mode="crypt"][data-crypt-view="battle"] .app-shell, .app-shell.crypt-battle).replay-mode .fight-stage {
     flex: 1 1 0;
     min-height: 0;
   }
@@ -4977,41 +4861,29 @@ html[data-mode="crypt"] #modeTabCrypt {
      #statusFooter (Foresight / Undo / Copy PGN / Resign) anchors right beneath
      the board & Vitality bar, while transient live banners open cleanly below it
      with zero board/button jump and generous clearance from the bottom bezel. */
-  html:not([data-mode="crypt"]) .app-shell:not(.mode-crypt):not(.replay-mode) .fight-stage,
-  html[data-mode="crypt"][data-crypt-view="battle"] .app-shell:not(.replay-mode) .fight-stage,
-  .app-shell.crypt-battle:not(.replay-mode) .fight-stage {
+  :is(html:not([data-mode="crypt"]) .app-shell:not(.mode-crypt), html[data-mode="crypt"][data-crypt-view="battle"] .app-shell, .app-shell.crypt-battle):not(.replay-mode) .fight-stage {
     display: contents;
   }
 
-  html:not([data-mode="crypt"]) .app-shell:not(.mode-crypt):not(.replay-mode) .hud-header,
-  html[data-mode="crypt"][data-crypt-view="battle"] .app-shell:not(.replay-mode) .hud-header,
-  .app-shell.crypt-battle:not(.replay-mode) .hud-header {
+  :is(html:not([data-mode="crypt"]) .app-shell:not(.mode-crypt), html[data-mode="crypt"][data-crypt-view="battle"] .app-shell, .app-shell.crypt-battle):not(.replay-mode) .hud-header {
     order: 1;
   }
 
-  html:not([data-mode="crypt"]) .app-shell:not(.mode-crypt):not(.replay-mode) .boss-bar,
-  html[data-mode="crypt"][data-crypt-view="battle"] .app-shell:not(.replay-mode) .boss-bar,
-  .app-shell.crypt-battle:not(.replay-mode) .boss-bar {
+  :is(html:not([data-mode="crypt"]) .app-shell:not(.mode-crypt), html[data-mode="crypt"][data-crypt-view="battle"] .app-shell, .app-shell.crypt-battle):not(.replay-mode) .boss-bar {
     order: 2;
   }
 
-  html:not([data-mode="crypt"]) .app-shell:not(.mode-crypt):not(.replay-mode) .board-slot,
-  html[data-mode="crypt"][data-crypt-view="battle"] .app-shell:not(.replay-mode) .board-slot,
-  .app-shell.crypt-battle:not(.replay-mode) .board-slot {
+  :is(html:not([data-mode="crypt"]) .app-shell:not(.mode-crypt), html[data-mode="crypt"][data-crypt-view="battle"] .app-shell, .app-shell.crypt-battle):not(.replay-mode) .board-slot {
     order: 3;
     place-items: start center;
     max-height: min(calc(100vw + 16px), 632px);
   }
 
-  html:not([data-mode="crypt"]) .app-shell:not(.mode-crypt).no-vitality:not(.replay-mode) .board-slot,
-  html[data-mode="crypt"][data-crypt-view="battle"] .app-shell.no-vitality:not(.replay-mode) .board-slot,
-  .app-shell.crypt-battle.no-vitality:not(.replay-mode) .board-slot {
+  :is(html:not([data-mode="crypt"]) .app-shell:not(.mode-crypt), html[data-mode="crypt"][data-crypt-view="battle"] .app-shell, .app-shell.crypt-battle).no-vitality:not(.replay-mode) .board-slot {
     max-height: min(calc(100vw - 16px), 592px);
   }
 
-  html:not([data-mode="crypt"]) .app-shell:not(.mode-crypt):not(.replay-mode) .status-footer,
-  html[data-mode="crypt"][data-crypt-view="battle"] .app-shell:not(.replay-mode) .status-footer,
-  .app-shell.crypt-battle:not(.replay-mode) .status-footer {
+  :is(html:not([data-mode="crypt"]) .app-shell:not(.mode-crypt), html[data-mode="crypt"][data-crypt-view="battle"] .app-shell, .app-shell.crypt-battle):not(.replay-mode) .status-footer {
     order: 4;
   }
 
@@ -5039,9 +4911,7 @@ html[data-mode="crypt"] #modeTabCrypt {
   /* Dedicated non-reflowing live banner dock below #statusFooter: keeps both
      .board-slot and #statusFooter 100% locked when Foresight / Stagger / Riposte /
      Missed-Win / Loading banners appear or dismiss. */
-  html:not([data-mode="crypt"]) .app-shell:not(.mode-crypt):not(.replay-mode) .rail-center-slot,
-  html[data-mode="crypt"][data-crypt-view="battle"] .app-shell:not(.replay-mode) .rail-center-slot,
-  .app-shell.crypt-battle:not(.replay-mode) .rail-center-slot {
+  :is(html:not([data-mode="crypt"]) .app-shell:not(.mode-crypt), html[data-mode="crypt"][data-crypt-view="battle"] .app-shell, .app-shell.crypt-battle):not(.replay-mode) .rail-center-slot {
     order: 5;
     display: flex;
     flex-direction: column;
@@ -5055,32 +4925,24 @@ html[data-mode="crypt"] #modeTabCrypt {
     scrollbar-width: none;
   }
 
-  html:not([data-mode="crypt"]) .app-shell:not(.mode-crypt):not(.replay-mode) .rail-center-slot::-webkit-scrollbar,
-  html[data-mode="crypt"][data-crypt-view="battle"] .app-shell:not(.replay-mode) .rail-center-slot::-webkit-scrollbar,
-  .app-shell.crypt-battle:not(.replay-mode) .rail-center-slot::-webkit-scrollbar {
+  :is(html:not([data-mode="crypt"]) .app-shell:not(.mode-crypt), html[data-mode="crypt"][data-crypt-view="battle"] .app-shell, .app-shell.crypt-battle):not(.replay-mode) .rail-center-slot::-webkit-scrollbar {
     display: none;
   }
 
   @media (max-height: 559px) {
-    html:not([data-mode="crypt"]) .app-shell:not(.mode-crypt),
-    html[data-mode="crypt"][data-crypt-view="battle"] .app-shell,
-    .app-shell.crypt-battle {
+    :is(html:not([data-mode="crypt"]) .app-shell:not(.mode-crypt), html[data-mode="crypt"][data-crypt-view="battle"] .app-shell, .app-shell.crypt-battle) {
       height: auto;
       max-height: none;
       overflow: visible;
     }
 
-    html:not([data-mode="crypt"]) .app-shell:not(.mode-crypt) .arena-viewport,
-    html[data-mode="crypt"][data-crypt-view="battle"] .app-shell .arena-viewport,
-    .app-shell.crypt-battle .arena-viewport {
+    :is(html:not([data-mode="crypt"]) .app-shell:not(.mode-crypt), html[data-mode="crypt"][data-crypt-view="battle"] .app-shell, .app-shell.crypt-battle) .arena-viewport {
       flex: none;
       height: auto;
       overflow: visible;
     }
 
-    html:not([data-mode="crypt"]) .app-shell:not(.mode-crypt) .board-slot,
-    html[data-mode="crypt"][data-crypt-view="battle"] .app-shell .board-slot,
-    .app-shell.crypt-battle .board-slot {
+    :is(html:not([data-mode="crypt"]) .app-shell:not(.mode-crypt), html[data-mode="crypt"][data-crypt-view="battle"] .app-shell, .app-shell.crypt-battle) .board-slot {
       min-height: 280px;
     }
   }
@@ -5181,13 +5043,11 @@ html[data-mode="crypt"] #modeTabCrypt {
 
 @media (max-width: 540px) {
   .app-shell {
-    padding: calc(6px + env(safe-area-inset-top, 0px)) calc(10px + env(safe-area-inset-right, 0px)) calc(10px + env(safe-area-inset-bottom, 0px)) calc(10px + env(safe-area-inset-left, 0px));
-    gap: 6px;
+    padding: calc(5px + env(safe-area-inset-top, 0px)) calc(10px + env(safe-area-inset-right, 0px)) calc(10px + env(safe-area-inset-bottom, 0px)) calc(10px + env(safe-area-inset-left, 0px));
+    gap: 5px;
   }
 
-  html:not([data-mode="crypt"]) .app-shell:not(.mode-crypt),
-  html[data-mode="crypt"][data-crypt-view="battle"] .app-shell,
-  .app-shell.crypt-battle {
+  :is(html:not([data-mode="crypt"]) .app-shell:not(.mode-crypt), html[data-mode="crypt"][data-crypt-view="battle"] .app-shell, .app-shell.crypt-battle) {
     padding: 0;
     gap: 0;
     --live-banner-dock-h: clamp(64px, 11dvh, 100px);
@@ -5196,22 +5056,16 @@ html[data-mode="crypt"] #modeTabCrypt {
     --board-replay-banner-h: 24px;
   }
 
-  html:not([data-mode="crypt"]) .app-shell:not(.mode-crypt) .arena-viewport,
-  html[data-mode="crypt"][data-crypt-view="battle"] .app-shell .arena-viewport,
-  .app-shell.crypt-battle .arena-viewport {
+  :is(html:not([data-mode="crypt"]) .app-shell:not(.mode-crypt), html[data-mode="crypt"][data-crypt-view="battle"] .app-shell, .app-shell.crypt-battle) .arena-viewport {
     gap: 5px;
     padding: calc(5px + env(safe-area-inset-top, 0px)) calc(10px + env(safe-area-inset-right, 0px)) 2px calc(10px + env(safe-area-inset-left, 0px));
   }
 
-  html:not([data-mode="crypt"]) .app-shell:not(.mode-crypt) > .coffee-banner,
-  html[data-mode="crypt"][data-crypt-view="battle"] .app-shell > .coffee-banner,
-  .app-shell.crypt-battle > .coffee-banner {
+  :is(html:not([data-mode="crypt"]) .app-shell:not(.mode-crypt), html[data-mode="crypt"][data-crypt-view="battle"] .app-shell, .app-shell.crypt-battle) > .coffee-banner {
     margin: 4px calc(10px + env(safe-area-inset-right, 0px)) 0 calc(10px + env(safe-area-inset-left, 0px));
   }
 
-  html:not([data-mode="crypt"]) .app-shell:not(.mode-crypt) > .legal-strip,
-  html[data-mode="crypt"][data-crypt-view="battle"] .app-shell > .legal-strip,
-  .app-shell.crypt-battle > .legal-strip {
+  :is(html:not([data-mode="crypt"]) .app-shell:not(.mode-crypt), html[data-mode="crypt"][data-crypt-view="battle"] .app-shell, .app-shell.crypt-battle) > .legal-strip {
     padding: 3px calc(10px + env(safe-area-inset-right, 0px)) calc(6px + env(safe-area-inset-bottom, 0px)) calc(10px + env(safe-area-inset-left, 0px));
   }
 
@@ -5233,15 +5087,15 @@ html[data-mode="crypt"] #modeTabCrypt {
   }
 
   .brand-cluster {
-    gap: 9px;
+    gap: 8px;
   }
 
   .brand-mark {
-    height: 36px;
+    height: 34px;
   }
 
   .brand-text h1 {
-    font-size: 1.04rem;
+    font-size: 1.02rem;
   }
 
   .engine-inline-btn {
@@ -5259,12 +5113,12 @@ html[data-mode="crypt"] #modeTabCrypt {
   }
 
   .header-icons {
-    gap: 4px;
+    gap: 3px;
   }
 
   .icon-btn {
-    width: 31px;
-    height: 31px;
+    width: 30px;
+    height: 30px;
     border-radius: 8px;
   }
 
@@ -5626,15 +5480,18 @@ html[data-mode="crypt"] #modeTabCrypt {
      live chessboard keeps >= 90% viewport width while bottom legal/support links
      and live banner dock remain visible with zero vertical scroll. */
   @media (max-height: 700px) {
-    html:not([data-mode="crypt"]) .app-shell:not(.mode-crypt),
-    html[data-mode="crypt"][data-crypt-view="battle"] .app-shell,
-    .app-shell.crypt-battle {
+    .app-shell {
+      padding-top: calc(3px + env(safe-area-inset-top, 0px));
+      gap: 3px;
+    }
+
+    :is(html:not([data-mode="crypt"]) .app-shell:not(.mode-crypt), html[data-mode="crypt"][data-crypt-view="battle"] .app-shell, .app-shell.crypt-battle) {
+      padding-top: 0;
+      gap: 0;
       --live-banner-dock-h: 50px;
     }
 
-    html:not([data-mode="crypt"]) .app-shell:not(.mode-crypt) .arena-viewport,
-    html[data-mode="crypt"][data-crypt-view="battle"] .app-shell .arena-viewport,
-    .app-shell.crypt-battle .arena-viewport {
+    :is(html:not([data-mode="crypt"]) .app-shell:not(.mode-crypt), html[data-mode="crypt"][data-crypt-view="battle"] .app-shell, .app-shell.crypt-battle) .arena-viewport {
       gap: 3px;
       padding-top: calc(3px + env(safe-area-inset-top, 0px));
     }
@@ -5661,9 +5518,7 @@ html[data-mode="crypt"] #modeTabCrypt {
       padding: 4px 6px;
     }
 
-    html:not([data-mode="crypt"]) .app-shell:not(.mode-crypt) > .legal-strip,
-    html[data-mode="crypt"][data-crypt-view="battle"] .app-shell > .legal-strip,
-    .app-shell.crypt-battle > .legal-strip {
+    :is(html:not([data-mode="crypt"]) .app-shell:not(.mode-crypt), html[data-mode="crypt"][data-crypt-view="battle"] .app-shell, .app-shell.crypt-battle) > .legal-strip {
       padding: 2px calc(10px + env(safe-area-inset-right, 0px)) calc(4px + env(safe-area-inset-bottom, 0px)) calc(10px + env(safe-area-inset-left, 0px));
       font-size: 0.59rem;
       line-height: 1.22;
@@ -5679,6 +5534,38 @@ html[data-mode="crypt"] #modeTabCrypt {
 }
 
 @media (max-width: 420px) {
+  .hud-top-row {
+    column-gap: 4px;
+  }
+
+  .hud-top-row .brand-cluster {
+    gap: 6px;
+  }
+
+  .hud-top-row .brand-mark {
+    height: 28px;
+  }
+
+  .brand-text h1 {
+    font-size: 0.92rem;
+    letter-spacing: 0.015em;
+  }
+
+  .header-icons {
+    gap: 2px;
+  }
+
+  .icon-btn {
+    width: 26px;
+    height: 26px;
+    border-radius: 6px;
+  }
+
+  .icon-btn svg {
+    width: 13px;
+    height: 13px;
+  }
+
   .boss-bar {
     gap: 4px;
   }
@@ -5759,6 +5646,29 @@ html[data-mode="crypt"] #modeTabCrypt {
 }
 
 /* Mobile Header Single-Row Lock (Prevents Icon Wrap During Maia Load) */
+@media (min-width: 541px) and (max-width: 679px) {
+  .brand-cluster {
+    gap: 9px;
+  }
+
+  .brand-mark {
+    height: 36px;
+  }
+
+  .brand-text h1 {
+    font-size: 1.08rem;
+  }
+
+  .header-icons {
+    gap: 5px;
+  }
+
+  .icon-btn {
+    width: 34px;
+    height: 34px;
+  }
+}
+
 @media (max-width: 679px) {
   .hud-top-row .brand-cluster {
     flex: 1 1 0;

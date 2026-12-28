@@ -80,17 +80,6 @@ html[data-mode="crypt"] #settingsModal .modal-footer {
   justify-content: flex-end;
 }
 
-.settings-crypt-note {
-  padding: 11px 14px;
-  border-radius: 10px;
-  border: 1px solid var(--gold-border);
-  background: linear-gradient(180deg, rgba(198, 156, 78, 0.1), rgba(20, 20, 24, 0.72));
-  color: var(--text-sub);
-  font-size: 0.8rem;
-  line-height: 1.48;
-  margin-bottom: 14px;
-}
-
 /* =========================================================
    2. The Crypt — Layered Sector Map & Relic Loadout
    ========================================================= */
@@ -1555,77 +1544,37 @@ html[data-piece-finish="pieces_sovereign_gilt"] {
   --piece-b-shadow: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.88));
 }
 
-html:is(
-  [data-piece-finish="pieces_ashen_iron"],
-  [data-piece-finish="pieces_ivory_reliquary"],
-  [data-piece-finish="pieces_verdigris_bronze"],
-  [data-piece-finish="pieces_sovereign_gilt"]
-) :is(.sb-piece, .sb-promo-btn)[data-color="w"] .piece-svg {
+html[data-piece-finish]:not([data-piece-finish="pieces_classic"]) :is(.sb-piece, .sb-promo-btn)[data-color="w"] .piece-svg {
   filter: var(--piece-w-shadow);
 }
 
-html:is(
-  [data-piece-finish="pieces_ashen_iron"],
-  [data-piece-finish="pieces_ivory_reliquary"],
-  [data-piece-finish="pieces_verdigris_bronze"],
-  [data-piece-finish="pieces_sovereign_gilt"]
-) :is(.sb-piece, .sb-drag-ghost, .sb-promo-btn)[data-color="w"] .piece-svg > :is(g, path) {
+html[data-piece-finish]:not([data-piece-finish="pieces_classic"]) :is(.sb-piece, .sb-drag-ghost, .sb-promo-btn)[data-color="w"] .piece-svg > :is(g, path) {
   fill: var(--piece-w-fill);
   stroke: var(--piece-w-stroke);
 }
 
-html:is(
-  [data-piece-finish="pieces_ashen_iron"],
-  [data-piece-finish="pieces_ivory_reliquary"],
-  [data-piece-finish="pieces_verdigris_bronze"],
-  [data-piece-finish="pieces_sovereign_gilt"]
-) :is(.sb-piece, .sb-drag-ghost, .sb-promo-btn)[data-color="w"] .piece-svg [stroke="#1b1a22"] {
+html[data-piece-finish]:not([data-piece-finish="pieces_classic"]) :is(.sb-piece, .sb-drag-ghost, .sb-promo-btn)[data-color="w"] .piece-svg [stroke="#1b1a22"] {
   stroke: var(--piece-w-detail);
 }
 
-html:is(
-  [data-piece-finish="pieces_ashen_iron"],
-  [data-piece-finish="pieces_ivory_reliquary"],
-  [data-piece-finish="pieces_verdigris_bronze"],
-  [data-piece-finish="pieces_sovereign_gilt"]
-) :is(.sb-piece, .sb-drag-ghost, .sb-promo-btn)[data-color="w"] .piece-svg [fill="#1b1a22"] {
+html[data-piece-finish]:not([data-piece-finish="pieces_classic"]) :is(.sb-piece, .sb-drag-ghost, .sb-promo-btn)[data-color="w"] .piece-svg [fill="#1b1a22"] {
   fill: var(--piece-w-detail);
 }
 
-html:is(
-  [data-piece-finish="pieces_ashen_iron"],
-  [data-piece-finish="pieces_ivory_reliquary"],
-  [data-piece-finish="pieces_verdigris_bronze"],
-  [data-piece-finish="pieces_sovereign_gilt"]
-) :is(.sb-piece, .sb-promo-btn)[data-color="b"] .piece-svg {
+html[data-piece-finish]:not([data-piece-finish="pieces_classic"]) :is(.sb-piece, .sb-promo-btn)[data-color="b"] .piece-svg {
   filter: var(--piece-b-shadow);
 }
 
-html:is(
-  [data-piece-finish="pieces_ashen_iron"],
-  [data-piece-finish="pieces_ivory_reliquary"],
-  [data-piece-finish="pieces_verdigris_bronze"],
-  [data-piece-finish="pieces_sovereign_gilt"]
-) :is(.sb-piece, .sb-drag-ghost, .sb-promo-btn)[data-color="b"] .piece-svg > :is(g, path) {
+html[data-piece-finish]:not([data-piece-finish="pieces_classic"]) :is(.sb-piece, .sb-drag-ghost, .sb-promo-btn)[data-color="b"] .piece-svg > :is(g, path) {
   fill: var(--piece-b-fill);
   stroke: var(--piece-b-stroke);
 }
 
-html:is(
-  [data-piece-finish="pieces_ashen_iron"],
-  [data-piece-finish="pieces_ivory_reliquary"],
-  [data-piece-finish="pieces_verdigris_bronze"],
-  [data-piece-finish="pieces_sovereign_gilt"]
-) :is(.sb-piece, .sb-drag-ghost, .sb-promo-btn)[data-color="b"] .piece-svg [stroke="#a8a29e"] {
+html[data-piece-finish]:not([data-piece-finish="pieces_classic"]) :is(.sb-piece, .sb-drag-ghost, .sb-promo-btn)[data-color="b"] .piece-svg [stroke="#a8a29e"] {
   stroke: var(--piece-b-detail);
 }
 
-html:is(
-  [data-piece-finish="pieces_ashen_iron"],
-  [data-piece-finish="pieces_ivory_reliquary"],
-  [data-piece-finish="pieces_verdigris_bronze"],
-  [data-piece-finish="pieces_sovereign_gilt"]
-) :is(.sb-piece, .sb-drag-ghost, .sb-promo-btn)[data-color="b"] .piece-svg [fill="#a8a29e"] {
+html[data-piece-finish]:not([data-piece-finish="pieces_classic"]) :is(.sb-piece, .sb-drag-ghost, .sb-promo-btn)[data-color="b"] .piece-svg [fill="#a8a29e"] {
   fill: var(--piece-b-detail);
 }
 
@@ -2288,7 +2237,7 @@ html[data-crest-tier="abyssal"] .board-frame:not(.replay-active) {
 @media (min-width: 960px) {
   html[data-mode="crypt"]:not([data-crypt-view="battle"]) .app-shell,
   .app-shell.mode-crypt:not(.crypt-battle) {
-    grid-template-columns: minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1024px);
     grid-template-rows: auto 1fr auto auto;
     grid-template-areas:
       "header"
@@ -2303,7 +2252,7 @@ html[data-crest-tier="abyssal"] .board-frame:not(.replay-active) {
   }
 
   .crypt-layout {
-    max-width: 1014px;
+    max-width: 1024px;
     margin: 0 auto;
   }
 
@@ -2340,12 +2289,7 @@ html[data-crest-tier="abyssal"] .board-frame:not(.replay-active) {
     display: contents;
   }
 
-  html[data-mode="crypt"]:not([data-crypt-view="battle"]) .app-shell .hud-header,
-  html[data-mode="crypt"]:not([data-crypt-view="battle"]) .app-shell .crypt-shell,
-  html[data-mode="crypt"]:not([data-crypt-view="battle"]) .app-shell .legal-strip,
-  .app-shell.mode-crypt:not(.crypt-battle) .hud-header,
-  .app-shell.mode-crypt:not(.crypt-battle) .crypt-shell,
-  .app-shell.mode-crypt:not(.crypt-battle) .legal-strip {
+  :is(html[data-mode="crypt"]:not([data-crypt-view="battle"]) .app-shell, .app-shell.mode-crypt:not(.crypt-battle)) :is(.hud-header, .crypt-shell, .legal-strip) {
     flex: 0 0 auto;
   }
 
@@ -2447,30 +2391,7 @@ html[data-crest-tier="abyssal"] .board-frame:not(.replay-active) {
   }
 }
 
-@media (max-width: 679px) {
-  html[data-mode="crypt"][data-crypt-view="battle"] .hud-top-row .brand-cluster {
-    gap: 7px;
-  }
-
-  html[data-mode="crypt"][data-crypt-view="battle"] .hud-top-row .brand-mark {
-    height: 34px;
-  }
-}
-
 @media (max-width: 540px) {
-  html[data-mode="crypt"][data-crypt-view="battle"] .hud-top-row {
-    column-gap: 5px;
-  }
-
-  html[data-mode="crypt"][data-crypt-view="battle"] .header-icons {
-    gap: 3px;
-  }
-
-  html[data-mode="crypt"][data-crypt-view="battle"] .icon-btn {
-    width: 30px;
-    height: 30px;
-  }
-
   .app-shell.crypt-battle .boss-bar {
     gap: 3px;
   }
@@ -2516,68 +2437,8 @@ html[data-crest-tier="abyssal"] .board-frame:not(.replay-active) {
   }
 }
 
-/* Android 360px 7-Icon Crypt Battle / 6-Icon Trainer Header & Tight Map/Briefing Ergonomics */
+/* Tight Map/Briefing Ergonomics on 360px–420px Mobile */
 @media (max-width: 420px) {
-  html[data-mode="crypt"][data-crypt-view="battle"] .hud-top-row {
-    column-gap: 4px;
-  }
-
-  html[data-mode="crypt"][data-crypt-view="battle"] .hud-top-row .brand-cluster {
-    gap: 5px;
-  }
-
-  html[data-mode="crypt"][data-crypt-view="battle"] .hud-top-row .brand-mark {
-    height: 27px;
-  }
-
-  html[data-mode="crypt"][data-crypt-view="battle"] .brand-text h1 {
-    font-size: 0.88rem;
-    letter-spacing: 0.015em;
-  }
-
-  html[data-mode="crypt"][data-crypt-view="battle"] .header-icons {
-    gap: 2px;
-  }
-
-  html[data-mode="crypt"][data-crypt-view="battle"] .icon-btn {
-    width: 26px;
-    height: 26px;
-    border-radius: 6px;
-  }
-
-  html[data-mode="crypt"][data-crypt-view="battle"] .icon-btn svg {
-    width: 13px;
-    height: 13px;
-  }
-
-  html:not([data-mode="crypt"]) .hud-top-row {
-    column-gap: 5px;
-  }
-
-  html:not([data-mode="crypt"]) .hud-top-row .brand-mark {
-    height: 28px;
-  }
-
-  html:not([data-mode="crypt"]) .brand-text h1 {
-    font-size: 0.96rem;
-    letter-spacing: 0.015em;
-  }
-
-  html:not([data-mode="crypt"]) .header-icons {
-    gap: 3px;
-  }
-
-  html:not([data-mode="crypt"]) .icon-btn {
-    width: 28px;
-    height: 28px;
-    border-radius: 7px;
-  }
-
-  html:not([data-mode="crypt"]) .icon-btn svg {
-    width: 14px;
-    height: 14px;
-  }
-
   .crypt-relic-slot {
     gap: 5px;
     padding: 5px 6px;
@@ -3147,7 +3008,13 @@ html[data-crest-tier="abyssal"] .board-frame:not(.replay-active) {
 
 @media (prefers-reduced-motion: reduce) {
   .app-shell.crypt-battle .boss-bar.is-staggered .boss-identity,
-  .app-shell.crypt-battle .boss-bar.is-riposte .boss-identity {
+  .app-shell.crypt-battle .boss-bar.is-riposte .boss-identity,
+  .tutorial-blunder-splash:not(.hidden),
+  .tutorial-blunder-splash:not(.hidden) .tutorial-splash-title,
+  .tutorial-stagger-overlay.is-playing,
+  .tutorial-guide-svg:not(.hidden),
+  .tutorial-pm-panel .tutorial-pm-rollback::after,
+  .tutorial-foresight-btn::after {
     animation: none !important;
   }
 
@@ -3206,8 +3073,6 @@ html[data-crest-tier="abyssal"] .board-frame:not(.replay-active) {
 }
 
 .cb-grimoire-chip {
-  appearance: none;
-  -webkit-appearance: none;
   display: inline-flex;
   align-items: center;
   gap: 5px;
@@ -3290,8 +3155,6 @@ html[data-crest-tier="abyssal"] .board-frame:not(.replay-active) {
 }
 
 .grimoire-tab-btn {
-  appearance: none;
-  -webkit-appearance: none;
   padding: 7px 8px;
   border-radius: 7px;
   border: 1px solid transparent;
@@ -3329,8 +3192,6 @@ html[data-crest-tier="abyssal"] .board-frame:not(.replay-active) {
 }
 
 .grimoire-scroll-chip {
-  appearance: none;
-  -webkit-appearance: none;
   display: flex;
   flex-direction: column;
   justify-content: center;
@@ -3448,8 +3309,6 @@ html[data-crest-tier="abyssal"] .board-frame:not(.replay-active) {
 }
 
 .grimoire-step-btn {
-  appearance: none;
-  -webkit-appearance: none;
   padding: 5px 10px;
   border-radius: 7px;
   border: 1px solid var(--border-subtle);
@@ -3492,8 +3351,6 @@ html[data-crest-tier="abyssal"] .board-frame:not(.replay-active) {
 }
 
 .grimoire-san-btn {
-  appearance: none;
-  -webkit-appearance: none;
   padding: 2px 6px;
   border-radius: 5px;
   border: 1px solid transparent;
@@ -3855,8 +3712,6 @@ html[data-crest-tier="abyssal"] .board-frame:not(.replay-active) {
 }
 
 .grimoire-spar-link {
-  appearance: none;
-  -webkit-appearance: none;
   padding: 2px 7px;
   border-radius: 6px;
   border: 1px solid var(--gold-border);
@@ -3876,8 +3731,6 @@ html[data-crest-tier="abyssal"] .board-frame:not(.replay-active) {
 }
 
 .grimoire-spar-exit {
-  appearance: none;
-  -webkit-appearance: none;
   width: 22px;
   height: 22px;
   border-radius: 6px;
@@ -4433,17 +4286,6 @@ html[data-crest-tier="abyssal"] .board-frame:not(.replay-active) {
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .tutorial-blunder-splash:not(.hidden),
-  .tutorial-blunder-splash:not(.hidden) .tutorial-splash-title,
-  .tutorial-stagger-overlay.is-playing,
-  .tutorial-guide-svg:not(.hidden),
-  .tutorial-pm-panel .tutorial-pm-rollback::after,
-  .tutorial-foresight-btn::after {
-    animation: none;
-  }
-}
-
 .tutorial-mini-board {
   width: 100%;
   height: 100%;
@@ -4658,8 +4500,6 @@ html[data-crest-tier="abyssal"] .board-frame:not(.replay-active) {
 
 /* Unmistakable Clickable Buttons ONLY */
 .tutorial-action-btn {
-  appearance: none;
-  -webkit-appearance: none;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -4908,8 +4748,6 @@ html[data-crest-tier="abyssal"] .board-frame:not(.replay-active) {
 }
 
 .tutorial-launch-btn {
-  appearance: none;
-  -webkit-appearance: none;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
@@ -5122,11 +4960,6 @@ html[data-crest-tier="abyssal"] .board-frame:not(.replay-active) {
     gap: 5px;
   }
 
-  .tutorial-board-stage,
-  .tutorial-static-stage {
-    margin-block: 0;
-  }
-
   .tutorial-board-frame {
     width: min(100%, 316px, calc(100dvh - 295px));
   }
@@ -5272,8 +5105,6 @@ html[data-crest-tier="abyssal"] .board-frame:not(.replay-active) {
 
 /* Authentic YOU FELL blunder splash preview inside tutorial Step 2 (zero infinite animation) */
 .tutorial-blunder-splash {
-  appearance: none;
-  -webkit-appearance: none;
   position: absolute;
   inset: 0;
   z-index: 6;

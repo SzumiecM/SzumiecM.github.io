@@ -24,27 +24,46 @@ import {
   isNodeUnlocked,
   isSectorUnlocked,
   resolveActiveSectorId
-} from '../data/sectors.js?v=4';
-import { BOSSES, getBoss } from '../data/bosses.js?v=4';
+} from '../data/sectors.js?v=5';
+import { BOSSES, getBoss } from '../data/bosses.js?v=5';
 import { RELICS, getRelic, isCursedSeal } from '../data/relics.js?v=4';
 import { BADGES } from '../data/badges.js?v=3';
 import { getCosmetic } from '../data/cosmetics.js?v=5';
-import { evaluateCampaignBadges } from '../adapters/achievement-bus.js?v=8';
-import { t, getLocale, getBossStyleMeta, pluralEn } from '../i18n.js?v=54';
+import { evaluateCampaignBadges } from '../adapters/achievement-bus.js?v=9';
+import { t, getLocale, getBossStyleMeta, pluralEn } from '../i18n.js?v=55';
 import {
   CryptLoadoutBar,
   normalizeEquippedRelics,
   normalizeEquippedCursedSeal,
   hasEquippedRelic,
   isPureCryptVictory
-} from './loadout-ui.js?v=22';
-import { buildMimicCounterPlan } from './habit-profiler.js?v=6';
+} from './loadout-ui.js?v=23';
+import { buildMimicCounterPlan } from './habit-profiler.js?v=7';
 import {
-  isScrollUnlocked,
-  getScrollsForBoss
-} from '../data/grimoire.js?v=2';
+  svgEl,
+  createPieceEmblemSvg,
+  createStyleIconSvg,
+  createLockSvg
+} from '../ui-helpers.js?v=1';
 
-const SVG_NS = 'http://www.w3.org/2000/svg';
+let _grimoireDataMod = null;
+let _grimoireDataPromise = null;
+function loadGrimoireDataLazy() {
+  if (_grimoireDataMod) return Promise.resolve(_grimoireDataMod);
+  if (!_grimoireDataPromise) {
+    _grimoireDataPromise = import('../data/grimoire.js?v=2')
+      .then((mod) => {
+        _grimoireDataMod = mod;
+        return mod;
+      })
+      .catch(() => {
+        _grimoireDataPromise = null;
+        return null;
+      });
+  }
+  return _grimoireDataPromise;
+}
+
 const MAP_W = 600;
 const MAP_H = 740;
 const MAX_CRYPT_FLASKS = 4;
@@ -500,124 +519,6 @@ export function resolveBossRewardsList(boss, campaignState = {}, locale = 'en') 
   }
 
   return items;
-}
-
-function svgEl(tag, attrs = {}) {
-  const el = document.createElementNS(SVG_NS, tag);
-  for (const [k, v] of Object.entries(attrs)) {
-    el.setAttribute(k, String(v));
-  }
-  return el;
-}
-
-function createPieceEmblemSvg(pieceIcon) {
-  const g = svgEl('g', {
-    class: 'crypt-node-emblem',
-    fill: 'none',
-    stroke: 'currentColor',
-    'stroke-width': '1.7',
-    'stroke-linecap': 'round',
-    'stroke-linejoin': 'round'
-  });
-
-  // Centered in 24x24 local coordinates, translated to (-12, -12)
-  g.setAttribute('transform', 'translate(-12 -12)');
-
-  if (pieceIcon === 'p') {
-    g.append(
-      svgEl('circle', { cx: 12, cy: 7.4, r: 3, fill: 'currentColor', 'fill-opacity': '0.18' }),
-      svgEl('path', { d: 'M9 12.2h6M8 19.2h8l-1.4-7H9.4L8 19.2Z', fill: 'currentColor', 'fill-opacity': '0.16' }),
-      svgEl('path', { d: 'M6.5 20.5h11' })
-    );
-  } else if (pieceIcon === 'n') {
-    g.append(
-      svgEl('path', {
-        d: 'M7.5 20.5h9M8.5 18.5h7l-.7-3c1.6-1.2 2.5-3 2.5-5.2 0-2.8-1.9-4.7-4.7-5L11.2 4l-1.1 1.9C8 6.8 6.6 8.5 6.6 10.5c0 1.2.7 2 1.8 2 .9 0 1.6-.5 2.2-1.1l.4 1.5c-1.4 1-2.2 2.6-2.5 5.6Z',
-        fill: 'currentColor',
-        'fill-opacity': '0.17'
-      })
-    );
-  } else if (pieceIcon === 'ambush') {
-    // Crossed ambush blades + hourglass diamond sigil for Side Crypt
-    g.append(
-      svgEl('path', { d: 'M6 5h12M6 19h12' }),
-      svgEl('path', { d: 'M8 5v3.4c0 1.3.7 2.4 1.8 3.1L12 12.8l2.2-1.3c1.1-.7 1.8-1.8 1.8-3.1V5', fill: 'currentColor', 'fill-opacity': '0.16' }),
-      svgEl('path', { d: 'M16 19v-3.4c0-1.3-.7-2.4-1.8-3.1L12 11.2l-2.2 1.3c-1.1.7-1.8 1.8-1.8 3.1V19', fill: 'currentColor', 'fill-opacity': '0.2' })
-    );
-  } else if (pieceIcon === 'b') {
-    g.append(
-      svgEl('circle', { cx: 12, cy: 4.5, r: 1.3, fill: 'currentColor' }),
-      svgEl('path', { d: 'M12 6.2c-2.8 1.8-4.2 4.3-4.2 7.1 0 1.4.6 2.5 1.5 3.2h5.4c.9-.7 1.5-1.8 1.5-3.2 0-2.8-1.4-5.3-4.2-7.1Z', fill: 'currentColor', 'fill-opacity': '0.17' }),
-      svgEl('path', { d: 'M10.4 10.8h3.2M12 9.2v3.2M7.5 19.5h9' })
-    );
-  } else if (pieceIcon === 'r') {
-    g.append(
-      svgEl('path', { d: 'M7 5.5v3h2.2v-3h1.8v3h2v-3h1.8v3H17v-3' }),
-      svgEl('path', { d: 'M7 8.5h10l-1 2.2v6.3l1.3 2.5H6.7L8 17v-6.3L7 8.5Z', fill: 'currentColor', 'fill-opacity': '0.17' }),
-      svgEl('path', { d: 'M6 20.5h12' })
-    );
-  } else if (pieceIcon === 'q') {
-    g.append(
-      svgEl('path', { d: 'M5 8.5 8 15h8l3-6.5-4 3-3-5-3 5-4-3Z', fill: 'currentColor', 'fill-opacity': '0.18' }),
-      svgEl('path', { d: 'M7.5 17.5h9M6.5 20h11' }),
-      svgEl('circle', { cx: 12, cy: 4.6, r: 1, fill: 'currentColor', stroke: 'none' })
-    );
-  } else {
-    // Sector Lord Mirror Wraith (Crowned Gothic Mirror & King Cross)
-    g.append(
-      svgEl('path', { d: 'M12 3.2 9.2 6.8 5.2 5.8l2 8.4h9.6l2-8.4-4 1L12 3.2Z', fill: 'currentColor', 'fill-opacity': '0.2' }),
-      svgEl('path', { d: 'M7.2 17.2h9.6M6 20h12' }),
-      svgEl('path', { d: 'M12 8.5v4.5M10 10.8h4' })
-    );
-  }
-
-  return g;
-}
-
-function createStyleIconSvg(styleId) {
-  const svg = svgEl('svg', {
-    viewBox: '0 0 16 16',
-    fill: 'none',
-    stroke: 'currentColor',
-    'stroke-width': '1.6',
-    'stroke-linecap': 'round',
-    'stroke-linejoin': 'round',
-    'aria-hidden': 'true'
-  });
-
-  if (styleId === 'relentless') {
-    svg.append(svgEl('path', {
-      d: 'M8.7 1.8c.2 2-1.1 3.3-1.1 4.7 0 .9.6 1.5 1.4 1.5.9 0 1.5-.8 1.5-1.8 1.5 1.2 2.5 2.9 2.5 4.8A5 5 0 0 1 3 11c0-2.5 1.9-4.3 3.5-5.9.9-.9 1.9-2 2.2-3.3Z',
-      fill: 'currentColor',
-      'fill-opacity': '0.18'
-    }));
-  } else if (styleId === 'trickster') {
-    svg.append(
-      svgEl('path', {
-        d: 'M1.6 5.6c2-.8 4.4-.2 6.4 1.2 2-1.4 4.4-2 6.4-1.2l-.6 3.5c-.4 1.9-2 2.8-3.6 2.5-.9-.2-1.6-.8-2.2-1.6-.6.8-1.3 1.4-2.2 1.6-1.6.3-3.2-.6-3.6-2.5l-.6-3.5Z',
-        fill: 'currentColor',
-        'fill-opacity': '0.18'
-      }),
-      svgEl('circle', { cx: 5.3, cy: 8.2, r: 1, fill: 'currentColor', stroke: 'none' }),
-      svgEl('circle', { cx: 10.7, cy: 8.2, r: 1, fill: 'currentColor', stroke: 'none' })
-    );
-  } else if (styleId === 'steadfast') {
-    svg.append(svgEl('path', {
-      d: 'M8 1.8 13.2 4v3.8c0 3.2-2.2 5.4-5.2 6.4-3-1-5.2-3.2-5.2-6.4V4L8 1.8Z',
-      fill: 'currentColor',
-      'fill-opacity': '0.16'
-    }));
-  } else {
-    svg.append(
-      svgEl('path', {
-        d: 'M1.6 8s2.4-4 6.4-4 6.4 4 6.4 4-2.4 4-6.4 4-6.4-4-6.4-4Z',
-        fill: 'currentColor',
-        'fill-opacity': '0.14'
-      }),
-      svgEl('circle', { cx: 8, cy: 8, r: 1.8, fill: 'currentColor', stroke: 'none' })
-    );
-  }
-  return svg;
 }
 
 function createProceduralNaveBackdropGroup() {
@@ -1335,24 +1236,6 @@ export class CryptMapView {
     }
     nav.classList.remove('hidden');
 
-    const makeLockIcon = () => {
-      const icon = svgEl('svg', {
-        class: 'crypt-sector-pill-lock',
-        viewBox: '0 0 16 16',
-        fill: 'none',
-        stroke: 'currentColor',
-        'stroke-width': '1.6',
-        'stroke-linecap': 'round',
-        'stroke-linejoin': 'round',
-        'aria-hidden': 'true'
-      });
-      icon.append(
-        svgEl('rect', { x: 3.5, y: 7.4, width: 9, height: 6, rx: 1.4 }),
-        svgEl('path', { d: 'M5.6 7.4V5.3a2.4 2.4 0 0 1 4.8 0v2.1' })
-      );
-      return icon;
-    };
-
     for (const secId of SECTOR_ORDER) {
       const sec = SECTORS[secId];
       if (!sec) continue;
@@ -1392,7 +1275,7 @@ export class CryptMapView {
         });
       } else {
         // Minimal locked pill: Roman numeral + lock icon + unlock tooltip (zero spoilers!)
-        btn.append(makeLockIcon());
+        btn.append(createLockSvg('crypt-sector-pill-lock'));
         const reqLordId = sec.unlockRequirement?.lordSlain;
         const reqBoss = reqLordId ? getBoss(reqLordId) : null;
         const reqTip = reqBoss
@@ -1897,10 +1780,19 @@ export class CryptMapView {
     lore.textContent = `“${loc(boss.introLine, locale)}”`;
     card.append(lore);
 
-    // 4a. Contextual Grimoire Scroll Chips (unlocked Boss Briefing Cards only)
+    // 4a. Contextual Grimoire Scroll Chips (unlocked Boss Briefing Cards only; lazy-loads data/grimoire.js)
     if (unlocked) {
-      const matchingScrolls = getScrollsForBoss(boss.id)
-        .filter((s) => isScrollUnlocked(s.id, state));
+      if (!_grimoireDataMod) {
+        const expectedNodeId = boss.id;
+        loadGrimoireDataLazy().then((mod) => {
+          if (mod && this.selectedNodeId === expectedNodeId && this.campaignState) {
+            this._renderBriefingCard();
+          }
+        });
+      }
+      const matchingScrolls = _grimoireDataMod
+        ? _grimoireDataMod.getScrollsForBoss(boss.id).filter((s) => _grimoireDataMod.isScrollUnlocked(s.id, state))
+        : [];
       if (matchingScrolls.length > 0) {
         const grimRow = document.createElement('div');
         grimRow.className = 'cb-grimoire-row';

@@ -13,9 +13,9 @@
 
 import { loc } from '../data/loc.js?v=1';
 import { RELICS, RELIC_ORDER, CURSED_SEAL_ORDER, getRelic, isCursedSeal } from '../data/relics.js?v=4';
-import { t, getLocale } from '../i18n.js?v=54';
+import { t, getLocale } from '../i18n.js?v=55';
+import { svgEl, appendHourglassIcon20 } from '../ui-helpers.js?v=1';
 
-const SVG_NS = 'http://www.w3.org/2000/svg';
 export const RELIC_SLOT_COUNT = 3;
 export const FOCUS_CENSOR_TARGET_STREAK = 6;
 export const DREAD_BELL_MAX_MATE_MOVES = 3;
@@ -428,14 +428,6 @@ export function isPureCryptVictory({
   );
 }
 
-function svgEl(tag, attrs = {}) {
-  const el = document.createElementNS(SVG_NS, tag);
-  for (const [k, v] of Object.entries(attrs)) {
-    el.setAttribute(k, String(v));
-  }
-  return el;
-}
-
 /**
  * Crisp gothic inline SVG icons for Sector I Relics & slot states (zero external assets).
  */
@@ -452,11 +444,7 @@ export function createRelicIconSvg(iconId) {
   });
 
   if (iconId === 'hourglass') {
-    svg.append(
-      svgEl('path', { d: 'M5.5 3h9M5.5 17h9' }),
-      svgEl('path', { d: 'M6.8 3v2.8c0 1.4.8 2.6 2 3.3L10 10l1.2-.9c1.2-.7 2-1.9 2-3.3V3', fill: 'currentColor', 'fill-opacity': '0.16' }),
-      svgEl('path', { d: 'M13.2 17v-2.8c0-1.4-.8-2.6-2-3.3L10 10l-1.2.9c-1.2.7-2 1.9-2 3.3V17', fill: 'currentColor', 'fill-opacity': '0.24' })
-    );
+    appendHourglassIcon20(svg);
   } else if (iconId === 'omen_piece') {
     // Moonlit crescent + piece ring
     svg.append(

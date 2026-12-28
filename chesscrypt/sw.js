@@ -56,8 +56,10 @@ const VENDOR_SCRIPT_RE = /\.(?:m?js)$/i;
 const VERSIONED_APP_EXT_RE = /\.(?:js|css|svg)$/i;
 const ICON_PNG_RE = /^icons\/[^/]+\.png$/i;
 const HTML_VERSIONED_REF_RE = /(?:href|src)="([^"?]+\.(?:js|css|svg)\?v=[^"]+)"/g;
+const ES_IMPORT_VERSIONED_REF_RE = /\b(?:from\s*['"]|import\s*(?:\(\s*)?['"])(\.\.?\/[^'"]+\.js\?v=[^'"]+)['"]/g;
 const WORKER_VERSIONED_REF_RE = /['"]((?:\.\/)?(?:stockfish|maia)-worker\.js\?v=[^'"]+)['"]/g;
 const WORKER_HOST_REL_PATHS = new Set(['judge.js', 'maia.js']);
+const MAX_IMPORT_SCAN_FILES = 120;
 const NO_CACHE_INSTALL_RELS = new Set(['./', './manifest.webmanifest', './vendor/maia3-meta.json']);
 
 function resolveInScope(relUrl) {
@@ -98,16 +100,51 @@ function extractVersionedUrlsFromHtml(htmlText) {
   return urls;
 }
 
-function extractWorkerUrlsFromSource(sourceText) {
-  const urls = new Set();
-  for (const match of sourceText.matchAll(WORKER_VERSIONED_REF_RE)) {
-    const u = resolveInScope(match[1]);
-    if (!u) continue;
+function stripJsComments(sourceText) {
+  return sourceText
+    .replace(/\/\*[\s\S]*?\*\//g, ' ')
+    .replace(/(^|[ \t])\/\/[^\n]*/gm, '$1');
+}
+
+function resolveVersionedJsRef(spec, baseHref) {
+  try {
+    const u = new URL(spec, baseHref);
     const rel = getRelPath(u);
-    if (!rel || rel.startsWith('vendor/') || LARGE_BINARY_RE.test(rel)) continue;
-    urls.add(u.href);
+    if (!rel || rel.startsWith('vendor/') || LARGE_BINARY_RE.test(rel)) return null;
+    if (!u.searchParams.has('v') || !/\.js$/i.test(rel)) return null;
+    return u.href;
+  } catch {
+    return null;
+  }
+}
+
+function extractJsDependencyUrls(sourceText, baseHref) {
+  const urls = new Set();
+  const clean = stripJsComments(sourceText);
+
+  for (const match of clean.matchAll(ES_IMPORT_VERSIONED_REF_RE)) {
+    const resolved = resolveVersionedJsRef(match[1], baseHref);
+    if (resolved) urls.add(resolved);
+  }
+
+  const baseRel = getRelPath(new URL(baseHref));
+  if (baseRel && WORKER_HOST_REL_PATHS.has(baseRel)) {
+    for (const match of clean.matchAll(WORKER_VERSIONED_REF_RE)) {
+      const resolved = resolveVersionedJsRef(match[1], SCOPE_URL.href);
+      if (resolved) urls.add(resolved);
+    }
   }
   return urls;
+}
+
+function isScannableAppJsHref(href) {
+  try {
+    const u = new URL(href);
+    const rel = getRelPath(u);
+    return Boolean(rel && !rel.startsWith('vendor/') && !LARGE_BINARY_RE.test(rel) && /\.js$/i.test(rel));
+  } catch {
+    return false;
+  }
 }
 
 async function collectActiveAppUrls(cache) {
@@ -118,15 +155,22 @@ async function collectActiveAppUrls(cache) {
 
   const htmlText = await rootRes.text();
   const active = extractVersionedUrlsFromHtml(htmlText);
+  const visited = new Set();
+  const queue = Array.from(active).filter(isScannableAppJsHref);
 
-  for (const href of Array.from(active)) {
-    const rel = getRelPath(new URL(href));
-    if (!rel || !WORKER_HOST_REL_PATHS.has(rel)) continue;
+  while (queue.length > 0 && visited.size < MAX_IMPORT_SCAN_FILES) {
+    const href = queue.shift();
+    if (visited.has(href)) continue;
+    visited.add(href);
+
     const modRes = await cache.match(href);
     if (!modRes) continue;
     const modText = await modRes.text();
-    for (const workerHref of extractWorkerUrlsFromSource(modText)) {
-      active.add(workerHref);
+    for (const depHref of extractJsDependencyUrls(modText, href)) {
+      active.add(depHref);
+      if (!visited.has(depHref) && isScannableAppJsHref(depHref)) {
+        queue.push(depHref);
+      }
     }
   }
 
@@ -183,35 +227,40 @@ async function safeCacheFetch(cache, urlHref, fetchOpts) {
 }
 
 async function prewarmVersionedAssetsFromHtml(appCache, htmlText) {
-  const urls = extractVersionedUrlsFromHtml(htmlText);
-  const workerUrls = new Set();
+  const visited = new Set();
+  let frontier = Array.from(extractVersionedUrlsFromHtml(htmlText));
 
-  await Promise.allSettled(
-    Array.from(urls, async (href) => {
-      let res = await appCache.match(href);
-      if (!res) {
-        res = await safeCacheFetch(appCache, href);
+  // Recursive BFS over first-party versioned JS static/dynamic imports + worker scripts
+  // so Visit #1 caches all lazy chunks & engine workers offline (strictly skipping vendor/ & .wasm/.onnx)
+  while (frontier.length > 0 && visited.size < MAX_IMPORT_SCAN_FILES) {
+    const batch = [];
+    for (const href of frontier) {
+      if (!visited.has(href)) {
+        visited.add(href);
+        batch.push(href);
       }
-      const rel = getRelPath(new URL(href));
-      if (res && rel && WORKER_HOST_REL_PATHS.has(rel)) {
-        const modText = await res.clone().text();
-        for (const workerHref of extractWorkerUrlsFromSource(modText)) {
-          workerUrls.add(workerHref);
+    }
+    if (batch.length === 0) break;
+
+    const nextFrontier = new Set();
+    await Promise.allSettled(
+      batch.map(async (href) => {
+        let res = await appCache.match(href);
+        if (!res) {
+          res = await safeCacheFetch(appCache, href);
         }
-      }
-    })
-  );
-
-  // Pre-warm versioned engine worker scripts (stockfish-worker.js?v=..., maia-worker.js?v=...)
-  // so Visit #1 -> immediate offline launch boots both engines cleanly
-  await Promise.allSettled(
-    Array.from(workerUrls, async (href) => {
-      const existing = await appCache.match(href);
-      if (!existing) {
-        await safeCacheFetch(appCache, href);
-      }
-    })
-  );
+        if (res && isScannableAppJsHref(href)) {
+          const modText = await res.clone().text();
+          for (const depHref of extractJsDependencyUrls(modText, href)) {
+            if (!visited.has(depHref)) {
+              nextFrontier.add(depHref);
+            }
+          }
+        }
+      })
+    );
+    frontier = Array.from(nextFrontier);
+  }
 }
 
 self.addEventListener('install', (event) => {

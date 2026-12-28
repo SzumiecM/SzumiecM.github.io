@@ -6,8 +6,6 @@
  * boss roster metadata, and declarative DOM translation helpers.
  */
 
-export const SUPPORTED_LOCALES = ['en', 'pl'];
-
 export const BOSS_ROSTER = [
   { elo: 600,  name: { en: 'Hollow Pawn',        pl: 'Pusty Pion' },          genderPl: 'm' },
   { elo: 800,  name: { en: 'Crypt Knight',       pl: 'Skoczek z Krypty' },    genderPl: 'm' },
@@ -173,12 +171,6 @@ export function getBossStyleMeta(styleId, genderPl = 'm', locale = currentLocale
   };
 }
 
-export function formatBossTitle(elo, styleId = null, locale = currentLocale) {
-  const boss = getBossMeta(elo, locale);
-  const style = getBossStyleMeta(styleId, boss.genderPl, locale);
-  return style ? `${boss.name}, ${style.epithet}` : boss.name;
-}
-
 /**
  * Polish pluralization helper (1 -> one; 2-4 except 12-14 -> few; else -> many).
  * Examples:
@@ -259,7 +251,6 @@ export const DICTS = {
     'meta.title': 'Chess Crypt — Human-Like Bosses, Zero Mercy',
     'meta.description': 'Soulslike chess against local Maia-3 neural bosses with a Stockfish WASM blunder judge, Hourglass rewinds, procedural Web Audio, and no-hit runs.',
 
-    'brand.homeAria': 'SzumiecM Home',
     'header.engineInspectTitle': 'Inspect local engine status',
     'header.booting': 'Booting…',
     'header.engineSubLocal': 'Maia-3 · Local',
@@ -282,19 +273,9 @@ export const DICTS = {
     'header.modeCrypt': 'The Crypt',
     'header.cryptMapTitle': 'Return to Crypt Map',
     'header.cryptMapAria': 'Return to Crypt Map',
-    'header.cryptMapLabel': 'Crypt Map',
 
     'crypt.shellAria': 'The Crypt Campaign',
-    'crypt.sectorEyebrow': 'Sector I · 600–1200 Elo',
-    'crypt.entranceTitle': 'The Outer Nave',
-    'crypt.entranceSubtitle': 'Entering the Crypt',
-    'crypt.entranceCopy': 'Beyond this gate lie curated bosses, Relics, Hourglass shards, and three-pip mastery — 100% real FIDE chess with zero gimmick rules.',
-    'crypt.metricsAria': 'Crypt Progress',
     'crypt.metricPips': 'Pips',
-    'crypt.crestIron': 'Iron',
-    'crypt.crestGilded': 'Gilded',
-    'crypt.crestAshen': 'Ashen',
-    'crypt.crestAbyssal': 'Abyssal',
     'crypt.sectorPrefix': 'Sector',
     'crypt.sectorSwitcherAria': 'Crypt Sectors',
     'crypt.sectorLockedByBoss': 'Sector {roman} — Slay {boss} to unseal',
@@ -342,7 +323,6 @@ export const DICTS = {
     'crypt.dropKindRelic': 'Relic',
     'crypt.dropKindCursedSeal': 'Cursed Seal',
     'crypt.dropKindCosmetic': 'Cosmetic',
-    'crypt.dropKindBadge': 'Achievement',
     'crypt.rewardShardName': '+{n} Hourglass Shard',
     'crypt.rewardShardDetail': 'Permanently expands Crypt Hourglass capacity (+1).',
     'crypt.rewardForesightShardName': '+{n} Foresight Shard',
@@ -360,7 +340,6 @@ export const DICTS = {
     'crypt.randomRuleSlain': 'Challenge rolls a random side. Switch to Shadow Rematch to guarantee {color}.',
     'crypt.masteredSideLabel': 'Both Sides Conquered · Choose Side',
     'crypt.blackOnlyRule': 'Ambush Rule: First clear is Black-only. White opens on Shadow Rematch.',
-    'crypt.blackOnlyRuleSlain': 'Challenge plays Black. Switch to Shadow Rematch to play White.',
     'crypt.whiteOnlyRule': 'Trial Rule: First clear plays White. Black opens on Shadow Rematch.',
     'crypt.veilForcesBlackRule': 'Veil of Shadows: Forces Black without Foresight or Vitality bar.',
     'crypt.rulesSummary': 'Souls Rules · {flasks} Hourglass(es) · {foresight} Foresight',
@@ -852,7 +831,6 @@ export const DICTS = {
     'settings.ledgerSub': 'Kills, deaths & best clean streaks stored locally',
     'settings.ledgerRowMeta': 'Kills: {kills} · Deaths: {deaths} · Best streak: {streak}',
     'settings.saveBackupLabel': 'Save Backup (JSON)',
-    'settings.cryptScopeNote': 'Crypt bosses, Hourglasses, and Relics are governed by your Crypt progression & Loadout. Switch to Trainer to customize free-play rules.',
     'settings.saveBackupSub': 'Export or restore all local Trainer & Crypt progress',
     'settings.exportSave': 'Export Save JSON',
     'settings.importSave': 'Import Save JSON',
@@ -969,7 +947,6 @@ export const DICTS = {
     'meta.title': 'Chess Crypt — Ludzcy bossowie, zero litości',
     'meta.description': 'Szachy w stylu soulslike przeciwko lokalnym bossom Maia-3 z sędzią błędów Stockfish WASM, cofaniem Klepsydrą, proceduralnym audio i grą bez obrażeń.',
 
-    'brand.homeAria': 'Strona główna SzumiecM',
     'header.engineInspectTitle': 'Sprawdź stan lokalnych silników',
     'header.booting': 'Start…',
     'header.engineSubLocal': 'Maia-3 · Lokalnie',
@@ -992,19 +969,9 @@ export const DICTS = {
     'header.modeCrypt': 'Krypta',
     'header.cryptMapTitle': 'Wróć do Mapy Krypty',
     'header.cryptMapAria': 'Wróć do Mapy Krypty',
-    'header.cryptMapLabel': 'Mapa Krypty',
 
     'crypt.shellAria': 'Kampania Krypty',
-    'crypt.sectorEyebrow': 'Sektor I · 600–1200 Elo',
-    'crypt.entranceTitle': 'Zewnętrzna Nawa',
-    'crypt.entranceSubtitle': 'Wejście do Krypty',
-    'crypt.entranceCopy': 'Za tą bramą czekają wyselekcjonowani bossowie, Relikwie, odłamki Klepsydr i trzy pieczęcie mistrzostwa — w 100% prawdziwe szachy FIDE bez udziwnień w zasadach.',
-    'crypt.metricsAria': 'Postęp w Krypcie',
     'crypt.metricPips': 'Pieczęcie',
-    'crypt.crestIron': 'Żelazo',
-    'crypt.crestGilded': 'Złoto',
-    'crypt.crestAshen': 'Popiół',
-    'crypt.crestAbyssal': 'Otchłań',
     'crypt.sectorPrefix': 'Sektor',
     'crypt.sectorSwitcherAria': 'Sektory Krypty',
     'crypt.sectorLockedByBoss': 'Sektor {roman} — pokonaj: {boss}, by odpieczętować',
@@ -1052,7 +1019,6 @@ export const DICTS = {
     'crypt.dropKindRelic': 'Relikwia',
     'crypt.dropKindCursedSeal': 'Przeklęta Pieczęć',
     'crypt.dropKindCosmetic': 'Kosmetyk',
-    'crypt.dropKindBadge': 'Osiągnięcie',
     'crypt.rewardShardName': '+{n} Odłamek Klepsydry',
     'crypt.rewardShardDetail': 'Na stałe zwiększa limit Klepsydr w Krypcie (+1).',
     'crypt.rewardForesightShardName': '+{n} Odłamek Intuicji',
@@ -1070,7 +1036,6 @@ export const DICTS = {
     'crypt.randomRuleSlain': 'Wyzwanie losuje kolor. Przełącz na Odwet, by zagrać: {color}.',
     'crypt.masteredSideLabel': 'Obie strony zdobyte · Wybierz kolor',
     'crypt.blackOnlyRule': 'Zasadzka: pierwsza wygrana tylko Czarnymi. Białe otwierają się w Odwecie.',
-    'crypt.blackOnlyRuleSlain': 'Wyzwanie gra Czarnymi. Przełącz na Odwet, by zagrać Białymi.',
     'crypt.whiteOnlyRule': 'Próba: pierwsza wygrana Białymi. Czarne otwierają się w Odwecie.',
     'crypt.veilForcesBlackRule': 'Zasłona Cienia: wymusza grę Czarnymi bez Intuicji i paska Witalności.',
     'crypt.rulesSummary': 'Zasady Souls · Klepsydry: {flasks} · Intuicja: {foresight}',
@@ -1562,7 +1527,6 @@ export const DICTS = {
     'settings.ledgerSub': 'Zwycięstwa, porażki i najlepsze serie zapisywane lokalnie',
     'settings.ledgerRowMeta': 'Wygrane: {kills} · Porażki: {deaths} · Najlepsza seria: {streak}',
     'settings.saveBackupLabel': 'Kopia zapisu (JSON)',
-    'settings.cryptScopeNote': 'Bossowie, Klepsydry i Relikwie w Krypcie wynikają z postępu kampanii i ekwipunku. Przełącz na Trening, aby dowolnie ustawiać zasady gry.',
     'settings.saveBackupSub': 'Eksportuj lub przywróć lokalny postęp Treningu i Krypty',
     'settings.exportSave': 'Eksportuj zapis JSON',
     'settings.importSave': 'Importuj zapis JSON',

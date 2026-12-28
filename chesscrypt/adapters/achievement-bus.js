@@ -8,7 +8,7 @@
  * sink hook (`registerExternalSink(fn)`) for Phase 4 desktop builds.
  */
 
-import { defaultSaveStore } from './save-store.js?v=8';
+import { SaveStore } from './save-store.js?v=8';
 
 export const CREST_TIERS = Object.freeze([
   Object.freeze({ id: 'iron', minBadges: 0 }),
@@ -198,8 +198,8 @@ export function computeCrestTier(unlockedCount) {
 }
 
 export class AchievementBus {
-  constructor(saveStore = defaultSaveStore) {
-    this._saveStore = saveStore || defaultSaveStore;
+  constructor(saveStore = null) {
+    this._saveStore = saveStore || new SaveStore();
     this._listeners = new Set();
     this._externalSinks = new Set();
   }
@@ -398,22 +398,4 @@ export class AchievementBus {
 
 export function createAchievementBus(saveStore) {
   return new AchievementBus(saveStore);
-}
-
-export const defaultAchievementBus = new AchievementBus(defaultSaveStore);
-
-export function unlockBadge(id, meta) {
-  return defaultAchievementBus.unlockBadge(id, meta);
-}
-
-export function getUnlockedBadges() {
-  return defaultAchievementBus.getUnlockedBadges();
-}
-
-export function onUnlock(cb) {
-  return defaultAchievementBus.onUnlock(cb);
-}
-
-export function registerExternalSink(fn) {
-  return defaultAchievementBus.registerExternalSink(fn);
 }

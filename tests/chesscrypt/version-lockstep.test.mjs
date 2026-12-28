@@ -51,7 +51,8 @@ suite.test('all index.html & chesscrypt/**/*.js app imports/tags share 100% lock
 
   // Map canonical chesscrypt-relative path -> Map<version, string[] of sources>
   const versionMap = new Map();
-  const esImportGraph = new Map();
+  const staticImportGraph = new Map();
+  const dynamicImportGraph = new Map();
   const preloaded = new Set();
   const bareRefs = [];
   const missingFiles = [];
@@ -123,24 +124,27 @@ suite.test('all index.html & chesscrypt/**/*.js app imports/tags share 100% lock
     const relFile = toRelPosix(absFile);
     const code = stripJsComments(readFileSync(absFile, 'utf8'));
     const dirPosix = dirname(relFile).split('\\').join('/');
-    if (!esImportGraph.has(relFile)) esImportGraph.set(relFile, new Set());
+    if (!staticImportGraph.has(relFile)) staticImportGraph.set(relFile, new Set());
+    if (!dynamicImportGraph.has(relFile)) dynamicImportGraph.set(relFile, new Set());
 
-    const checkSpec = (spec, kind, isEsModuleEdge = true) => {
+    const checkSpec = (spec, kind, graphKind = 'static') => {
       const { rawPath, v } = parseVersionedRef(spec);
       if (!rawPath.endsWith('.js')) return;
       const joined = dirPosix === '.' ? rawPath : `${dirPosix}/${rawPath}`;
       const canonical = posix.normalize(joined).replace(/^\.\//, '');
       if (canonical.startsWith('vendor/')) return;
       recordRef(`${relFile} (${kind})`, canonical, v);
-      if (isEsModuleEdge) {
-        esImportGraph.get(relFile).add(canonical);
+      if (graphKind === 'static') {
+        staticImportGraph.get(relFile).add(canonical);
+      } else if (graphKind === 'dynamic') {
+        dynamicImportGraph.get(relFile).add(canonical);
       }
     };
 
-    for (const m of code.matchAll(fromImportRe)) checkSpec(m[1], 'import', true);
-    for (const m of code.matchAll(sideEffectImportRe)) checkSpec(m[1], 'side-effect-import', true);
-    for (const m of code.matchAll(dynamicImportRe)) checkSpec(m[1], 'dynamic-import', true);
-    for (const m of code.matchAll(workerUrlRe)) checkSpec(m[1], 'worker-url', false);
+    for (const m of code.matchAll(fromImportRe)) checkSpec(m[1], 'import', 'static');
+    for (const m of code.matchAll(sideEffectImportRe)) checkSpec(m[1], 'side-effect-import', 'static');
+    for (const m of code.matchAll(dynamicImportRe)) checkSpec(m[1], 'dynamic-import', 'dynamic');
+    for (const m of code.matchAll(workerUrlRe)) checkSpec(m[1], 'worker-url', 'none');
   }
 
   assert.deepEqual(missingFiles, [], `Missing referenced files: ${missingFiles.join(', ')}`);
@@ -157,28 +161,58 @@ suite.test('all index.html & chesscrypt/**/*.js app imports/tags share 100% lock
   }
   assert.deepEqual(drifts, [], `Version (?v=) lockstep drift detected:\n  ${drifts.join('\n  ')}`);
 
-  // 3. BFS from app.js to ensure EVERY transitively imported ES module is in <link rel="modulepreload">
-  //    (required by sw.js Visit #1 offline pre-warm).
-  const reachableFromApp = new Set(['app.js']);
-  const queue = ['app.js'];
-  while (queue.length > 0) {
-    const cur = queue.shift();
-    for (const next of esImportGraph.get(cur) || []) {
-      if (!reachableFromApp.has(next)) {
-        reachableFromApp.add(next);
-        queue.push(next);
+  // 3. Static BFS from app.js: EVERY statically imported ES module must have
+  //    <link rel="modulepreload"> in index.html.
+  const staticReachable = new Set(['app.js']);
+  const staticQueue = ['app.js'];
+  while (staticQueue.length > 0) {
+    const cur = staticQueue.shift();
+    for (const next of staticImportGraph.get(cur) || []) {
+      if (!staticReachable.has(next)) {
+        staticReachable.add(next);
+        staticQueue.push(next);
       }
     }
   }
-  assert.ok(reachableFromApp.size >= 15, `Expected >= 15 transitive app modules, found ${reachableFromApp.size}`);
+  assert.ok(staticReachable.size >= 15, `Expected >= 15 static transitive app modules, found ${staticReachable.size}`);
 
-  const missingPreloads = Array.from(reachableFromApp)
+  const missingPreloads = Array.from(staticReachable)
     .filter((mod) => !preloaded.has(mod))
     .sort();
   assert.deepEqual(
     missingPreloads,
     [],
-    `Transitive app.js module(s) missing <link rel="modulepreload"> in index.html:\n  ${missingPreloads.join('\n  ')}`
+    `Static transitive app.js module(s) missing <link rel="modulepreload"> in index.html:\n  ${missingPreloads.join('\n  ')}`
+  );
+
+  // 4. Full BFS (static + dynamic): lazy-only modules (reachable ONLY through dynamic
+  //    import() edges) must NOT be redundantly preloaded in index.html, while still
+  //    having locked ?v= versions verified above (cached offline by sw.js BFS).
+  const allReachable = new Set(staticReachable);
+  const fullQueue = Array.from(staticReachable);
+  while (fullQueue.length > 0) {
+    const cur = fullQueue.shift();
+    for (const next of [...(staticImportGraph.get(cur) || []), ...(dynamicImportGraph.get(cur) || [])]) {
+      if (!allReachable.has(next)) {
+        allReachable.add(next);
+        fullQueue.push(next);
+      }
+    }
+  }
+
+  const lazyOnlyModules = Array.from(allReachable)
+    .filter((mod) => !staticReachable.has(mod))
+    .sort();
+  assert.ok(
+    lazyOnlyModules.length >= 4,
+    `Expected >= 4 Stage-1 lazy-only modules, found: ${lazyOnlyModules.join(', ')}`
+  );
+
+  const redundantLazyPreloads = lazyOnlyModules.filter((mod) => preloaded.has(mod));
+  assert.deepEqual(
+    redundantLazyPreloads,
+    [],
+    `Lazy dynamic-import module(s) must NOT have redundant <link rel="modulepreload"> in index.html:\n  ${redundantLazyPreloads.join('\n  ')}`
   );
 });
 

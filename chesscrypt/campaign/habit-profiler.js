@@ -16,6 +16,8 @@
  * Zero DOM or engine dependencies — 100% pure & unit-testable.
  */
 
+import { normalizeSan } from '../ui-helpers.js?v=1';
+
 export const HABIT_WINDOW_SIZE = 12;
 export const MIN_GAMES_FOR_ADAPTATION = 3;
 export const MAX_TOP_OPENINGS = 3;
@@ -88,21 +90,13 @@ const SOLID_COUNTER_BOOK_WHEN_PLAYER_B = Object.freeze([
   'd4 Nf6 c4 e6 Nf3 d5'
 ]);
 
-function normalizeSanToken(token) {
-  return String(token || '')
-    .trim()
-    .replace(/0-0-0/g, 'O-O-O')
-    .replace(/0-0/g, 'O-O')
-    .replace(/[+#!?]+$/g, '');
-}
-
 function normalizeHistoryMove(entry, plyIndex) {
   if (!entry || typeof entry !== 'object') return null;
   const inner = entry.move && typeof entry.move === 'object' ? entry.move : entry;
   const rawSan = typeof entry.san === 'string' && entry.san
     ? entry.san
     : (typeof inner.san === 'string' ? inner.san : '');
-  const san = normalizeSanToken(rawSan);
+  const san = normalizeSan(rawSan);
   const color = inner.color === 'w' || inner.color === 'b'
     ? inner.color
     : (plyIndex % 2 === 0 ? 'w' : 'b');
