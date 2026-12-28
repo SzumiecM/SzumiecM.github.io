@@ -135,6 +135,84 @@ suite.test('isStaggered fallback guard switches quiet fallback from improve_piec
   );
 });
 
+suite.test('pinned-defender capture Qxd5 classifies as exploit_pinned_defender in EN & PL (piece & pawn + stagger)', async () => {
+  const { Chess } = await importChesscrypt('chess.js');
+  const { classifyMovePrinciple, attackersOf, hasTacticalStaggerPayoff } = await importChesscrypt('explainer.js');
+
+  // Re8 pins White's e4 pawn to Ke1; Black's Qxd5 captures the Knight safely because e4 cannot recapture.
+  const fen = 'rnb1r1k1/ppp2ppp/8/3N2q1/3PP3/5P2/PP4PP/R2QKB1R b KQ - 0 1';
+  const chess = new Chess(fen);
+  assert.equal(chess.uciToSan('g5d5'), 'Qxd5');
+  const played = chess.moveUci('g5d5');
+  assert.ok(played);
+  assert.equal(attackersOf(chess, played.to, 'w', { respectPins: true }).length, 0);
+  assert.equal(
+    attackersOf(chess, played.to, 'w', { respectPins: false }).some((a) => a.type !== 'k'),
+    true
+  );
+
+  const principleEn = classifyMovePrinciple(fen, 'g5d5', { evalCp: 420, locale: 'en' });
+  assert.ok(principleEn);
+  assert.equal(principleEn.key, 'exploit_pinned_defender');
+  assert.equal(principleEn.isFallback, false);
+  assert.equal(principleEn.shortTag, 'Exploit pinned defender');
+  assert.equal(principleEn.foresightHint, 'An enemy defender is pinned — look for a winning capture.');
+
+  const principlePl = classifyMovePrinciple(fen, 'g5d5', { evalCp: 420, locale: 'pl' });
+  assert.ok(principlePl);
+  assert.equal(principlePl.key, 'exploit_pinned_defender');
+  assert.equal(principlePl.isFallback, false);
+  assert.equal(principlePl.shortTag, 'Wykorzystaj związanego obrońcę');
+  assert.equal(principlePl.foresightHint, 'Obrońca rywala jest związany — szukaj zyskownego bicia.');
+
+  // Piece-value pinned-defender capture still qualifies for Boss Stagger (even if a desperado nets < 2 in PV)
+  const desperadoFen = 'r1b1r1k1/ppp2ppp/8/3N2q1/n2PP3/5P2/PP4PP/R2QKB1R b KQ - 0 1';
+  assert.equal(
+    hasTacticalStaggerPayoff(desperadoFen, ['g5d5', 'd1a4'], 'b', { evalCp: 320 }),
+    true
+  );
+
+  // Pawn-capture branch (`capVal === 1`): still classifies as `exploit_pinned_defender`,
+  // while NOT auto-qualifying Boss Stagger on a single-pawn win without follow-up.
+  const pawnFen = 'rnb1r1k1/ppp2ppp/8/3P2q1/3PP3/5P2/PP4PP/R2QKB1R b KQ - 0 1';
+  assert.equal(new Chess(pawnFen).uciToSan('g5d5'), 'Qxd5');
+  const pawnEn = classifyMovePrinciple(pawnFen, 'g5d5', { evalCp: 120, locale: 'en' });
+  assert.equal(pawnEn?.key, 'exploit_pinned_defender');
+  const pawnPl = classifyMovePrinciple(pawnFen, 'g5d5', { evalCp: 120, locale: 'pl' });
+  assert.equal(pawnPl?.key, 'exploit_pinned_defender');
+  assert.equal(
+    hasTacticalStaggerPayoff(pawnFen, ['g5d5'], 'b', { evalCp: 120 }),
+    false
+  );
+});
+
+suite.test('capture next to enemy King with no pinned non-king defender stays win_material (not exploit_pinned_defender)', async () => {
+  const { Chess } = await importChesscrypt('chess.js');
+  const { classifyMovePrinciple, attackersOf } = await importChesscrypt('explainer.js');
+
+  // White plays Qxf7+ (supported by Bc4) next to Black's Kg8.
+  // Only the Black King geometrically attacks f7 (and cannot capture into Bc4's defense),
+  // so this must classify as `win_material` and never false-trigger `exploit_pinned_defender`.
+  const fen = '6k1/pp3n1p/8/7Q/2B5/8/5PPP/6K1 w - - 0 1';
+  const chess = new Chess(fen);
+  assert.equal(chess.uciToSan('h5f7'), 'Qxf7+');
+  const played = chess.moveUci('h5f7');
+  assert.ok(played);
+  assert.equal(chess.isCheckmate(), false);
+  assert.equal(attackersOf(chess, played.to, 'b', { respectPins: true }).length, 0);
+  const rawAtt = attackersOf(chess, played.to, 'b', { respectPins: false });
+  assert.equal(rawAtt.length, 1);
+  assert.equal(rawAtt[0].type, 'k');
+
+  const principleEn = classifyMovePrinciple(fen, 'h5f7', { evalCp: 500, locale: 'en' });
+  assert.ok(principleEn);
+  assert.equal(principleEn.key, 'win_material');
+
+  const principlePl = classifyMovePrinciple(fen, 'h5f7', { evalCp: 500, locale: 'pl' });
+  assert.ok(principlePl);
+  assert.equal(principlePl.key, 'win_material');
+});
+
 export const run = suite.run;
 if (isMainModule(import.meta.url)) {
   await runStandalone(suite);

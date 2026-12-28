@@ -7,7 +7,7 @@
  */
 
 import { Chess, START_FEN } from './chess.js?v=1';
-import { SoulsBoard } from './board.js?v=55';
+import { SoulsBoard } from './board.js?v=56';
 import { SoulsAudio } from './audio.js?v=8';
 import { computeBossMoveTags } from './maia.js?v=8';
 import { evalForColor, evalWinProb, detectBlunder } from './judge.js?v=9';
@@ -19,13 +19,13 @@ import { isNodeUnlocked, isSectorUnlocked, resolveActiveSectorId } from './data/
 import { getBoss } from './data/bosses.js?v=4';
 import { getRelic, isCursedSeal } from './data/relics.js?v=4';
 import { getCosmetic } from './data/cosmetics.js?v=5';
-import { GRIMOIRE_ORDER, getGrimoireScroll, isScrollUnlocked, getScrollsForBoss } from './data/grimoire.js?v=1';
+import { GRIMOIRE_ORDER, getGrimoireScroll, isScrollUnlocked, getScrollsForBoss } from './data/grimoire.js?v=2';
 import {
   CryptMapView,
   buildCryptEncounterConfig,
   applyCryptVictoryProgression
-} from './campaign/map-view.js?v=32';
-import { GrimoireModal } from './campaign/grimoire-ui.js?v=1';
+} from './campaign/map-view.js?v=33';
+import { GrimoireModal } from './campaign/grimoire-ui.js?v=2';
 import {
   hasEquippedRelic,
   normalizeEquippedRelics,
@@ -41,7 +41,7 @@ import {
   generateThreeOmensCandidates,
   isPureCryptVictory,
   createRelicIconSvg
-} from './campaign/loadout-ui.js?v=18';
+} from './campaign/loadout-ui.js?v=19';
 import {
   recordCompletedGame,
   buildMimicCounterPlan
@@ -54,7 +54,7 @@ import {
   renderAppearanceSection,
   renderAppearancePickerPopup,
   renderAchievementsSection
-} from './campaign/trophies-ui.js?v=10';
+} from './campaign/trophies-ui.js?v=11';
 import {
   analyzeBlunder,
   analyzeMissedWin,
@@ -65,7 +65,7 @@ import {
   evaluateRiposteEarned,
   hasImmediateTacticalRefutation,
   formatGameSummaryForClipboard
-} from './explainer.js?v=52';
+} from './explainer.js?v=53';
 import {
   BOSS_ROSTER,
   BOSS_STYLE_IDS,
@@ -81,7 +81,7 @@ import {
   pluralPl,
   pluralEn,
   applyDomTranslations
-} from './i18n.js?v=50';
+} from './i18n.js?v=51';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 

@@ -18,7 +18,7 @@ import {
   pieceGenderPl,
   yourPiecePl,
   withPieceInsPl
-} from './i18n.js?v=50';
+} from './i18n.js?v=51';
 
 const PIECE_VALUES = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
 
@@ -1084,6 +1084,20 @@ export function classifyMovePrinciple(
 
   const capVal = move.captured ? (PIECE_VALUES[move.captured] || 0) : 0;
   const isWinningCapture = Boolean(move.captured) && capVal >= 3 && (afterAtt.length === 0 || capVal > moverVal);
+  const hasPinnedDefender = (() => {
+    if (!move.captured || afterAtt.length !== 0) return false;
+    const rawNonKing = attackersOf(afterChess, move.to, oppColor, { respectPins: false })
+      .some((a) => a.type !== 'k');
+    if (!rawNonKing) return false;
+    if (isCheck) {
+      const saved = afterChess.board[move.to];
+      afterChess.board[move.to] = null;
+      const otherChecker = afterChess.inCheck(oppColor);
+      afterChess.board[move.to] = saved;
+      if (otherChecker) return false;
+    }
+    return true;
+  })();
 
   const disc = detectDiscoveredAttack(afterChess, move, oppColor);
   const discTargetVal = disc ? (PIECE_VALUES[disc.target.type] || 0) : 0;
@@ -1139,6 +1153,9 @@ export function classifyMovePrinciple(
 
   // 5. Winning capture (even if it also gives check, e.g. Qxd8+)
   if (isWinningCapture) {
+    if (hasPinnedDefender) {
+      return build('exploit_pinned_defender');
+    }
     return build('win_material');
   }
 
@@ -1155,6 +1172,9 @@ export function classifyMovePrinciple(
       return build('simplify_ahead');
     }
     if (capVal === 1 && afterAtt.length === 0) {
+      if (hasPinnedDefender) {
+        return build('exploit_pinned_defender');
+      }
       return build('win_pawn');
     }
     if (capVal >= 3) {
@@ -1309,6 +1329,17 @@ export function hasTacticalStaggerPayoff(fen, rawPv = [], playerColor, { evalCp 
   const principle = classifyMovePrinciple(fen, firstUci, { evalCp, evalMate });
   if (principle && TACTICAL_STAGGER_KEYS.has(principle.key)) {
     return true;
+  }
+  if (principle?.key === 'exploit_pinned_defender') {
+    try {
+      const sim = new Chess(fen);
+      const firstMove = sim.moveUci(firstUci);
+      if (firstMove?.captured && (PIECE_VALUES[firstMove.captured] || 0) >= 3) {
+        return true;
+      }
+    } catch {
+      // fall through to settled PV check
+    }
   }
 
   try {

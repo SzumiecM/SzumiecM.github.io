@@ -9,7 +9,7 @@
  */
 
 import { Chess, START_FEN } from '../chess.js?v=1';
-import { SoulsBoard } from '../board.js?v=55';
+import { SoulsBoard } from '../board.js?v=56';
 import { loc } from '../data/loc.js?v=1';
 import { BOSSES } from '../data/bosses.js?v=4';
 import {
@@ -18,8 +18,8 @@ import {
   GRIMOIRE_SCROLLS,
   getGrimoireScroll,
   isScrollUnlocked
-} from '../data/grimoire.js?v=1';
-import { t, getLocale } from '../i18n.js?v=50';
+} from '../data/grimoire.js?v=2';
+import { t, getLocale } from '../i18n.js?v=51';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -540,15 +540,20 @@ export class GrimoireModal {
 
     // Gold / Red arrow legend
     if (this._dom.arrowLegend) {
+      const locale = getLocale();
       this._dom.arrowLegend.replaceChildren();
       if (this.stepIndex === total) {
+        const planReason = loc(scroll.planReason, locale);
+        const trapReason = loc(scroll.trapReason, locale);
+
         const planPill = document.createElement('span');
         planPill.className = 'grimoire-arrow-pill is-plan';
         const planDot = document.createElement('span');
         planDot.className = 'grimoire-arrow-dot is-plan';
         planDot.setAttribute('aria-hidden', 'true');
         const planText = document.createElement('span');
-        planText.textContent = t('grimoire.arrowPlan', { san: pos.planSan });
+        planText.className = 'grimoire-arrow-text';
+        planText.textContent = t('grimoire.arrowPlan', { san: pos.planSan, reason: planReason });
         planPill.append(planDot, planText);
 
         const trapPill = document.createElement('span');
@@ -557,7 +562,8 @@ export class GrimoireModal {
         trapDot.className = 'grimoire-arrow-dot is-trap';
         trapDot.setAttribute('aria-hidden', 'true');
         const trapText = document.createElement('span');
-        trapText.textContent = t('grimoire.arrowTrap', { san: pos.trapSan });
+        trapText.className = 'grimoire-arrow-text';
+        trapText.textContent = t('grimoire.arrowTrap', { san: pos.trapSan, reason: trapReason });
         trapPill.append(trapDot, trapText);
 
         this._dom.arrowLegend.append(planPill, trapPill);

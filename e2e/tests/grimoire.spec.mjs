@@ -104,12 +104,14 @@ test.describe('Opening Grimoire of Stances & Wards', () => {
     await expect(page.locator('#grimoireScrollName')).toHaveText('Italian Stance');
     await expect(page.locator('#grimoireBoardMount .sb-arrows g[data-arrow-kind="best"]')).toHaveCount(1);
     await expect(page.locator('#grimoireBoardMount .sb-arrows g[data-arrow-kind="punish"]')).toHaveCount(1);
+    await expect(page.locator('#grimoireArrowLegend .grimoire-arrow-pill.is-plan')).toHaveText('Key Move: c3 · prepares d4');
+    await expect(page.locator('#grimoireArrowLegend .grimoire-arrow-pill.is-trap')).toHaveText('Avoid: Ng5 · Qxg5 wins it');
 
     // Locked silhouettes in White tab show boss names and expose full hint via title tooltip
     const lockedChips = page.locator('#grimoireScrollStrip .grimoire-scroll-chip.is-locked');
     await expect(lockedChips).toHaveCount(3);
-    await expect(page.locator('#grimoireScrollStrip')).toContainText('Cathedral Bishop');
-    await expect(lockedChips.first()).toHaveAttribute('title', /Cathedral Bishop/);
+    await expect(page.locator('#grimoireScrollStrip')).toContainText('Relic Keeper');
+    await expect(lockedChips.first()).toHaveAttribute('title', /Relic Keeper/);
 
     // Step Prev -> arrows hide, then Next -> final tabia step restores gold + red arrows
     const totalMoves = GRIMOIRE_SCROLLS.italian_stance.moves.length;
@@ -138,19 +140,32 @@ test.describe('Opening Grimoire of Stances & Wards', () => {
     expect(await readBoardTopLeftSq(page, '#grimoireBoardMount')).toBe('63');
     await expect(page.locator('#grimoireBoardMount .sb-arrows g[data-arrow-kind="best"]')).toHaveCount(1);
     await expect(page.locator('#grimoireBoardMount .sb-arrows g[data-arrow-kind="punish"]')).toHaveCount(1);
+    await expect(page.locator('#grimoireArrowLegend .grimoire-arrow-pill.is-plan')).toHaveText('Key Move: Nf6 · blocks f7 mate');
+    await expect(page.locator('#grimoireArrowLegend .grimoire-arrow-pill.is-trap')).toHaveText('Avoid: Bc5 · Qxf7# mate');
 
-    // Check zero horizontal overflow inside modal & document
+    // Check zero horizontal overflow inside modal, arrow legend pills & document
     const modalOverflow = await page.evaluate(() => {
       const body = document.querySelector('#grimoireModal .grimoire-modal-body');
+      const legend = document.querySelector('#grimoireArrowLegend');
+      const legendRect = legend ? legend.getBoundingClientRect() : null;
+      const pillsOverflow = Array.from(document.querySelectorAll('#grimoireArrowLegend .grimoire-arrow-pill')).some((el) => {
+        const r = el.getBoundingClientRect();
+        return el.scrollWidth > el.clientWidth + 1 || (legendRect && r.right > legendRect.right + 1);
+      });
       return {
         docScrollW: document.documentElement.scrollWidth,
         docClientW: document.documentElement.clientWidth,
         bodyScrollW: body ? body.scrollWidth : 0,
-        bodyClientW: body ? body.clientWidth : 0
+        bodyClientW: body ? body.clientWidth : 0,
+        legendScrollW: legend ? legend.scrollWidth : 0,
+        legendClientW: legend ? legend.clientWidth : 0,
+        pillsOverflow
       };
     });
     expect(modalOverflow.docScrollW, `Document overflow with Grimoire open (${testInfo.project.name})`).toBeLessThanOrEqual(modalOverflow.docClientW);
     expect(modalOverflow.bodyScrollW, `Grimoire modal body overflow (${testInfo.project.name})`).toBeLessThanOrEqual(modalOverflow.bodyClientW + 1);
+    expect(modalOverflow.legendScrollW, `Grimoire arrow legend overflow (${testInfo.project.name})`).toBeLessThanOrEqual(modalOverflow.legendClientW + 1);
+    expect(modalOverflow.pillsOverflow, `Grimoire arrow pill overflow (${testInfo.project.name})`).toBe(false);
 
     await page.locator('#btnCloseGrimoire').click();
     await expect(page.locator('#grimoireModal')).toBeHidden();
@@ -177,7 +192,20 @@ test.describe('Opening Grimoire of Stances & Wards', () => {
     await expect(page.locator('#grimoireModal')).toBeVisible();
     await expect(page.locator('#grimoireHeading')).toHaveText('Grymuar Postaw i Osłon');
     await expect(page.locator('#grimoireScrollName')).toHaveText('Osłona przed Hetmanem');
+    await expect(page.locator('#grimoireArrowLegend .grimoire-arrow-pill.is-plan')).toHaveText('Kluczowy: Nf6 · blokuje mata f7');
+    await expect(page.locator('#grimoireArrowLegend .grimoire-arrow-pill.is-trap')).toHaveText('Unikaj: Bc5 · Qxf7# to mat');
     await expect(page.locator('#btnGrimoireSpar')).toBeEnabled();
+
+    const plLegendOverflow = await page.evaluate(() => {
+      const body = document.querySelector('#grimoireModal .grimoire-modal-body');
+      const legend = document.querySelector('#grimoireArrowLegend');
+      return {
+        bodyOverflow: body ? body.scrollWidth > body.clientWidth + 1 : false,
+        legendOverflow: legend ? legend.scrollWidth > legend.clientWidth + 1 : false
+      };
+    });
+    expect(plLegendOverflow.bodyOverflow, `PL Grimoire modal body overflow (${testInfo.project.name})`).toBe(false);
+    expect(plLegendOverflow.legendOverflow, `PL Grimoire arrow legend overflow (${testInfo.project.name})`).toBe(false);
 
     const plText = await page.locator('#grimoireModal').innerText();
     expect(plText).not.toMatch(RAW_I18N_KEY_RE);

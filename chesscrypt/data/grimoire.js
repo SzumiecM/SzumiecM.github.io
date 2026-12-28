@@ -56,6 +56,8 @@ export const GRIMOIRE_SCROLLS = Object.freeze({
     startFen: 'r1bqk1nr/pppp1ppp/2n5/2b1p3/2B1P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4',
     planArrow: Object.freeze({ from: 'c2', to: 'c3' }),
     trapArrow: Object.freeze({ from: 'f3', to: 'g5' }),
+    planReason: Object.freeze({ en: 'prepares d4', pl: 'szykuje d4' }),
+    trapReason: Object.freeze({ en: 'Qxg5 wins it', pl: 'Qxg5 go bije' }),
     flavor: Object.freeze({
       en: "Old steel aimed straight at the king's frailest gate.",
       pl: 'Stara stal wymierzona prosto w najsłabszą bramę króla.'
@@ -78,8 +80,8 @@ export const GRIMOIRE_SCROLLS = Object.freeze({
     id: 'queens_gambit',
     tab: 'white',
     side: 'w',
-    unlockBossIds: Object.freeze(['cathedral_bishop', 'relic_keeper']),
-    relatedBossIds: Object.freeze([]),
+    unlockBossIds: Object.freeze(['relic_keeper']),
+    relatedBossIds: Object.freeze(['cathedral_bishop']),
     name: Object.freeze({
       en: "Queen's Gambit",
       pl: 'Gambit Hetmański'
@@ -88,6 +90,8 @@ export const GRIMOIRE_SCROLLS = Object.freeze({
     startFen: 'rnbqkb1r/ppp2ppp/4pn2/3p4/2PP4/2N5/PP2PPPP/R1BQKBNR w KQkq - 2 4',
     planArrow: Object.freeze({ from: 'c1', to: 'g5' }),
     trapArrow: Object.freeze({ from: 'c4', to: 'c5' }),
+    planReason: Object.freeze({ en: 'pins f6 knight', pl: 'wiąże skoczka f6' }),
+    trapReason: Object.freeze({ en: 'eases tension', pl: 'oddaje napięcie' }),
     flavor: Object.freeze({
       en: 'Offer a wing pawn to seize the cathedral floor.',
       pl: 'Poświęć skrzydłowego piona, by przejąć środek nawy.'
@@ -120,6 +124,8 @@ export const GRIMOIRE_SCROLLS = Object.freeze({
     startFen: 'rnbqkb1r/ppp2ppp/4pn2/3p4/3P1B2/4P3/PPP2PPP/RN1QKBNR w KQkq - 0 4',
     planArrow: Object.freeze({ from: 'c2', to: 'c3' }),
     trapArrow: Object.freeze({ from: 'b1', to: 'c3' }),
+    planReason: Object.freeze({ en: 'solid pyramid', pl: 'mur c3-d4-e3' }),
+    trapReason: Object.freeze({ en: 'blocks c3 pawn', pl: 'blokuje piona c3' }),
     flavor: Object.freeze({
       en: 'Stone upon stone; a fortress immune to cheap tricks.',
       pl: 'Kamień na kamieniu; twierdza odporna na tanie pułapki.'
@@ -152,6 +158,8 @@ export const GRIMOIRE_SCROLLS = Object.freeze({
     startFen: 'rnbqkb1r/ppp2ppp/8/3pP3/4n3/2N5/PPPP2PP/R1BQKBNR w KQkq - 0 5',
     planArrow: Object.freeze({ from: 'g1', to: 'f3' }),
     trapArrow: Object.freeze({ from: 'd2', to: 'd4' }),
+    planReason: Object.freeze({ en: 'guards h4', pl: 'chroni pole h4' }),
+    trapReason: Object.freeze({ en: 'allows Qh4+', pl: 'pozwala na Qh4+' }),
     flavor: Object.freeze({
       en: 'A masked blade lunges across the open f-file.',
       pl: 'Ukryte ostrze uderza wzdłuż otwartej linii f.'
@@ -185,6 +193,8 @@ export const GRIMOIRE_SCROLLS = Object.freeze({
     startFen: 'rnbqkbnr/pp2pppp/2p5/8/3PN3/8/PPP2PPP/R1BQKBNR b KQkq - 0 4',
     planArrow: Object.freeze({ from: 'c8', to: 'f5' }),
     trapArrow: Object.freeze({ from: 'e7', to: 'e6' }),
+    planReason: Object.freeze({ en: 'frees bishop', pl: 'uwalnia gońca' }),
+    trapReason: Object.freeze({ en: 'traps c8 bishop', pl: 'więzi gońca c8' }),
     flavor: Object.freeze({
       en: 'Patience outlasts fury behind a calm stone wall.',
       pl: 'Cierpliwość przetrwa furię za spokojnym, kamiennym murem.'
@@ -207,8 +217,8 @@ export const GRIMOIRE_SCROLLS = Object.freeze({
     id: 'queens_gambit_declined',
     tab: 'black',
     side: 'b',
-    unlockBossIds: Object.freeze(['hollow_pawn', 'relic_keeper']),
-    relatedBossIds: Object.freeze([]),
+    unlockBossIds: Object.freeze(['hollow_pawn']),
+    relatedBossIds: Object.freeze(['relic_keeper']),
     name: Object.freeze({
       en: "Queen's Gambit Declined",
       pl: 'Odrzucony Gambit Hetmański'
@@ -217,6 +227,8 @@ export const GRIMOIRE_SCROLLS = Object.freeze({
     startFen: 'rnbqkb1r/ppp2ppp/4pn2/3p2B1/2PP4/2N5/PP2PPPP/R2QKBNR b KQkq - 3 4',
     planArrow: Object.freeze({ from: 'f8', to: 'e7' }),
     trapArrow: Object.freeze({ from: 'f6', to: 'e4' }),
+    planReason: Object.freeze({ en: 'breaks pin', pl: 'zdejmuje związanie' }),
+    trapReason: Object.freeze({ en: 'hangs queen', pl: 'oddaje hetmana' }),
     flavor: Object.freeze({
       en: 'Hold the center stone and wait for their lunge.',
       pl: 'Utrzymaj centralny kamień i czekaj na błąd rywala.'
@@ -239,8 +251,8 @@ export const GRIMOIRE_SCROLLS = Object.freeze({
     id: 'sicilian_counter',
     tab: 'black',
     side: 'b',
-    unlockBossIds: Object.freeze(['iron_rook', 'pale_tactician']),
-    relatedBossIds: Object.freeze([]),
+    unlockBossIds: Object.freeze(['iron_rook']),
+    relatedBossIds: Object.freeze(['pale_tactician']),
     name: Object.freeze({
       en: 'Sicilian Counter',
       pl: 'Kontra Sycylijska'
@@ -249,6 +261,8 @@ export const GRIMOIRE_SCROLLS = Object.freeze({
     startFen: 'rnbqkbnr/pp2pppp/3p4/8/3NP3/8/PPP2PPP/RNBQKB1R b KQkq - 0 4',
     planArrow: Object.freeze({ from: 'g8', to: 'f6' }),
     trapArrow: Object.freeze({ from: 'e7', to: 'e5' }),
+    planReason: Object.freeze({ en: 'hits e4 pawn', pl: 'atakuje piona e4' }),
+    trapReason: Object.freeze({ en: 'weakens d5', pl: 'osłabia pole d5' }),
     flavor: Object.freeze({
       en: 'Trade a flank pawn, then slice down the c-file.',
       pl: 'Oddaj skrzydłowego piona i tnij wzdłuż linii c.'
@@ -271,8 +285,8 @@ export const GRIMOIRE_SCROLLS = Object.freeze({
     id: 'kings_indian',
     tab: 'black',
     side: 'b',
-    unlockBossIds: Object.freeze(['choir_inquisitor', 'pale_tactician']),
-    relatedBossIds: Object.freeze([]),
+    unlockBossIds: Object.freeze(['pale_tactician']),
+    relatedBossIds: Object.freeze(['choir_inquisitor']),
     name: Object.freeze({
       en: "King's Indian Coil",
       pl: 'Spirala Królewsko-Indyjska'
@@ -281,6 +295,8 @@ export const GRIMOIRE_SCROLLS = Object.freeze({
     startFen: 'rnbqk2r/ppppppbp/5np1/8/2PP4/2N2N2/PP2PPPP/R1BQKB1R b KQkq - 3 4',
     planArrow: Object.freeze({ from: 'd7', to: 'd6' }),
     trapArrow: Object.freeze({ from: 'e7', to: 'e5' }),
+    planReason: Object.freeze({ en: 'supports e5', pl: 'wspiera ruch e5' }),
+    trapReason: Object.freeze({ en: 'drops pawn', pl: 'oddaje piona' }),
     flavor: Object.freeze({
       en: 'Yield the center early, then shatter it from shadow.',
       pl: 'Oddaj centrum na starcie, by rozbić je z cienia.'
@@ -314,6 +330,8 @@ export const GRIMOIRE_SCROLLS = Object.freeze({
     startFen: 'r1bqkbnr/pppp1p1p/2n3p1/4p3/2B1P3/5Q2/PPPP1PPP/RNB1K1NR b KQkq - 1 4',
     planArrow: Object.freeze({ from: 'g8', to: 'f6' }),
     trapArrow: Object.freeze({ from: 'f8', to: 'c5' }),
+    planReason: Object.freeze({ en: 'blocks f7 mate', pl: 'blokuje mata f7' }),
+    trapReason: Object.freeze({ en: 'Qxf7# mate', pl: 'Qxf7# to mat' }),
     flavor: Object.freeze({
       en: 'Greedy queens bleed tempo against calm, stubborn steel.',
       pl: 'Chciwy hetman traci tempo w starciu ze spokojną stalą.'
@@ -336,8 +354,8 @@ export const GRIMOIRE_SCROLLS = Object.freeze({
     id: 'ward_center_gambit',
     tab: 'wards',
     side: 'b',
-    unlockBossIds: Object.freeze(['ashen_ambush', 'crypt_gambit']),
-    relatedBossIds: Object.freeze([]),
+    unlockBossIds: Object.freeze(['ashen_ambush']),
+    relatedBossIds: Object.freeze(['crypt_gambit']),
     name: Object.freeze({
       en: 'Danish Gambit Ward',
       pl: 'Osłona przed Duńskim'
@@ -346,6 +364,8 @@ export const GRIMOIRE_SCROLLS = Object.freeze({
     startFen: 'rnbqkbnr/pppp1ppp/8/8/3pP3/2P5/PP3PPP/RNBQKBNR b KQkq - 0 3',
     planArrow: Object.freeze({ from: 'd7', to: 'd5' }),
     trapArrow: Object.freeze({ from: 'd4', to: 'c3' }),
+    planReason: Object.freeze({ en: 'counters center', pl: 'kontruje centrum' }),
+    trapReason: Object.freeze({ en: 'opens diagonals', pl: 'otwiera linie' }),
     flavor: Object.freeze({
       en: 'Refuse the poisoned coin and strike the center back.',
       pl: 'Odrzuć zatrutą monetę i uderz prosto w centrum.'
@@ -368,8 +388,8 @@ export const GRIMOIRE_SCROLLS = Object.freeze({
     id: 'ward_kings_gambit',
     tab: 'wards',
     side: 'b',
-    unlockBossIds: Object.freeze(['ashen_ambush', 'ossuary_executioner']),
-    relatedBossIds: Object.freeze([]),
+    unlockBossIds: Object.freeze(['ossuary_executioner']),
+    relatedBossIds: Object.freeze(['ashen_ambush']),
     name: Object.freeze({
       en: "King's Gambit Ward",
       pl: 'Osłona przed Królewskim'
@@ -378,6 +398,8 @@ export const GRIMOIRE_SCROLLS = Object.freeze({
     startFen: 'rnbqkbnr/pppp1ppp/8/8/4Pp2/5N2/PPPP2PP/RNBQKB1R b KQkq - 1 3',
     planArrow: Object.freeze({ from: 'd7', to: 'd5' }),
     trapArrow: Object.freeze({ from: 'f8', to: 'c5' }),
+    planReason: Object.freeze({ en: 'strikes center', pl: 'uderza w centrum' }),
+    trapReason: Object.freeze({ en: 'allows d4', pl: 'pozwala na d4' }),
     flavor: Object.freeze({
       en: 'They bared their king; answer fire with cold steel.',
       pl: 'Odsłonili własnego króla; odpowiedz ogniowi chłodnym centrum.'
@@ -400,8 +422,8 @@ export const GRIMOIRE_SCROLLS = Object.freeze({
     id: 'ward_fried_liver',
     tab: 'wards',
     side: 'b',
-    unlockBossIds: Object.freeze(['crypt_gambit', 'cathedral_bishop']),
-    relatedBossIds: Object.freeze([]),
+    unlockBossIds: Object.freeze(['crypt_gambit']),
+    relatedBossIds: Object.freeze(['cathedral_bishop']),
     name: Object.freeze({
       en: 'Fried Liver Ward',
       pl: 'Osłona przed Atakiem f7'
@@ -410,6 +432,8 @@ export const GRIMOIRE_SCROLLS = Object.freeze({
     startFen: 'r1bqkb1r/pppp1ppp/2n2n2/4p1N1/2B1P3/8/PPPP1PPP/RNBQK2R b KQkq - 5 4',
     planArrow: Object.freeze({ from: 'd7', to: 'd5' }),
     trapArrow: Object.freeze({ from: 'h7', to: 'h6' }),
+    planReason: Object.freeze({ en: 'blocks bishop', pl: 'zasłania gońca' }),
+    trapReason: Object.freeze({ en: 'Nxf7 forks', pl: 'Nxf7 daje widełki' }),
     flavor: Object.freeze({
       en: 'Stand firm against the f7 ambush and counter-strike.',
       pl: 'Przetrwaj zasadzkę na f7 i przejdź do kontrataku.'
@@ -455,7 +479,7 @@ export function isScrollUnlocked(scrollId, campaignState = null) {
 
 /**
  * Return all scrolls associated with `bossId` (matching both `unlockBossIds` and
- * starter `relatedBossIds`) in canonical `GRIMOIRE_ORDER`.
+ * `relatedBossIds`) in canonical `GRIMOIRE_ORDER`.
  */
 export function getScrollsForBoss(bossId) {
   if (typeof bossId !== 'string' || !bossId) return [];

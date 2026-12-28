@@ -155,6 +155,56 @@ suite.test('every boss ID in unlockBossIds and relatedBossIds exists in BOSSES',
   }
 });
 
+suite.test('even 3 -> 6 -> 12 unlock curve: every boss unlocks <= 1 scroll, Sector I = 6, Sector I+II = 12', async () => {
+  const { SECTORS } = await importChesscrypt('data/sectors.js');
+  const {
+    GRIMOIRE_ORDER,
+    GRIMOIRE_SCROLLS,
+    isScrollUnlocked
+  } = await importChesscrypt('data/grimoire.js');
+
+  // Every boss unlocks at most 1 scroll
+  const unlocksByBoss = new Map();
+  for (const id of GRIMOIRE_ORDER) {
+    const scroll = GRIMOIRE_SCROLLS[id];
+    if (scroll.unlockBossIds === 'starter') continue;
+    for (const bossId of scroll.unlockBossIds) {
+      unlocksByBoss.set(bossId, (unlocksByBoss.get(bossId) || 0) + 1);
+    }
+  }
+  for (const [bossId, count] of unlocksByBoss.entries()) {
+    assert.ok(
+      count <= 1,
+      `Boss "${bossId}" unlocks ${count} scrolls (must be <= 1 for an even curve)`
+    );
+  }
+
+  // Fresh save: 3 starters
+  const freshCount = GRIMOIRE_ORDER.filter((id) => isScrollUnlocked(id, { nodeMastery: {} })).length;
+  assert.equal(freshCount, 3, 'Fresh save must have exactly 3 starter scrolls');
+
+  // All Sector I bosses attempted -> 6 scrolls total
+  const sector1Mastery = {};
+  for (const node of SECTORS.outer_nave.nodes) {
+    sector1Mastery[node.id] = { attempts: 1, slain: false };
+  }
+  const sector1Count = GRIMOIRE_ORDER.filter((id) =>
+    isScrollUnlocked(id, { nodeMastery: sector1Mastery })
+  ).length;
+  assert.equal(sector1Count, 6, 'Sector I must unlock exactly 3 additional scrolls (total 6/12)');
+
+  // All Sector I + non-lord Sector II Ossuary bosses attempted -> 12/12 scrolls
+  const sector12Mastery = { ...sector1Mastery };
+  for (const node of SECTORS.ossuary.nodes) {
+    if (node.id === SECTORS.ossuary.lordNodeId) continue;
+    sector12Mastery[node.id] = { attempts: 1, slain: false };
+  }
+  const sector12Count = GRIMOIRE_ORDER.filter((id) =>
+    isScrollUnlocked(id, { nodeMastery: sector12Mastery })
+  ).length;
+  assert.equal(sector12Count, 12, 'Sector I + non-lord Sector II bosses must unlock all 12/12 scrolls');
+});
+
 suite.test('starter (3), attempt-unlock, slay-unlock, and getScrollsForBoss() predicates work cleanly', async () => {
   const {
     GRIMOIRE_ORDER,
@@ -189,16 +239,16 @@ suite.test('starter (3), attempt-unlock, slay-unlock, and getScrollsForBoss() pr
   };
   assert.equal(isScrollUnlocked('vienna_gambit', slainOnlyState), true);
 
-  // OR-boss unlock: either boss in unlockBossIds unlocks the scroll
-  const orBossState = {
+  // Single-boss unlock: relic_keeper unlocks queens_gambit only (not queens_gambit_declined)
+  const relicKeeperState = {
     nodeMastery: {
       relic_keeper: { attempts: 1, slain: false }
     }
   };
-  assert.equal(isScrollUnlocked('queens_gambit', orBossState), true);
-  assert.equal(isScrollUnlocked('queens_gambit_declined', orBossState), true);
+  assert.equal(isScrollUnlocked('queens_gambit', relicKeeperState), true);
+  assert.equal(isScrollUnlocked('queens_gambit_declined', relicKeeperState), false);
 
-  // getScrollsForBoss matches BOTH unlockBossIds AND starter relatedBossIds
+  // getScrollsForBoss matches BOTH unlockBossIds AND relatedBossIds (rematch chips preserved)
   assert.deepEqual(
     getScrollsForBoss('hollow_pawn').map((s) => s.id),
     ['italian_stance', 'queens_gambit_declined']
@@ -214,6 +264,14 @@ suite.test('starter (3), attempt-unlock, slay-unlock, and getScrollsForBoss() pr
   assert.deepEqual(
     getScrollsForBoss('cathedral_bishop').map((s) => s.id),
     ['italian_stance', 'queens_gambit', 'ward_fried_liver']
+  );
+  assert.deepEqual(
+    getScrollsForBoss('relic_keeper').map((s) => s.id),
+    ['queens_gambit', 'queens_gambit_declined']
+  );
+  assert.deepEqual(
+    getScrollsForBoss('ashen_ambush').map((s) => s.id),
+    ['ward_center_gambit', 'ward_kings_gambit']
   );
   assert.deepEqual(getScrollsForBoss(''), []);
   assert.deepEqual(getScrollsForBoss('nonexistent'), []);
@@ -259,6 +317,23 @@ suite.test('bilingual hygiene: zero Królowa and every flavor/goal/trap/plan lin
         assert.ok(
           words <= 12,
           `${id}.${field}.${lang} exceeds 12-word cap (${words} words): "${text}"`
+        );
+      }
+      for (const reasonField of ['planReason', 'trapReason']) {
+        const reason = scroll[reasonField]?.[lang];
+        assert.ok(
+          typeof reason === 'string' && reason.trim().length > 0,
+          `${id}.${reasonField}.${lang} must be non-empty`
+        );
+        assert.equal(
+          /królow[aąeęo]/i.test(reason),
+          false,
+          `Forbidden "Królowa" in ${id}.${reasonField}.${lang}: "${reason}"`
+        );
+        const words = countWords(reason);
+        assert.ok(
+          words <= 4,
+          `${id}.${reasonField}.${lang} exceeds 4-word cap (${words} words): "${reason}"`
         );
       }
     }
