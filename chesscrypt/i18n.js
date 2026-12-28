@@ -901,6 +901,9 @@ export const DICTS = {
     'help.supportText': 'Chess Crypt is free, local, and ad-free. If it helped sharpen your chess, consider buying me a coffee.',
     'help.supportBtn': 'Buy me a coffee · {provider}',
     'help.openSettings': 'Settings',
+    'help.openTutorial': 'Replay Interactive Tutorial',
+    'help.tutorialCardTitle': 'New to Chess Crypt?',
+    'help.tutorialCardDesc': 'Play a quick hands-on walkthrough of Rewinds, Boss Stagger, and Foresight.',
     'help.gotIt': 'Got It',
 
     'board.choosePromotionAria': 'Choose promotion piece',
@@ -942,7 +945,24 @@ export const DICTS = {
     'grimoire.sparBannerExitAria': 'Return to standard game',
     'grimoire.unlockToast': 'Grimoire unlocked: {name}',
     'grimoire.unlockToastMulti': 'Grimoire unlocked: {name} (+{extra})',
-    'grimoire.unlockedCount': '{unlocked}/{total}'
+    'grimoire.unlockedCount': '{unlocked}/{total}',
+
+    'tutorial.stepCounter': 'Tutorial · {current} / {total}',
+    'tutorial.welcomeTag': 'Interactive Tutorial',
+    'tutorial.startBtn': 'Start Tutorial',
+    'tutorial.skip': 'Skip',
+    'tutorial.back': 'Back',
+    'tutorial.next': 'Next',
+    'tutorial.boardAria': 'Interactive tutorial chessboard',
+    'tutorial.hourglassLabel': 'Hourglass',
+    'tutorial.foresightBtn': 'Foresight',
+    'tutorial.foresightLabel': 'Foresight hint:',
+    'tutorial.enterCrypt': 'Enter The Crypt',
+    'tutorial.startTrainer': 'Start in Trainer',
+    'tutorial.replayNoteHtml': 'Replay this tutorial anytime from <strong>?</strong> (How to Play) or <strong>Settings → System</strong>.',
+    'settings.tutorialLabel': 'Interactive Tutorial',
+    'settings.tutorialSub': 'Replay the hands-on walkthrough of core mechanics',
+    'settings.replayTutorialBtn': 'Replay Tutorial'
   },
 
   pl: {
@@ -1591,6 +1611,9 @@ export const DICTS = {
     'help.supportText': 'Chess Crypt jest darmowy, lokalny i bez reklam. Jeśli pomógł Ci podszlifować szachy, możesz postawić mi kawę.',
     'help.supportBtn': 'Postaw kawę · {provider}',
     'help.openSettings': 'Ustawienia',
+    'help.openTutorial': 'Powtórz interaktywny samouczek',
+    'help.tutorialCardTitle': 'Pierwszy raz w Chess Crypt?',
+    'help.tutorialCardDesc': 'Przejdź szybki samouczek na żywej szachownicy: Cofanie, Przełamanie i Intuicja.',
     'help.gotIt': 'Rozumiem',
 
     'board.choosePromotionAria': 'Wybierz figurę do promocji',
@@ -1632,7 +1655,24 @@ export const DICTS = {
     'grimoire.sparBannerExitAria': 'Wróć do zwykłej partii',
     'grimoire.unlockToast': 'Odblokowano w Grymuarze: {name}',
     'grimoire.unlockToastMulti': 'Odblokowano w Grymuarze: {name} (+{extra})',
-    'grimoire.unlockedCount': '{unlocked}/{total}'
+    'grimoire.unlockedCount': '{unlocked}/{total}',
+
+    'tutorial.stepCounter': 'Samouczek · {current} / {total}',
+    'tutorial.welcomeTag': 'Interaktywny samouczek',
+    'tutorial.startBtn': 'Rozpocznij samouczek',
+    'tutorial.skip': 'Pomiń',
+    'tutorial.back': 'Wstecz',
+    'tutorial.next': 'Dalej',
+    'tutorial.boardAria': 'Interaktywna szachownica samouczka',
+    'tutorial.hourglassLabel': 'Klepsydra',
+    'tutorial.foresightBtn': 'Intuicja',
+    'tutorial.foresightLabel': 'Wskazówka Intuicji:',
+    'tutorial.enterCrypt': 'Wejdź do Krypty',
+    'tutorial.startTrainer': 'Zacznij w Trenerze',
+    'tutorial.replayNoteHtml': 'Możesz powtórzyć samouczek w dowolnej chwili pod <strong>?</strong> (Jak grać) lub w <strong>Ustawienia → System</strong>.',
+    'settings.tutorialLabel': 'Interaktywny samouczek',
+    'settings.tutorialSub': 'Powtórz wprowadzenie na żywej szachownicy',
+    'settings.replayTutorialBtn': 'Powtórz samouczek'
   }
 };
 

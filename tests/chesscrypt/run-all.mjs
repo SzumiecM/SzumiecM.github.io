@@ -20,6 +20,7 @@ const SUITE_MODULES = [
   './engine-adapter.test.mjs',
   './sector-integrity.test.mjs',
   './grimoire.test.mjs',
+  './tutorial.test.mjs',
   './campaign-playthrough.test.mjs',
   './explainer-tactics.test.mjs',
   './relics-and-mimic.test.mjs',

@@ -3969,3 +3969,1402 @@ html[data-crest-tier="abyssal"] .board-frame:not(.replay-active) {
     line-height: 1.25;
   }
 }
+
+
+/* =========================================================
+   Interactive First-Time Onboarding Tutorial Modal (v3.2)
+   ========================================================= */
+.help-tutorial-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 11px;
+  border: 1px solid var(--gold-border);
+  background: linear-gradient(180deg, rgba(198, 156, 78, 0.12) 0%, rgba(15, 14, 19, 0.94) 100%);
+}
+
+.help-tutorial-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.help-tutorial-title {
+  font-family: var(--font-serif);
+  font-size: 0.98rem;
+  font-weight: 500;
+  color: var(--gold-pale);
+}
+
+.help-tutorial-desc {
+  margin: 0;
+  font-size: 0.8rem;
+  line-height: 1.4;
+  color: var(--text-sub);
+}
+
+.help-tutorial-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  align-self: flex-start;
+  padding: 8px 14px;
+}
+
+.help-tutorial-icon {
+  width: 13px;
+  height: 13px;
+  flex-shrink: 0;
+}
+
+.tutorial-dialog {
+  width: min(980px, calc(100vw - 40px));
+  max-width: 980px;
+}
+
+/* Remove costly backdrop-filter blur behind the interactive board dialog for locked 60fps on mobile */
+.tutorial-dialog::backdrop {
+  background: rgba(5, 5, 8, 0.88);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+.tutorial-dialog .modal-card {
+  max-height: min(92dvh, 820px);
+  box-shadow: inset 0 1px 0 var(--border-hairline), 0 12px 32px rgba(0, 0, 0, 0.65);
+}
+
+.tutorial-dialog[open] .modal-card {
+  animation: none;
+}
+
+@media (min-width: 721px) {
+  .tutorial-dialog .modal-card {
+    min-height: min(600px, calc(100dvh - 56px));
+  }
+}
+
+.tutorial-header {
+  padding: 15px 24px;
+  gap: 12px;
+}
+
+.tutorial-header-left {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.tutorial-progress-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.tutorial-step-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.tutorial-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: rgba(237, 233, 223, 0.2);
+  border: 1px solid rgba(237, 233, 223, 0.22);
+  transition: width 0.18s ease, background 0.18s ease, border-color 0.18s ease;
+}
+
+.tutorial-dot.is-done {
+  background: rgba(198, 156, 78, 0.55);
+  border-color: var(--gold-border);
+}
+
+.tutorial-dot.is-active {
+  width: 18px;
+  background: var(--gold-bright);
+  border-color: var(--gold-pale);
+}
+
+.tutorial-step-counter {
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  color: var(--text-sub);
+  text-transform: uppercase;
+  font-variant-numeric: tabular-nums;
+}
+
+.tutorial-header h2 {
+  font-size: 1.24rem;
+  line-height: 1.18;
+  overflow-wrap: break-word;
+}
+
+.tutorial-modal-body {
+  padding: 20px 24px 22px;
+  gap: 16px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  min-width: 0;
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+}
+
+.tutorial-board-stage,
+.tutorial-static-stage {
+  margin-block: auto;
+}
+
+/* Steps 2 & 3: Interactive Board + Clean Editorial Copy (Zero Fake Buttons!) */
+.tutorial-board-stage {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 28px;
+  align-items: center;
+  min-width: 0;
+}
+
+.tutorial-board-col {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  min-width: 0;
+}
+
+.tutorial-board-badge-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  min-height: 22px;
+}
+
+/* Pure inline text status label (zero pill/button chrome!) */
+.tutorial-status-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  line-height: 1.2;
+  max-width: 100%;
+}
+
+.tutorial-status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  flex-shrink: 0;
+  background: currentColor;
+}
+
+.tutorial-status-label.is-neutral {
+  color: var(--text-sub);
+}
+
+.tutorial-status-label.is-crimson {
+  color: #eb8a8a;
+}
+
+.tutorial-status-label.is-turn,
+.tutorial-status-label.is-stagger {
+  color: var(--gold-bright);
+}
+
+.tutorial-status-label.is-gold,
+.tutorial-status-label.is-riposte {
+  color: #f8e2a6;
+}
+
+/* Pure inline telemetry counter (zero pill/button chrome!) */
+.tutorial-hourglass-counter {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-family: var(--font-mono);
+  font-size: 0.71rem;
+  font-weight: 600;
+  color: #f0cf8c;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.tutorial-hourglass-counter.is-spent {
+  color: var(--text-dim);
+}
+
+.tutorial-pill-icon {
+  width: 12px;
+  height: 12px;
+  flex-shrink: 0;
+}
+
+.tutorial-board-frame {
+  position: relative;
+  width: clamp(320px, min(46vw, calc(100dvh - 240px)), 480px);
+  aspect-ratio: 1;
+  border-radius: 11px;
+  padding: 5px;
+  border: 1.5px solid var(--border-subtle);
+  background: linear-gradient(180deg, #16161d 0%, #0e0e13 100%);
+  box-shadow: inset 0 1px 0 var(--border-hairline), 0 8px 20px rgba(0, 0, 0, 0.45);
+  transition: border-color 0.15s ease;
+}
+
+/* Clear active-board visual cue whenever the player should tap/drag a piece */
+.tutorial-board-frame.is-interactive {
+  border-color: var(--gold-bright);
+  box-shadow: 0 0 0 1px rgba(216, 162, 62, 0.32), 0 8px 20px rgba(0, 0, 0, 0.45);
+}
+
+.tutorial-board-frame.is-blunder-prompt {
+  border-color: rgba(217, 72, 72, 0.85);
+  box-shadow: 0 0 0 1px rgba(217, 72, 72, 0.3), 0 8px 20px rgba(0, 0, 0, 0.45);
+}
+
+/* Static cached SVG guide overlay (zero animated SVG children -> GPU opacity breath only!) */
+.tutorial-guide-svg {
+  position: absolute;
+  inset: 5px;
+  width: calc(100% - 10px);
+  height: calc(100% - 10px);
+  pointer-events: none;
+  z-index: 4;
+  overflow: visible;
+  contain: layout style paint;
+}
+
+.tutorial-guide-svg:not(.hidden) {
+  animation: tgSvgBreathe 1.4s ease-in-out 10;
+}
+
+@keyframes tgSvgBreathe {
+  0%, 100% {
+    opacity: 0.78;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+.tg-group.is-gold {
+  color: #f0c45c;
+}
+
+.tg-group.is-crimson {
+  color: #ef5858;
+}
+
+.tg-origin-ring {
+  fill: rgba(240, 196, 92, 0.14);
+  stroke: currentColor;
+  stroke-width: 7;
+}
+
+.tg-group.is-crimson .tg-origin-ring {
+  fill: rgba(239, 88, 88, 0.16);
+}
+
+.tg-target-ring {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 6.5;
+  stroke-dasharray: 16 10;
+}
+
+.tg-target-ring.is-capture {
+  fill: rgba(240, 196, 92, 0.18);
+  stroke-width: 8;
+  stroke-dasharray: none;
+}
+
+.tg-track {
+  stroke: rgba(10, 10, 14, 0.56);
+  stroke-width: 18;
+  stroke-linecap: round;
+}
+
+.tg-flow {
+  stroke: currentColor;
+  stroke-width: 11;
+  stroke-linecap: round;
+  opacity: 0.84;
+}
+
+.tg-head {
+  fill: currentColor;
+  stroke: rgba(10, 10, 14, 0.65);
+  stroke-width: 3;
+  stroke-linejoin: round;
+}
+
+/* Pure HTML GPU-composited gliding bead (zero SVG re-rasterization, locked 60/120fps) */
+.tutorial-guide-bead-layer {
+  position: absolute;
+  inset: 5px;
+  pointer-events: none;
+  z-index: 4;
+  overflow: hidden;
+  contain: layout style paint;
+}
+
+.tutorial-guide-bead {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 12.5%;
+  height: 12.5%;
+  display: grid;
+  place-items: center;
+  will-change: transform, opacity;
+}
+
+.tutorial-guide-bead::after {
+  content: '';
+  width: 30%;
+  height: 30%;
+  border-radius: 50%;
+  background: #fff8e1;
+  border: 2.5px solid #f0c45c;
+}
+
+.tutorial-guide-bead-layer[data-guide-kind="crimson"] .tutorial-guide-bead::after {
+  background: #ffe8e8;
+  border-color: #ef5858;
+}
+
+/* Dramatic non-blocking golden STAGGERED overlay flash across the board on Step 3 (GPU-only) */
+.tutorial-stagger-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  border-radius: inherit;
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(8, 7, 5, 0.44);
+  opacity: 0;
+  contain: layout style paint;
+}
+
+.tutorial-stagger-overlay.is-playing {
+  will-change: opacity, transform;
+  animation: tutorialStaggerFlash 1.05s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.tutorial-stagger-band {
+  width: 100%;
+  padding: 15px 14px;
+  text-align: center;
+  background: linear-gradient(
+    to bottom,
+    transparent 0%,
+    rgba(16, 13, 8, 0.92) 20%,
+    rgba(18, 14, 8, 0.96) 50%,
+    rgba(16, 13, 8, 0.92) 80%,
+    transparent 100%
+  );
+  border-top: 1px solid rgba(232, 188, 92, 0.65);
+  border-bottom: 1px solid rgba(232, 188, 92, 0.65);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+}
+
+.tutorial-stagger-title {
+  font-family: var(--font-serif);
+  font-size: clamp(1.35rem, 4.4vw, 2.2rem);
+  font-weight: 500;
+  letter-spacing: 0.18em;
+  padding-left: 0.18em;
+  text-transform: uppercase;
+  color: var(--gold-bright);
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.9);
+}
+
+.tutorial-stagger-sub {
+  font-family: var(--font-mono);
+  font-size: clamp(0.7rem, 2vw, 0.84rem);
+  font-weight: 600;
+  color: var(--gold-pale);
+}
+
+@keyframes tutorialStaggerFlash {
+  0% {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+  16% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  72% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.01);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tutorial-blunder-splash:not(.hidden),
+  .tutorial-blunder-splash:not(.hidden) .tutorial-splash-title,
+  .tutorial-stagger-overlay.is-playing,
+  .tutorial-guide-svg:not(.hidden),
+  .tutorial-pm-panel .tutorial-pm-rollback::after,
+  .tutorial-foresight-btn::after {
+    animation: none;
+  }
+}
+
+.tutorial-mini-board {
+  width: 100%;
+  height: 100%;
+  border-radius: 6px;
+  overflow: hidden;
+  position: relative;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* Drop 22 per-piece SVG drop-shadow filters inside the top-layer dialog for silky 60fps */
+.tutorial-mini-board .piece-svg {
+  filter: none;
+}
+
+.tutorial-mini-board .sb-grid {
+  touch-action: none;
+}
+
+.tutorial-mini-board:focus-visible {
+  outline: 2px solid rgba(216, 162, 62, 0.72);
+  outline-offset: -2px;
+}
+
+.tutorial-mini-board .sb-coord {
+  font-size: 0.58rem;
+}
+
+.tutorial-interactive-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+/* Single punchy visual-first action line (replaces multi-paragraph walls of text) */
+.tutorial-action-prompt {
+  margin: 0;
+  padding: 4px 0 4px 13px;
+  border-left: 3px solid var(--gold-bright);
+  font-family: var(--font-serif);
+  font-size: 1.24rem;
+  font-weight: 500;
+  line-height: 1.28;
+  color: var(--text-main);
+}
+
+.tutorial-action-prompt.is-neutral {
+  border-left-color: var(--border-strong);
+  color: var(--text-sub);
+}
+
+.tutorial-action-prompt.is-crimson {
+  border-left-color: #ef5858;
+}
+
+.tutorial-action-prompt.is-success {
+  border-left-color: var(--gold-bright);
+  color: #f8e8be;
+}
+
+.tutorial-live-banner {
+  width: 100%;
+  justify-content: flex-start;
+  animation: none;
+}
+
+/* Authentic compact Post-Mortem panel inside Step 2 (isolated from main-app mobile grids) */
+.tutorial-pm-panel {
+  flex: 0 0 auto;
+  width: 100%;
+  min-width: 0;
+  padding: 11px 13px;
+  gap: 9px;
+  box-shadow: inset 0 1px 0 var(--border-hairline), 0 8px 22px rgba(0, 0, 0, 0.42);
+}
+
+.tutorial-pm-panel .pm-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: nowrap;
+  gap: 8px;
+}
+
+.tutorial-pm-panel .pm-title-tools {
+  display: inline-flex;
+  flex-basis: auto;
+  margin-left: auto;
+}
+
+.tutorial-pm-controls-row {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.tutorial-pm-panel .pm-chips {
+  flex: 0 0 auto;
+  display: flex;
+  flex-wrap: wrap;
+  min-height: 0;
+  padding: 0;
+  gap: 6px;
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  overflow: visible;
+}
+
+.tutorial-pm-panel .pm-chip {
+  width: auto;
+  height: auto;
+  min-height: 27px;
+  padding: 4px 10px;
+}
+
+.tutorial-pm-panel .pm-actions {
+  display: flex;
+  flex-wrap: wrap;
+  margin-top: 0;
+  padding-top: 0;
+  border-top: none;
+}
+
+.tutorial-pm-panel .tutorial-pm-rollback {
+  position: relative;
+  width: auto;
+  padding: 9px 16px;
+  font-size: 0.82rem;
+  white-space: nowrap;
+  overflow: visible;
+}
+
+/* Subtle borderless inner color glow breathing (GPU opacity-only, finite cycles) */
+.tutorial-pm-panel .tutorial-pm-rollback::after,
+.tutorial-foresight-btn::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  border: none;
+  pointer-events: none;
+  opacity: 0;
+  animation: tutorialBtnColorPulse 1.9s ease-in-out 5;
+}
+
+.tutorial-pm-panel .tutorial-pm-rollback::after {
+  background: rgba(255, 224, 152, 0.22);
+}
+
+.tutorial-foresight-btn::after {
+  background: rgba(154, 210, 248, 0.22);
+}
+
+@keyframes tutorialBtnColorPulse {
+  0%, 100% {
+    opacity: 0;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+.tutorial-pm-panel .tutorial-pm-rollback:focus-visible {
+  box-shadow: 0 0 0 2px rgba(223, 192, 122, 0.65), 0 4px 14px rgba(0, 0, 0, 0.42);
+  outline: none;
+}
+
+/* Editorial non-button text callouts (thin left bar, transparent background) */
+.tutorial-editorial-callout {
+  margin: 0;
+  padding: 3px 0 3px 13px;
+  border-left: 2px solid var(--border-strong);
+  font-size: 0.95rem;
+  line-height: 1.52;
+  color: var(--text-main);
+}
+
+.tutorial-editorial-callout.is-turn {
+  border-left-color: var(--gold-bright);
+  color: var(--text-main);
+}
+
+.tutorial-editorial-callout.is-crimson {
+  border-left-color: #d94848;
+  color: var(--text-main);
+}
+
+/* Authentic ice-blue Foresight hint callout (matching real-game .foresight-banner) */
+.tutorial-editorial-callout.is-hint {
+  border-left: 3px solid #96c8ec;
+  color: #dcebf7;
+  font-size: 0.84rem;
+}
+
+.tutorial-editorial-callout.is-hint strong {
+  color: #a4d2f4;
+}
+
+.tutorial-editorial-callout.is-nudge {
+  border-left-color: #d8963e;
+  color: #f4d39c;
+  font-size: 0.82rem;
+}
+
+.tutorial-editorial-callout.is-success {
+  border-left-color: var(--gold-bright);
+  color: #f8e8be;
+}
+
+/* Unmistakable Clickable Buttons ONLY */
+.tutorial-action-btn {
+  appearance: none;
+  -webkit-appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  align-self: flex-start;
+  padding: 12px 20px;
+  border-radius: 9px;
+  font-family: var(--font-mono);
+  font-size: 0.88rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease, transform 0.1s ease;
+}
+
+.tutorial-action-btn:active {
+  transform: translateY(1px);
+}
+
+.tutorial-btn-icon {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+}
+
+/* Authentic ice-blue Foresight button (matching real-game .btn-foresight) */
+.tutorial-foresight-btn {
+  position: relative;
+  color: #cfe4f5;
+  border: 1px solid rgba(132, 182, 220, 0.44);
+  background: linear-gradient(90deg, rgba(122, 174, 214, 0.16), rgba(20, 24, 32, 0.94) 50%, rgba(122, 174, 214, 0.16));
+  box-shadow: inset 0 1px 0 rgba(212, 234, 250, 0.14), 0 3px 10px rgba(0, 0, 0, 0.36);
+}
+
+.tutorial-foresight-btn:hover {
+  border-color: rgba(154, 204, 240, 0.7);
+  background: linear-gradient(90deg, rgba(122, 174, 214, 0.26), rgba(24, 30, 40, 0.96) 50%, rgba(122, 174, 214, 0.26));
+  color: #e6f3fd;
+}
+
+.tutorial-foresight-btn:focus-visible {
+  border-color: #96c8ec;
+  background: linear-gradient(90deg, rgba(122, 174, 214, 0.26), rgba(24, 30, 40, 0.96) 50%, rgba(122, 174, 214, 0.26));
+  color: #e6f3fd;
+  box-shadow: 0 0 0 2px rgba(150, 200, 236, 0.6), 0 3px 10px rgba(0, 0, 0, 0.36);
+  outline: none;
+}
+
+/* Step 1: Deliberate Welcome Lead-In */
+.tutorial-welcome {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 13px;
+  padding: 10px 8px 6px;
+}
+
+.tutorial-welcome-kicker {
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--gold-bright);
+}
+
+.tutorial-welcome-title {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: 1.66rem;
+  font-weight: 500;
+  color: var(--text-main);
+  letter-spacing: 0.025em;
+  line-height: 1.2;
+}
+
+.tutorial-welcome-lead {
+  margin: 0;
+  max-width: 580px;
+  font-size: 0.96rem;
+  line-height: 1.48;
+  color: var(--text-sub);
+}
+
+.tutorial-welcome-list {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+  width: min(100%, 580px);
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+  text-align: left;
+}
+
+.tutorial-welcome-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+  font-size: 0.93rem;
+  line-height: 1.45;
+  color: var(--text-main);
+}
+
+.tutorial-welcome-num {
+  width: 20px;
+  height: 20px;
+  border-radius: 999px;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: var(--gold-pale);
+  border: 1px solid var(--gold-border);
+  background: rgba(198, 156, 78, 0.14);
+  margin-top: 1px;
+}
+
+/* Step 4: Flat Vitality Strip + Direct Launch Buttons (Zero Fake Cards!) */
+.tutorial-static-stage {
+  min-width: 0;
+}
+
+.tutorial-finale-stage {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+.tutorial-vitality-strip {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 2px 0 12px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.tutorial-section-heading {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 0.71rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--gold-pale);
+}
+
+.tutorial-vitality-stages {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.tutorial-vit-stage {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.tutorial-vit-label {
+  font-family: var(--font-mono);
+  font-size: 0.67rem;
+  font-weight: 600;
+  color: var(--text-sub);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tutorial-vit-stage.is-full .tutorial-vit-label {
+  color: var(--gold-pale);
+}
+
+.tutorial-vit-stage.is-critical .tutorial-vit-label {
+  color: #f3a6a6;
+}
+
+.tutorial-vit-bar {
+  width: 100%;
+  height: 7px;
+  border-radius: 4px;
+  background: var(--bg-inset);
+  border: 1px solid rgba(198, 156, 78, 0.24);
+  overflow: hidden;
+}
+
+.tutorial-vit-stage.is-critical .tutorial-vit-bar {
+  border-color: rgba(217, 72, 72, 0.56);
+}
+
+.tutorial-vit-fill {
+  display: block;
+  height: 100%;
+  border-radius: 2px;
+}
+
+.tutorial-vit-fill.is-full {
+  width: 100%;
+  background: linear-gradient(90deg, var(--crimson-deep) 0%, var(--crimson-mid) 56%, var(--crimson-bright) 100%);
+  box-shadow: 0 0 8px rgba(198, 156, 78, 0.28);
+}
+
+.tutorial-vit-fill.is-wounded {
+  width: 54%;
+  background: linear-gradient(90deg, #561314 0%, var(--crimson) 100%);
+}
+
+.tutorial-vit-fill.is-critical {
+  width: 18%;
+  background: linear-gradient(90deg, var(--crimson-deep) 0%, var(--crimson-bright) 100%);
+}
+
+.tutorial-vit-desc {
+  margin: 0;
+  font-size: 0.9rem;
+  line-height: 1.48;
+  color: var(--text-sub);
+}
+
+.tutorial-launch-section {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.tutorial-choose-heading {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: 1.32rem;
+  font-weight: 500;
+  color: var(--text-main);
+  letter-spacing: 0.02em;
+}
+
+.tutorial-launch-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  min-width: 0;
+}
+
+.tutorial-launch-btn {
+  appearance: none;
+  -webkit-appearance: none;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 7px;
+  padding: 18px 18px;
+  border-radius: 11px;
+  text-align: left;
+  cursor: pointer;
+  color: var(--text-main);
+  border: 1px solid var(--border-strong);
+  background: linear-gradient(180deg, #252530 0%, #17171f 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 4px 14px rgba(0, 0, 0, 0.38);
+  transition: border-color 0.16s ease, background 0.16s ease, transform 0.12s ease, box-shadow 0.16s ease;
+  min-width: 0;
+}
+
+/* Equal visual weight at rest; distinct mode accents appear on icon/tag & hover */
+.tutorial-launch-btn.is-crypt:hover {
+  border-color: rgba(212, 166, 86, 0.78);
+  background: linear-gradient(180deg, #302a24 0%, #1d1a19 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 236, 196, 0.16), 0 6px 18px rgba(0, 0, 0, 0.48);
+  transform: translateY(-1px);
+}
+
+.tutorial-launch-btn.is-trainer:hover {
+  border-color: rgba(154, 178, 206, 0.74);
+  background: linear-gradient(180deg, #272b37 0%, #191c25 100%);
+  box-shadow: inset 0 1px 0 rgba(218, 232, 255, 0.16), 0 6px 18px rgba(0, 0, 0, 0.48);
+  transform: translateY(-1px);
+}
+
+.tutorial-launch-btn.is-crypt:focus-visible {
+  border-color: var(--gold-bright);
+  box-shadow: 0 0 0 2px rgba(223, 192, 122, 0.58), 0 6px 18px rgba(0, 0, 0, 0.46);
+  outline: none;
+}
+
+.tutorial-launch-btn.is-trainer:focus-visible {
+  border-color: #a9c4e2;
+  box-shadow: 0 0 0 2px rgba(169, 196, 226, 0.56), 0 6px 18px rgba(0, 0, 0, 0.46);
+  outline: none;
+}
+
+.tutorial-launch-btn:active {
+  transform: translateY(1px);
+}
+
+.tutorial-launch-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+}
+
+.tutorial-launch-title-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.tutorial-launch-btn.is-crypt .tutorial-launch-title-group,
+.tutorial-launch-btn.is-crypt .tutorial-launch-tag,
+.tutorial-launch-btn.is-crypt .tutorial-launch-arrow {
+  color: #e4c17a;
+}
+
+.tutorial-launch-btn.is-trainer .tutorial-launch-title-group,
+.tutorial-launch-btn.is-trainer .tutorial-launch-tag,
+.tutorial-launch-btn.is-trainer .tutorial-launch-arrow {
+  color: #b4c8df;
+}
+
+.tutorial-mode-icon {
+  width: 17px;
+  height: 17px;
+  flex-shrink: 0;
+}
+
+.tutorial-launch-main {
+  font-family: var(--font-mono);
+  font-size: 0.96rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  color: #faf6ec;
+}
+
+.tutorial-launch-arrow {
+  font-family: var(--font-mono);
+  font-size: 1.25rem;
+  font-weight: 700;
+  line-height: 1;
+  flex-shrink: 0;
+}
+
+.tutorial-launch-tag {
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  opacity: 0.9;
+}
+
+.tutorial-launch-desc {
+  font-size: 0.87rem;
+  line-height: 1.44;
+  color: var(--text-sub);
+}
+
+.tutorial-lockup-wrap {
+  display: flex;
+  justify-content: center;
+}
+
+.tutorial-lockup {
+  display: block;
+  width: 172px;
+  height: auto;
+  filter: drop-shadow(0 6px 18px rgba(0, 0, 0, 0.55));
+}
+
+.tutorial-replay-note {
+  margin: 2px 0 0;
+  font-size: 0.75rem;
+  color: var(--text-dim);
+  line-height: 1.38;
+  text-align: center;
+}
+
+.tutorial-replay-note strong {
+  color: var(--text-sub);
+}
+
+/* Footer */
+.tutorial-footer {
+  padding: 11px 18px calc(11px + env(safe-area-inset-bottom, 0px));
+  gap: 10px;
+}
+
+.tutorial-footer-nav {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+
+#btnTutorialNext:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+  filter: saturate(0.45);
+}
+
+/* Mobile Responsive Refinements — Strict Zero-Scroll Fit (390x844, 375x667, 360x640) */
+@media (max-width: 720px) {
+  .tutorial-board-stage,
+  .tutorial-static-stage {
+    margin-block: 0;
+  }
+
+  .tutorial-board-stage {
+    grid-template-columns: minmax(0, 1fr);
+    align-items: start;
+    gap: 8px;
+  }
+
+  .tutorial-board-frame {
+    width: min(100%, 336px, calc(100dvh - 305px));
+    padding: 3px;
+    margin-inline: auto;
+  }
+
+  .tutorial-guide-svg,
+  .tutorial-guide-bead-layer {
+    inset: 3px;
+    width: calc(100% - 6px);
+    height: calc(100% - 6px);
+  }
+
+  .tutorial-launch-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 9px;
+  }
+}
+
+@media (max-width: 540px) {
+  .tutorial-dialog {
+    width: calc(100vw - 12px);
+  }
+
+  .tutorial-dialog .modal-card {
+    max-height: calc(100dvh - 12px - env(safe-area-inset-bottom, 0px));
+  }
+
+  .tutorial-header {
+    padding: 8px 11px;
+  }
+
+  .tutorial-header h2 {
+    font-size: 0.92rem;
+  }
+
+  .tutorial-modal-body {
+    padding: 7px 10px 8px;
+    gap: 6px;
+  }
+
+  .tutorial-board-col {
+    gap: 5px;
+  }
+
+  .tutorial-board-stage,
+  .tutorial-static-stage {
+    margin-block: 0;
+  }
+
+  .tutorial-board-frame {
+    width: min(100%, 316px, calc(100dvh - 295px));
+  }
+
+  .tutorial-interactive-panel {
+    gap: 6px;
+  }
+
+  .tutorial-action-prompt {
+    font-size: 0.94rem;
+    line-height: 1.24;
+    padding: 2px 0 2px 10px;
+  }
+
+  .tutorial-live-banner {
+    padding: 5px 9px;
+    font-size: 0.7rem;
+  }
+
+  .tutorial-pm-panel {
+    padding: 8px 10px;
+    gap: 6px;
+  }
+
+  .tutorial-pm-panel .pm-head {
+    gap: 4px;
+  }
+
+  .tutorial-pm-panel .pm-headline {
+    font-size: 0.78rem;
+    line-height: 1.3;
+  }
+
+  .tutorial-pm-controls-row {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .tutorial-pm-panel .pm-chip {
+    min-height: 25px;
+    padding: 3px 7px;
+    font-size: 0.69rem;
+  }
+
+  .tutorial-pm-panel .tutorial-pm-rollback {
+    width: auto;
+    padding: 6px 11px;
+    font-size: 0.74rem;
+  }
+
+  .tutorial-editorial-callout {
+    font-size: 0.77rem;
+    line-height: 1.32;
+    padding: 2px 0 2px 10px;
+  }
+
+  .tutorial-action-btn {
+    width: 100%;
+    padding: 8px 12px;
+    font-size: 0.8rem;
+  }
+
+  .tutorial-welcome {
+    gap: 9px;
+    padding: 4px 4px 2px;
+  }
+
+  .tutorial-welcome-title {
+    font-size: 1.22rem;
+  }
+
+  .tutorial-welcome-lead,
+  .tutorial-welcome-item {
+    font-size: 0.82rem;
+  }
+
+  .tutorial-welcome-list {
+    gap: 7px;
+  }
+
+  .tutorial-finale-stage {
+    gap: 10px;
+  }
+
+  .tutorial-vitality-strip {
+    gap: 6px;
+    padding-bottom: 9px;
+  }
+
+  .tutorial-choose-heading {
+    font-size: 1.02rem;
+  }
+
+  .tutorial-vit-desc {
+    font-size: 0.76rem;
+    line-height: 1.35;
+  }
+
+  .tutorial-launch-section {
+    gap: 8px;
+  }
+
+  .tutorial-launch-btn {
+    padding: 10px 11px;
+    gap: 4px;
+  }
+
+  .tutorial-launch-main {
+    font-size: 0.84rem;
+  }
+
+  .tutorial-launch-desc {
+    font-size: 0.75rem;
+    line-height: 1.34;
+  }
+
+  .tutorial-lockup {
+    width: 104px;
+  }
+
+  .tutorial-replay-note {
+    font-size: 0.7rem;
+  }
+
+  .tutorial-footer {
+    padding: 7px 11px calc(7px + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+@media (max-height: 700px) and (max-width: 720px) {
+  .tutorial-board-frame {
+    width: min(100%, 280px, calc(100dvh - 300px));
+  }
+
+  .tutorial-lockup {
+    width: 88px;
+  }
+}
+
+
+/* Authentic YOU FELL blunder splash preview inside tutorial Step 2 (zero infinite animation) */
+.tutorial-blunder-splash {
+  appearance: none;
+  -webkit-appearance: none;
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  border: none;
+  padding: 0;
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(6, 6, 9, 0.82);
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  contain: layout style paint;
+}
+
+.tutorial-blunder-splash:not(.hidden) {
+  will-change: opacity;
+  animation: overlayFadeIn 0.36s ease forwards;
+}
+
+.tutorial-blunder-splash:focus-visible {
+  outline: 2px solid var(--crimson-border-strong);
+  outline-offset: -3px;
+}
+
+.tutorial-splash-band {
+  width: 100%;
+  padding: 36px 20px 32px;
+  text-align: center;
+  background: linear-gradient(
+    to bottom,
+    transparent 0%,
+    rgba(9, 9, 12, 0.92) 16%,
+    rgba(9, 9, 12, 0.97) 50%,
+    rgba(9, 9, 12, 0.92) 84%,
+    transparent 100%
+  );
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
+.tutorial-splash-band::before,
+.tutorial-splash-band::after {
+  content: '';
+  display: block;
+  width: min(440px, 78%);
+  height: 1px;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    var(--crimson-border-strong) 35%,
+    var(--crimson-border-strong) 65%,
+    transparent
+  );
+  opacity: 0.78;
+}
+
+.tutorial-splash-title {
+  font-family: var(--font-serif);
+  font-weight: 400;
+  font-size: clamp(2.1rem, 6.2vw, 3.6rem);
+  letter-spacing: 0.2em;
+  line-height: 1.06;
+  text-transform: uppercase;
+  padding-left: 0.2em;
+  color: var(--crimson-bright);
+  text-shadow: 0 2px 14px rgba(0, 0, 0, 0.92);
+}
+
+.tutorial-blunder-splash:not(.hidden) .tutorial-splash-title {
+  will-change: opacity, transform;
+  animation: tutorialSplashReveal 0.6s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes tutorialSplashReveal {
+  from {
+    opacity: 0;
+    transform: scale(0.94);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.tutorial-splash-diagnosis {
+  font-family: var(--font-mono);
+  font-size: clamp(0.8rem, 2.2vw, 0.96rem);
+  font-weight: 600;
+  color: var(--text-main);
+  max-width: 460px;
+}
+
+.tutorial-splash-prompt {
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  letter-spacing: 0.06em;
+  color: var(--gold-pale);
+  opacity: 0.88;
+}

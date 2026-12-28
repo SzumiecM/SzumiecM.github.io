@@ -7,7 +7,7 @@
  */
 
 import { Chess, START_FEN } from './chess.js?v=1';
-import { SoulsBoard } from './board.js?v=56';
+import { SoulsBoard } from './board.js?v=59';
 import { SoulsAudio } from './audio.js?v=8';
 import { computeBossMoveTags } from './maia.js?v=8';
 import { evalForColor, evalWinProb, detectBlunder } from './judge.js?v=9';
@@ -24,8 +24,9 @@ import {
   CryptMapView,
   buildCryptEncounterConfig,
   applyCryptVictoryProgression
-} from './campaign/map-view.js?v=33';
-import { GrimoireModal } from './campaign/grimoire-ui.js?v=2';
+} from './campaign/map-view.js?v=36';
+import { GrimoireModal } from './campaign/grimoire-ui.js?v=5';
+import { TutorialModal } from './campaign/tutorial-ui.js?v=13';
 import {
   hasEquippedRelic,
   normalizeEquippedRelics,
@@ -41,7 +42,7 @@ import {
   generateThreeOmensCandidates,
   isPureCryptVictory,
   createRelicIconSvg
-} from './campaign/loadout-ui.js?v=19';
+} from './campaign/loadout-ui.js?v=22';
 import {
   recordCompletedGame,
   buildMimicCounterPlan
@@ -54,7 +55,7 @@ import {
   renderAppearanceSection,
   renderAppearancePickerPopup,
   renderAchievementsSection
-} from './campaign/trophies-ui.js?v=11';
+} from './campaign/trophies-ui.js?v=14';
 import {
   analyzeBlunder,
   analyzeMissedWin,
@@ -65,7 +66,7 @@ import {
   evaluateRiposteEarned,
   hasImmediateTacticalRefutation,
   formatGameSummaryForClipboard
-} from './explainer.js?v=53';
+} from './explainer.js?v=56';
 import {
   BOSS_ROSTER,
   BOSS_STYLE_IDS,
@@ -81,7 +82,7 @@ import {
   pluralPl,
   pluralEn,
   applyDomTranslations
-} from './i18n.js?v=51';
+} from './i18n.js?v=54';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -232,6 +233,8 @@ function pickEmergencyLocalMove(chess) {
 
 class ChesscryptApp {
   constructor() {
+    this._isVirginVisit = this._detectVirginVisit();
+
     this.chess = new Chess();
     this.audio = new SoulsAudio();
     this.saveStore = new SaveStore();
@@ -347,6 +350,13 @@ class ChesscryptApp {
       isInCryptBattle: () => this._isInCryptBattle(),
       onSparScroll: (scroll) => this.startTrainerScrollSpar(scroll?.id)
     });
+    this.tutorialModal = new TutorialModal(this.dom.tutorialModal, {
+      onComplete: (outcome) => this._handleTutorialComplete(outcome),
+      isInCryptBattle: () =>
+        this._isInCryptBattle() ||
+        Boolean(this.campaignState?.activeCryptRun && !this.campaignState.activeCryptRun.pausedOnMap),
+      onPlayCue: (cue) => this._playAudio(cue)
+    });
 
     this._bindUi();
     this.achievementBus.onUnlock((event) => {
@@ -383,7 +393,99 @@ class ChesscryptApp {
     if (this.prefs.coffeeThanksPending && !document.hidden) {
       this._flushPendingCoffeeThanks();
     }
+    if (this._isVirginVisit && !this.prefs.tutorialSeen && this.tutorialModal) {
+      this.tutorialModal.open();
+    }
     this._bootEngines();
+  }
+
+  _detectVirginVisit() {
+    try {
+      return Object.values(STORAGE_KEYS).every((key) => localStorage.getItem(key) === null);
+    } catch {
+      return false;
+    }
+  }
+
+  _openTutorialReplay() {
+    this._stopPostMortemAutoplay();
+    this._closeStylePopover();
+    if (
+      this._isInPlayableArena() &&
+      !this.overlayActive &&
+      !this.postMortem &&
+      !this.chess.isGameOver()
+    ) {
+      let rolledBackUnjudged = false;
+      // Mirror _pauseTrainerForModeSwitch(): if opened during the 150-300ms Stockfish
+      // Blunder Judge window, roll back the unjudged ply so blunder detection cannot be bypassed.
+      if (this._awaitingPlayerMoveJudge) {
+        this._awaitingPlayerMoveJudge = false;
+        const activeColor = this._getActivePlayerColor();
+        if (this.chess.turn !== activeColor && this.chess.history.length > 0) {
+          this.chess.undo();
+          rolledBackUnjudged = true;
+        }
+      }
+      const hadPendingForesight = Boolean(this._foresightPending);
+      if (hadPendingForesight) {
+        this._foresightReqId++;
+        this._foresightPending = false;
+      }
+      if (rolledBackUnjudged || this.chess.turn !== this._getActivePlayerColor()) {
+        this.turnToken++;
+        this._clearPendingBossDelay();
+        this._foresightReqId++;
+        this._foresightPending = false;
+        this.engine.cancelAll();
+      }
+      if (rolledBackUnjudged) {
+        this.baselineFen = null;
+        this.baselinePromise = null;
+        this._syncBoard();
+        this.board?.setInteractive?.(true);
+        this._renderStats();
+        this._updateTurnUi(false);
+      } else if (hadPendingForesight) {
+        this._renderForesightButton();
+      }
+    }
+    this.tutorialModal?.open();
+  }
+
+  _handleTutorialComplete({ targetMode = null } = {}) {
+    if (!this.prefs.tutorialSeen) {
+      this.prefs.tutorialSeen = true;
+      this._savePrefs();
+    }
+    const switchedToCrypt = targetMode === 'crypt' && this.activeMode !== 'crypt';
+    const switchedToTrainer = targetMode === 'trainer' && this.activeMode !== 'trainer';
+    const switchedMode = switchedToCrypt || switchedToTrainer;
+
+    if (targetMode === 'crypt') {
+      const focusStart = !this.campaignState?.nodeMastery?.hollow_pawn?.slain;
+      const mapOpts = focusStart
+        ? { cryptSectorId: 'outer_nave', cryptFocusNodeId: 'hollow_pawn' }
+        : {};
+      if (switchedToCrypt) {
+        this._setActiveMode('crypt', mapOpts);
+      } else if (!this._isInCryptBattle() && focusStart) {
+        this._renderCryptMap({ sectorId: 'outer_nave', focusNodeId: 'hollow_pawn' });
+      }
+    } else if (switchedToTrainer) {
+      this._setActiveMode('trainer');
+    }
+
+    if (
+      !switchedMode &&
+      this._isInPlayableArena() &&
+      !this.overlayActive &&
+      !this.postMortem &&
+      !this.chess.isGameOver() &&
+      this.chess.turn !== this._getActivePlayerColor()
+    ) {
+      this._triggerBossTurn();
+    }
   }
 
   _registerServiceWorker() {
@@ -554,6 +656,7 @@ class ChesscryptApp {
       toggleBossStyles: id('toggleBossStyles'),
       languageControl: id('languageControl'),
       helpLangControl: id('helpLangControl'),
+      tutorialLangControl: id('tutorialLangControl'),
       displayModeControl: id('displayModeControl'),
       displayModeHint: id('displayModeHint'),
       toggleThreat: id('toggleThreat'),
@@ -580,9 +683,12 @@ class ChesscryptApp {
       saveBackupStatus: id('saveBackupStatus'),
       helpModal: id('helpModal'),
       grimoireModal: id('grimoireModal'),
+      tutorialModal: id('tutorialModal'),
       btnCloseHelpX: id('btnCloseHelpX'),
       btnCloseHelp: id('btnCloseHelp'),
       btnHelpOpenSettings: id('btnHelpOpenSettings'),
+      btnHelpOpenTutorial: id('btnHelpOpenTutorial'),
+      btnSettingsOpenTutorial: id('btnSettingsOpenTutorial'),
       bossModal: id('bossModal'),
       btnCloseBossX: id('btnCloseBossX'),
       bossRosterGrid: id('bossRosterGrid'),
@@ -695,7 +801,8 @@ class ChesscryptApp {
         : 0,
       totalPlayerMoves: Number.isFinite(Number(raw?.totalPlayerMoves)) && Number(raw.totalPlayerMoves) > 0
         ? Math.floor(Number(raw.totalPlayerMoves))
-        : 0
+        : 0,
+      tutorialSeen: Boolean(raw?.tutorialSeen)
     };
   }
 
@@ -1404,6 +1511,7 @@ class ChesscryptApp {
     this._syncCrestTierUi();
     this._renderCryptMap({ sectorId: this.cryptMapView?.sectorId || null });
     this.grimoireModal?.refresh();
+    this.tutorialModal?.refresh();
     this._syncGrimoireSparBanner();
     if (this.dreadBellActive && this.dom.bossStaggerBanner && !this.dom.bossStaggerBanner.classList.contains('hidden')) {
       this._renderAlertBannerContent('dread_bell');
@@ -1427,7 +1535,7 @@ class ChesscryptApp {
     this._syncFullscreenUi();
     this.dom.toggleThreat.checked = Boolean(this.prefs.showThreat);
 
-    for (const ctrl of [this.dom.languageControl, this.dom.helpLangControl]) {
+    for (const ctrl of [this.dom.languageControl, this.dom.helpLangControl, this.dom.tutorialLangControl]) {
       if (!ctrl) continue;
       for (const btn of ctrl.querySelectorAll('.seg-btn')) {
         const active = btn.dataset.locale === this.prefs.locale;
@@ -2410,7 +2518,7 @@ class ChesscryptApp {
       this.dom.btnDismissCoffee.addEventListener('click', () => this._handleDismissCoffee());
     }
 
-    for (const ctrl of [this.dom.languageControl, this.dom.helpLangControl]) {
+    for (const ctrl of [this.dom.languageControl, this.dom.helpLangControl, this.dom.tutorialLangControl]) {
       if (!ctrl) continue;
       ctrl.addEventListener('click', (e) => {
         const btn = e.target.closest('.seg-btn');
@@ -2753,6 +2861,18 @@ class ChesscryptApp {
         openSettings();
       });
     }
+    if (this.dom.btnHelpOpenTutorial) {
+      this.dom.btnHelpOpenTutorial.addEventListener('click', () => {
+        closeHelp();
+        this._openTutorialReplay();
+      });
+    }
+    if (this.dom.btnSettingsOpenTutorial) {
+      this.dom.btnSettingsOpenTutorial.addEventListener('click', () => {
+        closeSettings();
+        this._openTutorialReplay();
+      });
+    }
     if (this.dom.helpModal) {
       this.dom.helpModal.addEventListener('click', (e) => {
         if (e.target === this.dom.helpModal) closeHelp();
@@ -2887,7 +3007,7 @@ class ChesscryptApp {
 
     // Keyboard shortcuts
     window.addEventListener('keydown', (e) => {
-      if (e.repeat || this.dom.settingsModal.open || this.dom.helpModal?.open || this.dom.bossModal?.open || this.dom.grimoireModal?.open) return;
+      if (e.repeat || this.dom.settingsModal.open || this.dom.helpModal?.open || this.dom.bossModal?.open || this.dom.grimoireModal?.open || this.dom.tutorialModal?.open) return;
       const tag = e.target?.tagName;
       if (tag === 'SELECT' || tag === 'INPUT' || tag === 'TEXTAREA') return;
 
@@ -4098,7 +4218,7 @@ class ChesscryptApp {
     this.board?.setInteractive?.(false);
   }
 
-  _applyActiveMode(nextMode, { persist = true, resumeTrainer = true } = {}) {
+  _applyActiveMode(nextMode, { persist = true, resumeTrainer = true, cryptSectorId = null, cryptFocusNodeId = null } = {}) {
     const mode = nextMode === 'crypt' ? 'crypt' : 'trainer';
     const isCrypt = mode === 'crypt';
     this.activeMode = mode;
@@ -4128,7 +4248,7 @@ class ChesscryptApp {
     }
 
     if (isCrypt && !inCryptBattle) {
-      this._renderCryptMap();
+      this._renderCryptMap({ sectorId: cryptSectorId, focusNodeId: cryptFocusNodeId });
     }
 
     if (!isCrypt && resumeTrainer) {
@@ -4160,7 +4280,7 @@ class ChesscryptApp {
     }
   }
 
-  _setActiveMode(nextMode) {
+  _setActiveMode(nextMode, { cryptSectorId = null, cryptFocusNodeId = null } = {}) {
     const mode = nextMode === 'crypt' ? 'crypt' : 'trainer';
     if (mode === this.activeMode) return;
 
@@ -4172,7 +4292,7 @@ class ChesscryptApp {
         return;
       }
       this.cryptEncounter = null;
-      this._applyActiveMode('crypt', { persist: false, resumeTrainer: false });
+      this._applyActiveMode('crypt', { persist: false, resumeTrainer: false, cryptSectorId, cryptFocusNodeId });
       return;
     }
 
@@ -4418,7 +4538,9 @@ class ChesscryptApp {
       } else {
         this.board.setInteractive(false);
         this._syncFooterButtons();
-        this._triggerBossTurn();
+        if (!this.tutorialModal?.isOpen()) {
+          this._triggerBossTurn();
+        }
       }
     }
   }
@@ -7238,6 +7360,7 @@ class ChesscryptApp {
 
   async _triggerBossTurn() {
     if (!this._isInPlayableArena()) return;
+    if (this.tutorialModal?.isOpen()) return;
     if (this.overlayActive || this.postMortem || this.chess.isGameOver()) return;
     const playerColor = this._getActivePlayerColor();
     if (this.chess.turn === playerColor) return;
@@ -7259,6 +7382,7 @@ class ChesscryptApp {
       await this.maiaBootPromise;
       if (
         myToken !== this.turnToken ||
+        this.tutorialModal?.isOpen() ||
         this.overlayActive ||
         this.postMortem ||
         this.chess.isGameOver() ||
@@ -7274,6 +7398,7 @@ class ChesscryptApp {
       await this.judgeBootPromise;
       if (
         myToken !== this.turnToken ||
+        this.tutorialModal?.isOpen() ||
         this.overlayActive ||
         this.postMortem ||
         this.chess.isGameOver() ||
@@ -7320,6 +7445,7 @@ class ChesscryptApp {
 
     if (
       myToken !== this.turnToken ||
+      this.tutorialModal?.isOpen() ||
       this.overlayActive ||
       this.postMortem ||
       this.chess.isGameOver() ||
@@ -7337,6 +7463,7 @@ class ChesscryptApp {
   _scheduleBossMoveCommit(myToken, chosenUci, waitMs) {
     if (
       myToken !== this.turnToken ||
+      this.tutorialModal?.isOpen() ||
       this.overlayActive ||
       this.postMortem ||
       this.chess.isGameOver() ||
@@ -7374,6 +7501,7 @@ class ChesscryptApp {
   _commitBossMove(myToken, chosenUci) {
     if (
       myToken !== this.turnToken ||
+      this.tutorialModal?.isOpen() ||
       this.overlayActive ||
       this.postMortem ||
       this.chess.isGameOver() ||

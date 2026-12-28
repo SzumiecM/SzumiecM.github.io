@@ -9,7 +9,7 @@
  */
 
 import { Chess, START_FEN } from '../chess.js?v=1';
-import { SoulsBoard } from '../board.js?v=56';
+import { SoulsBoard } from '../board.js?v=59';
 import { loc } from '../data/loc.js?v=1';
 import { BOSSES } from '../data/bosses.js?v=4';
 import {
@@ -19,7 +19,7 @@ import {
   getGrimoireScroll,
   isScrollUnlocked
 } from '../data/grimoire.js?v=2';
-import { t, getLocale } from '../i18n.js?v=51';
+import { t, getLocale } from '../i18n.js?v=54';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 

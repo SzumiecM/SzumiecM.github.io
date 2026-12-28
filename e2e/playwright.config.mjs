@@ -61,7 +61,7 @@ export default defineConfig({
     },
     {
       name: 'android-360x640',
-      testMatch: /layout-invariants\.spec\.mjs/,
+      testMatch: /(?:layout-invariants|tutorial)\.spec\.mjs/,
       use: {
         viewport: { width: 360, height: 640 },
         hasTouch: true,
@@ -70,7 +70,7 @@ export default defineConfig({
     },
     {
       name: 'short-mobile-375x667',
-      testMatch: /layout-invariants\.spec\.mjs/,
+      testMatch: /(?:layout-invariants|tutorial)\.spec\.mjs/,
       use: {
         viewport: { width: 375, height: 667 },
         hasTouch: true,

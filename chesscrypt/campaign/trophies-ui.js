@@ -24,7 +24,7 @@ import { SECTORS } from '../data/sectors.js?v=4';
 import { BOSSES } from '../data/bosses.js?v=4';
 import { RELICS, CURSED_SEAL_ORDER } from '../data/relics.js?v=4';
 import { computeCrestTier, evaluateCampaignBadges } from '../adapters/achievement-bus.js?v=7';
-import { t, getLocale } from '../i18n.js?v=51';
+import { t, getLocale } from '../i18n.js?v=54';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const VALID_COSMETIC_SLOTS = new Set(['board', 'pieces', 'aura']);
