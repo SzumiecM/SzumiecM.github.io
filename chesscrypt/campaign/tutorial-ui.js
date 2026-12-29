@@ -1082,13 +1082,24 @@ export class TutorialModal {
     lockupWrap.className = 'tutorial-lockup-wrap';
     lockupWrap.setAttribute('aria-hidden', 'true');
 
-    const img = document.createElement('img');
-    img.className = 'tutorial-lockup';
-    img.src = 'logo-lockup.svg?v=4';
-    img.alt = '';
-    img.width = 148;
-    img.height = 106;
-    lockupWrap.appendChild(img);
+    const lockup = document.createElement('div');
+    lockup.className = 'brand-lockup tutorial-lockup';
+
+    const topOrn = document.createElement('span');
+    topOrn.className = 'brand-lockup-ornament';
+    const diamond = document.createElement('span');
+    diamond.className = 'brand-lockup-diamond';
+    topOrn.appendChild(diamond);
+
+    const wordmark = document.createElement('span');
+    wordmark.className = 'brand-lockup-wordmark';
+    wordmark.textContent = 'Chess Crypt';
+
+    const botOrn = document.createElement('span');
+    botOrn.className = 'brand-lockup-ornament';
+
+    lockup.append(topOrn, wordmark, botOrn);
+    lockupWrap.appendChild(lockup);
 
     const kicker = document.createElement('span');
     kicker.className = 'tutorial-welcome-kicker';

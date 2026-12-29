@@ -18,12 +18,20 @@ import {
 const suite = createSuite('pwa-and-headers');
 
 const PNG_MAGIC = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+const WOFF2_MAGIC = Buffer.from('wOF2', 'ascii');
 
 function assertValidPngFile(absPath, label) {
   assert.ok(existsSync(absPath), `Missing PNG icon: ${label}`);
   const buf = readFileSync(absPath);
   assert.ok(buf.length >= 64, `PNG icon unexpectedly small: ${label}`);
   assert.equal(buf.subarray(0, 8).equals(PNG_MAGIC), true, `Invalid PNG magic bytes in ${label}`);
+}
+
+function assertValidWoff2File(absPath, label) {
+  assert.ok(existsSync(absPath), `Missing WOFF2 font: ${label}`);
+  const buf = readFileSync(absPath);
+  assert.ok(buf.length >= 1024, `WOFF2 font unexpectedly small: ${label}`);
+  assert.equal(buf.subarray(0, 4).equals(WOFF2_MAGIC), true, `Invalid WOFF2 magic bytes in ${label}`);
 }
 
 function createMockCacheBucket() {
@@ -89,6 +97,11 @@ suite.test('manifest.webmanifest is valid JSON with relative URLs and valid PNG 
   }
 
   assertValidPngFile(resolve(CHESSCRYPT_DIR, 'icons/icon-180.png'), 'icons/icon-180.png');
+  assert.ok(existsSync(resolve(CHESSCRYPT_DIR, 'favicon.svg')), 'Missing favicon.svg');
+  assertValidWoff2File(resolve(CHESSCRYPT_DIR, 'fonts/cinzel-v26-latin_latin-ext-regular.woff2'), 'fonts/cinzel-regular.woff2');
+  assertValidWoff2File(resolve(CHESSCRYPT_DIR, 'fonts/cinzel-v26-latin_latin-ext-600.woff2'), 'fonts/cinzel-600.woff2');
+  assertValidWoff2File(resolve(CHESSCRYPT_DIR, 'fonts/cinzel-v26-latin_latin-ext-700.woff2'), 'fonts/cinzel-700.woff2');
+  assert.ok(existsSync(resolve(CHESSCRYPT_DIR, 'fonts/OFL.txt')), 'Missing fonts/OFL.txt license');
 });
 
 suite.test('sw.js behaviorally preserves chesscrypt-maia3-v1, skips .wasm/.onnx/cross-origin/non-GET, and never reloads', async () => {
@@ -205,7 +218,8 @@ suite.test('sw.js behaviorally preserves chesscrypt-maia3-v1, skips .wasm/.onnx/
     ['https://szumiecm.github.io/chesscrypt/app.js?v=78', 'GET'],
     ['https://szumiecm.github.io/chesscrypt/campaign/crypt.css?v=1', 'GET'],
     ['https://szumiecm.github.io/chesscrypt/vendor/stockfish-19-lite-single.js', 'GET'],
-    ['https://szumiecm.github.io/chesscrypt/icons/icon-192.png', 'GET']
+    ['https://szumiecm.github.io/chesscrypt/icons/icon-192.png', 'GET'],
+    ['https://szumiecm.github.io/chesscrypt/fonts/cinzel-v26-latin_latin-ext-600.woff2', 'GET']
   ];
   for (const [url, method] of mustIntercept) {
     assert.equal(
@@ -224,6 +238,7 @@ suite.test('sw.js recursively pre-warms & prune-protects lazy dynamic import() c
   const listeners = new Map();
   const cacheStore = new Map();
   const fetchedUrls = [];
+  const fetchedOpts = new Map();
 
   const mockFiles = new Map([
     [`${BASE}`, `<!doctype html><html><head>
@@ -238,6 +253,9 @@ suite.test('sw.js recursively pre-warms & prune-protects lazy dynamic import() c
     [`${BASE}icons/icon-192.png`, 'png'],
     [`${BASE}icons/icon-512.png`, 'png'],
     [`${BASE}icons/icon-maskable-512.png`, 'png'],
+    [`${BASE}fonts/cinzel-v26-latin_latin-ext-regular.woff2`, 'woff2'],
+    [`${BASE}fonts/cinzel-v26-latin_latin-ext-600.woff2`, 'woff2'],
+    [`${BASE}fonts/cinzel-v26-latin_latin-ext-700.woff2`, 'woff2'],
     [`${BASE}style.css?v=69`, 'body{}'],
     [`${BASE}boot.js?v=5`, '/* boot */'],
     [`${BASE}app.js?v=101`, `
@@ -292,9 +310,10 @@ suite.test('sw.js recursively pre-warms & prune-protects lazy dynamic import() c
     self: selfMock,
     caches: cachesMock,
     URL,
-    fetch: async (url) => {
+    fetch: async (url, opts) => {
       const href = typeof url === 'string' ? url : url?.url;
       fetchedUrls.push(href);
+      fetchedOpts.set(href, opts);
       if (mockFiles.has(href)) {
         return createMockResponse(mockFiles.get(href));
       }
@@ -321,12 +340,30 @@ suite.test('sw.js recursively pre-warms & prune-protects lazy dynamic import() c
     `${BASE}data/tutorial.js?v=8`,
     `${BASE}campaign/grimoire-ui.js?v=7`,
     `${BASE}data/grimoire.js?v=2`,
-    `${BASE}stockfish-worker.js?v=4`
+    `${BASE}stockfish-worker.js?v=4`,
+    `${BASE}fonts/cinzel-v26-latin_latin-ext-regular.woff2`,
+    `${BASE}fonts/cinzel-v26-latin_latin-ext-600.woff2`,
+    `${BASE}fonts/cinzel-v26-latin_latin-ext-700.woff2`
   ];
   for (const href of mustBePrewarmed) {
     assert.ok(
       appCache._entries.has(href),
       `sw.js install BFS must pre-warm lazy/transitive module: ${href}`
+    );
+  }
+
+  // Mutable unversioned PWA icons must bypass HTTP cache during install so in-place icon updates propagate
+  const mustRevalidateIcons = [
+    `${BASE}icons/icon-180.png`,
+    `${BASE}icons/icon-192.png`,
+    `${BASE}icons/icon-512.png`,
+    `${BASE}icons/icon-maskable-512.png`
+  ];
+  for (const href of mustRevalidateIcons) {
+    assert.equal(
+      fetchedOpts.get(href)?.cache,
+      'no-cache',
+      `sw.js install must fetch unversioned icon with cache: 'no-cache': ${href}`
     );
   }
 
@@ -476,6 +513,13 @@ suite.test('_headers sets security headers, no-cache on entrypoints, and non-imm
   assert.ok(
     cryptCssRules.some((r) => /Cache-Control:.*immutable/i.test(r)),
     '/campaign/*.css rule must mark versioned campaign stylesheets immutable'
+  );
+
+  const fontRules = blocks.get('/fonts/*') || [];
+  assert.ok(fontRules.includes('! Cache-Control'), '/fonts/* rule must override inherited Cache-Control');
+  assert.ok(
+    fontRules.some((r) => /Cache-Control:.*immutable/i.test(r)),
+    '/fonts/* rule must mark versioned self-hosted fonts immutable'
   );
 });
 

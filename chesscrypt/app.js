@@ -342,7 +342,7 @@ class ChesscryptApp {
   _ensureTutorialModal() {
     if (this.tutorialModal) return Promise.resolve(this.tutorialModal);
     if (!this._tutorialModalPromise) {
-      this._tutorialModalPromise = import('./campaign/tutorial-ui.js?v=15')
+      this._tutorialModalPromise = import('./campaign/tutorial-ui.js?v=17')
         .then(({ TutorialModal }) => {
           if (!this.tutorialModal) {
             this.tutorialModal = new TutorialModal(this.dom.tutorialModal, {

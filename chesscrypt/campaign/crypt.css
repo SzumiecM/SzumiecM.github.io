@@ -1166,7 +1166,7 @@ html[data-mode="crypt"] #settingsModal .modal-footer {
 }
 
 .cb-lore {
-  font-family: var(--font-serif);
+  font-family: var(--font-prose-serif);
   font-style: italic;
   font-size: 0.9rem;
   line-height: 1.48;
@@ -3814,7 +3814,7 @@ html[data-crest-tier="abyssal"] .board-frame:not(.replay-active) {
 
 @media (min-width: 960px) {
   .rail-center-slot:has(#grimoireSparBanner:not(.hidden)) .rail-lockup {
-    width: 120px;
+    scale: 0.8;
   }
 }
 
@@ -4327,7 +4327,7 @@ html[data-crest-tier="abyssal"] .board-frame:not(.replay-active) {
   margin: 0;
   padding: 4px 0 4px 13px;
   border-left: 3px solid var(--gold-bright);
-  font-family: var(--font-serif);
+  font-family: var(--font-prose-serif);
   font-size: 1.24rem;
   font-weight: 500;
   line-height: 1.28;
@@ -4865,10 +4865,15 @@ html[data-crest-tier="abyssal"] .board-frame:not(.replay-active) {
 }
 
 .tutorial-lockup {
-  display: block;
-  width: 172px;
-  height: auto;
-  filter: drop-shadow(0 6px 18px rgba(0, 0, 0, 0.55));
+  gap: 7px;
+}
+
+.tutorial-lockup .brand-lockup-ornament {
+  width: 176px;
+}
+
+.tutorial-lockup .brand-lockup-wordmark {
+  font-size: 1.24rem;
 }
 
 .tutorial-replay-note {
@@ -5080,7 +5085,17 @@ html[data-crest-tier="abyssal"] .board-frame:not(.replay-active) {
   }
 
   .tutorial-lockup {
-    width: 104px;
+    gap: 5px;
+  }
+
+  .tutorial-lockup .brand-lockup-ornament {
+    width: 146px;
+  }
+
+  .tutorial-lockup .brand-lockup-wordmark {
+    font-size: 1.04rem;
+    letter-spacing: 0.12em;
+    text-indent: 0.12em;
   }
 
   .tutorial-replay-note {
@@ -5097,8 +5112,8 @@ html[data-crest-tier="abyssal"] .board-frame:not(.replay-active) {
     width: min(100%, 280px, calc(100dvh - 300px));
   }
 
-  .tutorial-lockup {
-    width: 88px;
+  .tutorial-lockup .brand-lockup-wordmark {
+    font-size: 0.94rem;
   }
 }
 

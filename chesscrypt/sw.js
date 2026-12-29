@@ -10,7 +10,7 @@
  *      * Network-first (cache fallback offline) for navigation / `./` / `index.html`
  *        and `manifest.webmanifest`.
  *      * Cache-first by exact full URL for same-origin `?v=` versioned `.js`/`.css`/`.svg`
- *        app assets and `./icons/*.png`. Bounded cleanly to avoid unbounded growth.
+ *        app assets, `./icons/*.png`, and `./fonts/*.woff2`. Bounded cleanly to avoid unbounded growth.
  *  - VENDOR_CACHE (`chesscrypt-vendor-v1`):
  *      * Cache-first for lightweight `./vendor/*.js` and `./vendor/*.mjs` glue scripts.
  *      * Network-first (cache fallback offline) for `./vendor/maia3-meta.json`.
@@ -41,7 +41,10 @@ const APP_SHELL_ASSETS = [
   './icons/icon-180.png',
   './icons/icon-192.png',
   './icons/icon-512.png',
-  './icons/icon-maskable-512.png'
+  './icons/icon-maskable-512.png',
+  './fonts/cinzel-v26-latin_latin-ext-regular.woff2',
+  './fonts/cinzel-v26-latin_latin-ext-600.woff2',
+  './fonts/cinzel-v26-latin_latin-ext-700.woff2'
 ];
 
 const VENDOR_GLUE_ASSETS = [
@@ -55,12 +58,21 @@ const LARGE_BINARY_RE = /\.(?:wasm|onnx)$/i;
 const VENDOR_SCRIPT_RE = /\.(?:m?js)$/i;
 const VERSIONED_APP_EXT_RE = /\.(?:js|css|svg)$/i;
 const ICON_PNG_RE = /^icons\/[^/]+\.png$/i;
+const FONT_WOFF2_RE = /^fonts\/[^/]+\.woff2$/i;
 const HTML_VERSIONED_REF_RE = /(?:href|src)="([^"?]+\.(?:js|css|svg)\?v=[^"]+)"/g;
 const ES_IMPORT_VERSIONED_REF_RE = /\b(?:from\s*['"]|import\s*(?:\(\s*)?['"])(\.\.?\/[^'"]+\.js\?v=[^'"]+)['"]/g;
 const WORKER_VERSIONED_REF_RE = /['"]((?:\.\/)?(?:stockfish|maia)-worker\.js\?v=[^'"]+)['"]/g;
 const WORKER_HOST_REL_PATHS = new Set(['judge.js', 'maia.js']);
 const MAX_IMPORT_SCAN_FILES = 120;
-const NO_CACHE_INSTALL_RELS = new Set(['./', './manifest.webmanifest', './vendor/maia3-meta.json']);
+const NO_CACHE_INSTALL_RELS = new Set([
+  './',
+  './manifest.webmanifest',
+  './icons/icon-180.png',
+  './icons/icon-192.png',
+  './icons/icon-512.png',
+  './icons/icon-maskable-512.png',
+  './vendor/maia3-meta.json'
+]);
 
 function resolveInScope(relUrl) {
   const u = new URL(relUrl, SCOPE_URL);
@@ -84,7 +96,7 @@ function isProtectedAppKey(urlStr) {
     rel === '' ||
     rel === 'index.html' ||
     rel === 'manifest.webmanifest' ||
-    (rel !== null && ICON_PNG_RE.test(rel))
+    (rel !== null && (ICON_PNG_RE.test(rel) || FONT_WOFF2_RE.test(rel)))
   );
 }
 
@@ -270,7 +282,7 @@ self.addEventListener('install', (event) => {
       caches.open(VENDOR_CACHE)
     ]);
 
-    // Pre-warm navigation shell + manifest + icons (revalidate mutable entrypoints on GH Pages)
+    // Pre-warm navigation shell + manifest + icons + self-hosted fonts (revalidate mutable entrypoints & unversioned icons)
     const shellResults = await Promise.allSettled(
       APP_SHELL_ASSETS.map(async (rel) => {
         const u = resolveInScope(rel);
@@ -419,8 +431,8 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // 6. PWA raster icons (./icons/*.png) — Cache-first in APP_CACHE
-  if (ICON_PNG_RE.test(relPath)) {
+  // 6. PWA raster icons (./icons/*.png) & self-hosted WOFF2 fonts (./fonts/*.woff2) — Cache-first in APP_CACHE
+  if (ICON_PNG_RE.test(relPath) || FONT_WOFF2_RE.test(relPath)) {
     event.respondWith(cacheFirst(request, APP_CACHE, url.href));
   }
 });
