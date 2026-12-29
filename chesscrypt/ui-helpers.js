@@ -184,17 +184,18 @@ export function createBossIconSvg(elo) {
 export function createLockSvg(className = 'grimoire-lock-icon') {
   const svg = svgEl('svg', {
     class: className,
-    viewBox: '0 0 16 16',
+    viewBox: '0 0 24 24',
     fill: 'none',
     stroke: 'currentColor',
-    'stroke-width': '1.6',
+    'stroke-width': '2',
     'stroke-linecap': 'round',
     'stroke-linejoin': 'round',
     'aria-hidden': 'true'
   });
   svg.append(
-    svgEl('rect', { x: '3.2', y: '7', width: '9.6', height: '7', rx: '1.6' }),
-    svgEl('path', { d: 'M5.2 7V5a2.8 2.8 0 0 1 5.6 0v2' })
+    svgEl('path', { d: 'M5 13a2 2 0 0 1 2 -2h10a2 2 0 0 1 2 2v6a2 2 0 0 1 -2 2h-10a2 2 0 0 1 -2 -2v-6' }),
+    svgEl('path', { d: 'M11 16a1 1 0 1 0 2 0a1 1 0 0 0 -2 0' }),
+    svgEl('path', { d: 'M8 11v-4a4 4 0 1 1 8 0v4' })
   );
   return svg;
 }

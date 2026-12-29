@@ -37,14 +37,14 @@ import {
   normalizeEquippedCursedSeal,
   hasEquippedRelic,
   isPureCryptVictory
-} from './loadout-ui.js?v=23';
-import { buildMimicCounterPlan } from './habit-profiler.js?v=7';
+} from './loadout-ui.js?v=24';
+import { buildMimicCounterPlan } from './habit-profiler.js?v=8';
 import {
   svgEl,
   createPieceEmblemSvg,
   createStyleIconSvg,
   createLockSvg
-} from '../ui-helpers.js?v=1';
+} from '../ui-helpers.js?v=2';
 
 let _grimoireDataMod = null;
 let _grimoireDataPromise = null;
@@ -1000,8 +1000,11 @@ function createGrimoireBookSvg(className = 'cb-grimoire-icon') {
     'aria-hidden': 'true'
   });
   svg.append(
-    svgEl('path', { d: 'M2 5.5A2.5 2.5 0 0 1 4.5 3H11v17H4.5A2.5 2.5 0 0 0 2 22.5z' }),
-    svgEl('path', { d: 'M22 5.5A2.5 2.5 0 0 0 19.5 3H13v17h6.5a2.5 2.5 0 0 1 2.5 2.5z' })
+    svgEl('path', { d: 'M3 19a9 9 0 0 1 9 0a9 9 0 0 1 9 0' }),
+    svgEl('path', { d: 'M3 6a9 9 0 0 1 9 0a9 9 0 0 1 9 0' }),
+    svgEl('path', { d: 'M3 6l0 13' }),
+    svgEl('path', { d: 'M12 6l0 13' }),
+    svgEl('path', { d: 'M21 6l0 13' })
   );
   return svg;
 }
@@ -1394,26 +1397,25 @@ export class CryptMapView {
     const canJump = Boolean(lordSlain && teaserData.id && SECTORS[teaserData.id]);
     el.classList.toggle('is-unsealed', lordSlain);
 
-    const icon = svgEl('svg', {
-      class: 'crypt-teaser-icon',
-      viewBox: '0 0 16 16',
-      fill: 'none',
-      stroke: 'currentColor',
-      'stroke-width': '1.6',
-      'stroke-linecap': 'round',
-      'stroke-linejoin': 'round',
-      'aria-hidden': 'true'
-    });
+    let icon;
     if (lordSlain) {
+      icon = svgEl('svg', {
+        class: 'crypt-teaser-icon',
+        viewBox: '0 0 24 24',
+        fill: 'none',
+        stroke: 'currentColor',
+        'stroke-width': '2',
+        'stroke-linecap': 'round',
+        'stroke-linejoin': 'round',
+        'aria-hidden': 'true'
+      });
       icon.append(
-        svgEl('rect', { x: 3, y: 7.5, width: 10, height: 6.5, rx: 1.5 }),
-        svgEl('path', { d: 'M5.5 7.5V5.2a2.5 2.5 0 0 1 4.8-1' })
+        svgEl('path', { d: 'M5 13a2 2 0 0 1 2 -2h10a2 2 0 0 1 2 2v6a2 2 0 0 1 -2 2h-10a2 2 0 0 1 -2 -2l0 -6' }),
+        svgEl('path', { d: 'M11 16a1 1 0 1 0 2 0a1 1 0 1 0 -2 0' }),
+        svgEl('path', { d: 'M8 11v-5a4 4 0 0 1 8 0' })
       );
     } else {
-      icon.append(
-        svgEl('rect', { x: 3, y: 7.5, width: 10, height: 6.5, rx: 1.5 }),
-        svgEl('path', { d: 'M5.5 7.5V5.2a2.5 2.5 0 0 1 5 0v2.3' })
-      );
+      icon = createLockSvg('crypt-teaser-icon');
     }
 
     const label = document.createElement('span');

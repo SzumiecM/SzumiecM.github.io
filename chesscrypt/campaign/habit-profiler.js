@@ -16,7 +16,7 @@
  * Zero DOM or engine dependencies — 100% pure & unit-testable.
  */
 
-import { normalizeSan } from '../ui-helpers.js?v=1';
+import { normalizeSan } from '../ui-helpers.js?v=2';
 
 export const HABIT_WINDOW_SIZE = 12;
 export const MIN_GAMES_FOR_ADAPTATION = 3;

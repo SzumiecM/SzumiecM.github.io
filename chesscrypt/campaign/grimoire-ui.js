@@ -20,7 +20,7 @@ import {
   isScrollUnlocked
 } from '../data/grimoire.js?v=2';
 import { t, getLocale } from '../i18n.js?v=55';
-import { createLockSvg, normalizeSan, bindDialogDismiss } from '../ui-helpers.js?v=1';
+import { createLockSvg, normalizeSan, bindDialogDismiss } from '../ui-helpers.js?v=2';
 
 /**
  * Play a scroll's SAN moves up to `stepIndex` (`0..scroll.moves.length`) from

@@ -25,7 +25,7 @@ import { BOSSES } from '../data/bosses.js?v=5';
 import { RELICS, CURSED_SEAL_ORDER } from '../data/relics.js?v=4';
 import { computeCrestTier, evaluateCampaignBadges } from '../adapters/achievement-bus.js?v=9';
 import { t, getLocale } from '../i18n.js?v=55';
-import { svgEl, appendHourglassIcon20 } from '../ui-helpers.js?v=1';
+import { svgEl, createLockSvg, appendHourglassIcon20 } from '../ui-helpers.js?v=2';
 
 const VALID_COSMETIC_SLOTS = new Set(['board', 'pieces', 'aura']);
 
@@ -298,25 +298,20 @@ export function createBadgeIconSvg(iconId) {
 }
 
 function createStatusMarkSvg(kind) {
+  if (kind !== 'check') {
+    return createLockSvg('app-tile-mark-svg');
+  }
   const svg = svgEl('svg', {
     class: 'app-tile-mark-svg',
-    viewBox: '0 0 16 16',
+    viewBox: '0 0 24 24',
     fill: 'none',
     stroke: 'currentColor',
-    'stroke-width': '1.8',
+    'stroke-width': '2',
     'stroke-linecap': 'round',
     'stroke-linejoin': 'round',
     'aria-hidden': 'true'
   });
-
-  if (kind === 'check') {
-    svg.append(svgEl('polyline', { points: '3.2 8.4 6.5 11.6 12.8 4.8' }));
-  } else {
-    svg.append(
-      svgEl('rect', { x: 3.5, y: 7.4, width: 9, height: 6, rx: 1.5 }),
-      svgEl('path', { d: 'M5.6 7.4V5.4a2.4 2.4 0 0 1 4.8 0v2' })
-    );
-  }
+  svg.append(svgEl('path', { d: 'M5 12l5 5l10 -10' }));
   return svg;
 }
 

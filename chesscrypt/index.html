@@ -39,27 +39,27 @@
   <link rel="preload" href="fonts/cinzel-v26-latin_latin-ext-600.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="style.css?v=73">
   <link rel="stylesheet" href="campaign/crypt.css?v=25">
-  <link rel="modulepreload" href="app.js?v=103">
+  <link rel="modulepreload" href="app.js?v=104">
   <link rel="modulepreload" href="chess.js?v=2">
   <link rel="modulepreload" href="board.js?v=61">
   <link rel="modulepreload" href="i18n.js?v=55">
-  <link rel="modulepreload" href="ui-helpers.js?v=1">
+  <link rel="modulepreload" href="ui-helpers.js?v=2">
   <link rel="modulepreload" href="audio.js?v=9">
   <link rel="modulepreload" href="maia.js?v=8">
   <link rel="modulepreload" href="judge.js?v=10">
   <link rel="modulepreload" href="adapters/save-store.js?v=8">
   <link rel="modulepreload" href="adapters/achievement-bus.js?v=9">
-  <link rel="modulepreload" href="adapters/engine-adapter.js?v=17">
+  <link rel="modulepreload" href="adapters/engine-adapter.js?v=18">
   <link rel="modulepreload" href="data/loc.js?v=1">
   <link rel="modulepreload" href="data/sectors.js?v=5">
   <link rel="modulepreload" href="data/bosses.js?v=5">
   <link rel="modulepreload" href="data/relics.js?v=4">
   <link rel="modulepreload" href="data/badges.js?v=3">
   <link rel="modulepreload" href="data/cosmetics.js?v=5">
-  <link rel="modulepreload" href="campaign/loadout-ui.js?v=23">
-  <link rel="modulepreload" href="campaign/habit-profiler.js?v=7">
-  <link rel="modulepreload" href="campaign/trophies-ui.js?v=16">
-  <link rel="modulepreload" href="campaign/map-view.js?v=38">
+  <link rel="modulepreload" href="campaign/loadout-ui.js?v=24">
+  <link rel="modulepreload" href="campaign/habit-profiler.js?v=8">
+  <link rel="modulepreload" href="campaign/trophies-ui.js?v=17">
+  <link rel="modulepreload" href="campaign/map-view.js?v=39">
   <script src="boot.js?v=5"></script>
 </head>
 
@@ -90,66 +90,68 @@
         <div class="header-icons">
           <button type="button" id="btnCryptBackMap" class="icon-btn btn-crypt-back-map" title="Return to Crypt Map" aria-label="Return to Crypt Map" data-i18n-title="header.cryptMapTitle" data-i18n-aria="header.cryptMapAria">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21"/>
-              <line x1="9" y1="3" x2="9" y2="18"/>
-              <line x1="15" y1="6" x2="15" y2="21"/>
+              <path d="M3 7l6 -3l6 3l6 -3v13l-6 3l-6 -3l-6 3v-13"/>
+              <path d="M9 4v13"/>
+              <path d="M15 7v13"/>
             </svg>
           </button>
 
           <button type="button" id="btnRestart" class="icon-btn" title="Restart Fight (refills Hourglasses)" aria-label="Restart Fight" data-i18n-title="header.restartTitle" data-i18n-aria="header.restartAria">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/>
-              <path d="M3 3v5h5"/>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M19.933 13.041a8 8 0 1 1 -9.925 -8.788c3.899 -1 7.935 1.007 9.425 4.747"/>
+              <path d="M20 4v5h-5"/>
             </svg>
           </button>
 
           <button type="button" id="btnMute" class="icon-btn" title="Toggle Sound (M)" aria-label="Toggle Sound" aria-pressed="false" data-i18n-title="header.muteTitle" data-i18n-aria="header.muteAria">
-            <svg id="iconSoundOn" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
-              <path d="M15.54 8.46a5 5 0 0 1 0 7.07"/>
-              <path d="M19.07 4.93a10 10 0 0 1 0 14.14"/>
+            <svg id="iconSoundOn" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M15 8a5 5 0 0 1 0 8"/>
+              <path d="M17.7 5a9 9 0 0 1 0 14"/>
+              <path d="M6 15h-2a1 1 0 0 1 -1 -1v-4a1 1 0 0 1 1 -1h2l3.5 -4.5a.8 .8 0 0 1 1.5 .5v14a.8 .8 0 0 1 -1.5 .5l-3.5 -4.5"/>
             </svg>
-            <svg id="iconSoundOff" class="hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
-              <line x1="23" y1="9" x2="17" y2="15"/>
-              <line x1="17" y1="9" x2="23" y2="15"/>
+            <svg id="iconSoundOff" class="hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M6 15h-2a1 1 0 0 1 -1 -1v-4a1 1 0 0 1 1 -1h2l3.5 -4.5a.8 .8 0 0 1 1.5 .5v14a.8 .8 0 0 1 -1.5 .5l-3.5 -4.5"/>
+              <path d="M16 10l4 4m0 -4l-4 4"/>
             </svg>
           </button>
 
           <button type="button" id="btnFullscreen" class="icon-btn hidden" title="Enter Fullscreen" aria-label="Enter Fullscreen" aria-pressed="false">
             <svg id="iconFsEnter" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <polyline points="15 3 21 3 21 9"/>
-              <polyline points="9 21 3 21 3 15"/>
-              <line x1="21" y1="3" x2="14" y2="10"/>
-              <line x1="3" y1="21" x2="10" y2="14"/>
+              <path d="M16 4l4 0l0 4"/>
+              <path d="M14 10l6 -6"/>
+              <path d="M8 20l-4 0l0 -4"/>
+              <path d="M4 20l6 -6"/>
             </svg>
             <svg id="iconFsExit" class="hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <polyline points="4 14 10 14 10 20"/>
-              <polyline points="20 10 14 10 14 4"/>
-              <line x1="14" y1="10" x2="21" y2="3"/>
-              <line x1="3" y1="21" x2="10" y2="14"/>
+              <path d="M18 10h-4v-4"/>
+              <path d="M20 4l-6 6"/>
+              <path d="M6 14h4v4"/>
+              <path d="M10 14l-6 6"/>
             </svg>
           </button>
 
           <button type="button" id="btnGrimoire" class="icon-btn btn-grimoire-toolbar" title="Opening Grimoire" aria-label="Opening Grimoire" data-i18n-title="header.grimoireTitle" data-i18n-aria="header.grimoireAria">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M2 5.5A2.5 2.5 0 0 1 4.5 3H11v17H4.5A2.5 2.5 0 0 0 2 22.5z"/>
-              <path d="M22 5.5A2.5 2.5 0 0 0 19.5 3H13v17h6.5a2.5 2.5 0 0 1 2.5 2.5z"/>
+              <path d="M3 19a9 9 0 0 1 9 0a9 9 0 0 1 9 0"/>
+              <path d="M3 6a9 9 0 0 1 9 0a9 9 0 0 1 9 0"/>
+              <path d="M3 6l0 13"/>
+              <path d="M12 6l0 13"/>
+              <path d="M21 6l0 13"/>
             </svg>
           </button>
 
           <button type="button" id="btnHelp" class="icon-btn" title="How to Play (?)" aria-label="How to Play" data-i18n-title="header.helpTitle" data-i18n-aria="header.helpAria">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <circle cx="12" cy="12" r="10"/>
-              <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/>
-              <line x1="12" y1="17" x2="12.01" y2="17"/>
+              <path d="M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0"/>
+              <path d="M12 17l0 .01"/>
+              <path d="M12 13.5a1.5 1.5 0 0 1 1 -1.5a2.6 2.6 0 1 0 -3 -4"/>
             </svg>
           </button>
 
           <button type="button" id="btnSettings" class="icon-btn" title="Settings &amp; Boss Ledger" aria-label="Settings and Boss Ledger" data-i18n-title="header.settingsTitle" data-i18n-aria="header.settingsAria">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <circle cx="12" cy="12" r="3"/>
-              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M10.325 4.317c.426 -1.756 2.924 -1.756 3.35 0a1.724 1.724 0 0 0 2.573 1.066c1.543 -.94 3.31 .826 2.37 2.37a1.724 1.724 0 0 0 1.065 2.572c1.756 .426 1.756 2.924 0 3.35a1.724 1.724 0 0 0 -1.066 2.573c.94 1.543 -.826 3.31 -2.37 2.37a1.724 1.724 0 0 0 -2.572 1.065c-.426 1.756 -2.924 1.756 -3.35 0a1.724 1.724 0 0 0 -2.573 -1.066c-1.543 .94 -3.31 -.826 -2.37 -2.37a1.724 1.724 0 0 0 -1.065 -2.572c-1.756 -.426 -1.756 -2.924 0 -3.35a1.724 1.724 0 0 0 1.066 -2.573c-.94 -1.543 .826 -3.31 2.37 -2.37c1 .608 2.296 .07 2.572 -1.065"/>
+              <path d="M9 12a3 3 0 1 0 6 0a3 3 0 0 0 -6 0"/>
             </svg>
           </button>
         </div>
@@ -172,8 +174,8 @@
             <span class="boss-elo" id="bossEloTag">1000</span>
             <span class="match-sep" id="matchModeSep" aria-hidden="true">·</span>
             <span class="match-mode" id="matchModeTag">Souls</span>
-            <svg class="match-chevron" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <polyline points="4 6 8 10 12 6"/>
+            <svg class="match-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M6 9l6 6l6 -6"/>
             </svg>
           </button>
           <button type="button" class="boss-style-pill boss-style-trigger hidden" id="bossStyleBadge" aria-expanded="false" aria-controls="bossStylePopover" aria-label="" title=""></button>
@@ -274,8 +276,11 @@
           <div class="grimoire-spar-head">
             <span class="grimoire-spar-title-wrap">
               <svg class="grimoire-spar-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M2 5.5A2.5 2.5 0 0 1 4.5 3H11v17H4.5A2.5 2.5 0 0 0 2 22.5z"/>
-                <path d="M22 5.5A2.5 2.5 0 0 0 19.5 3H13v17h6.5a2.5 2.5 0 0 1 2.5 2.5z"/>
+                <path d="M3 19a9 9 0 0 1 9 0a9 9 0 0 1 9 0"/>
+                <path d="M3 6a9 9 0 0 1 9 0a9 9 0 0 1 9 0"/>
+                <path d="M3 6l0 13"/>
+                <path d="M12 6l0 13"/>
+                <path d="M21 6l0 13"/>
               </svg>
               <strong id="grimoireSparName" class="grimoire-spar-name"></strong>
             </span>
@@ -309,8 +314,8 @@
             <span class="foresight-head-left">
               <span class="foresight-tag">
                 <svg class="foresight-tag-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <path d="M2 12s3.8-7 10-7 10 7 10 7-3.8 7-10 7-10-7-10-7Z"/>
-                  <circle cx="12" cy="12" r="3"/>
+                  <path d="M10 12a2 2 0 1 0 4 0a2 2 0 0 0 -4 0"/>
+                  <path d="M21 12c-2.4 4 -5.4 6 -9 6c-3.6 0 -6.6 -2 -9 -6c2.4 -4 5.4 -6 9 -6c3.6 0 6.6 2 9 6"/>
                 </svg>
                 <span data-i18n="foresight.bannerTag">FORESIGHT</span>
               </span>
@@ -351,8 +356,8 @@
           <span class="pm-caption pm-compact-caption" id="pmCompactCaption"></span>
           <div class="pm-compact-controls">
             <button type="button" id="btnPmCompactPlay" class="pm-ctrl-btn pm-ctrl-play pm-compact-play" title="Play / Pause sequence (Space)" aria-label="Play or pause sequence" data-i18n-title="pm.playPauseTitle" data-i18n-aria="pm.playPauseAria">
-              <svg id="iconPmCompactPlay" viewBox="0 0 24 24" fill="currentColor"><polygon points="7 5 19 12 7 19 7 5"/></svg>
-              <svg id="iconPmCompactPause" class="hidden" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>
+              <svg id="iconPmCompactPlay" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 4v16a1 1 0 0 0 1.524 .852l13 -8a1 1 0 0 0 0 -1.704l-13 -8a1 1 0 0 0 -1.524 .852z"/></svg>
+              <svg id="iconPmCompactPause" class="hidden" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M9 4h-2a2 2 0 0 0 -2 2v12a2 2 0 0 0 2 2h2a2 2 0 0 0 2 -2v-12a2 2 0 0 0 -2 -2z"/><path d="M17 4h-2a2 2 0 0 0 -2 2v12a2 2 0 0 0 2 2h2a2 2 0 0 0 2 -2v-12a2 2 0 0 0 -2 -2z"/></svg>
             </button>
             <span class="pm-compact-counter" id="pmCompactCounter"></span>
           </div>
@@ -364,20 +369,20 @@
               <span class="pm-caption" id="pmStepCaption"></span>
               <div class="pm-controls" role="group" aria-label="Move replay controls" data-i18n-aria="pm.controlsAria">
                 <button type="button" id="btnPmBefore" class="pm-ctrl-btn" title="First step (Home)" aria-label="First step" data-i18n-title="pm.firstStepTitle" data-i18n-aria="pm.firstStepAria">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="6" y1="6" x2="6" y2="18"/><polyline points="17 6 11 12 17 18"/></svg>
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 6v12"/><path d="M18 6l-6 6l6 6"/></svg>
                 </button>
                 <button type="button" id="btnPmPrev" class="pm-ctrl-btn" title="Previous move (Left Arrow)" aria-label="Previous move" data-i18n-title="pm.prevMoveTitle" data-i18n-aria="pm.prevMoveAria">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 6 9 12 15 18"/></svg>
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6l6 6"/></svg>
                 </button>
                 <button type="button" id="btnPmPlay" class="pm-ctrl-btn pm-ctrl-play" title="Play / Pause sequence (Space)" aria-label="Play or pause sequence" data-i18n-title="pm.playPauseTitle" data-i18n-aria="pm.playPauseAria">
-                  <svg id="iconPmPlay" viewBox="0 0 24 24" fill="currentColor"><polygon points="7 5 19 12 7 19 7 5"/></svg>
-                  <svg id="iconPmPause" class="hidden" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>
+                  <svg id="iconPmPlay" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 4v16a1 1 0 0 0 1.524 .852l13 -8a1 1 0 0 0 0 -1.704l-13 -8a1 1 0 0 0 -1.524 .852z"/></svg>
+                  <svg id="iconPmPause" class="hidden" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M9 4h-2a2 2 0 0 0 -2 2v12a2 2 0 0 0 2 2h2a2 2 0 0 0 2 -2v-12a2 2 0 0 0 -2 -2z"/><path d="M17 4h-2a2 2 0 0 0 -2 2v12a2 2 0 0 0 2 2h2a2 2 0 0 0 2 -2v-12a2 2 0 0 0 -2 -2z"/></svg>
                 </button>
                 <button type="button" id="btnPmNext" class="pm-ctrl-btn" title="Next move (Right Arrow)" aria-label="Next move" data-i18n-title="pm.nextMoveTitle" data-i18n-aria="pm.nextMoveAria">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 6 15 12 9 18"/></svg>
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6l-6 6"/></svg>
                 </button>
                 <button type="button" id="btnPmEnd" class="pm-ctrl-btn" title="Last step (End)" aria-label="Last step" data-i18n-title="pm.lastStepTitle" data-i18n-aria="pm.lastStepAria">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="7 6 13 12 7 18"/><line x1="18" y1="6" x2="18" y2="18"/></svg>
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l6 6l-6 6"/><path d="M17 5v13"/></svg>
                 </button>
               </div>
             </div>
@@ -390,11 +395,11 @@
             <span id="btnPmResumeLabel" data-i18n="pm.continue">Continue</span> <kbd>Esc</kbd>
           </button>
           <button type="button" id="btnPmRollback" class="pm-btn pm-btn-rollback hidden" title="Spend an Hourglass to rewind your move (costs NO-HIT)">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 14 4 9 9 4"/><path d="M20 20v-7a4 4 0 0 0-4-4H4"/></svg>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14l-4 -4l4 -4"/><path d="M5 10h11a4 4 0 1 1 0 8h-1"/></svg>
             <span id="btnPmRollbackLabel" data-i18n="pm.rollback">Rollback</span>
           </button>
           <button type="button" id="btnPmCopy" class="pm-btn pm-btn-ghost" title="Copy FEN, PGN, and analysis line for external tools" data-i18n-title="pm.copyTitle">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 9.667a2.667 2.667 0 0 1 2.667 -2.667h8.666a2.667 2.667 0 0 1 2.667 2.667v8.666a2.667 2.667 0 0 1 -2.667 2.667h-8.666a2.667 2.667 0 0 1 -2.667 -2.667l0 -8.666"/><path d="M4.012 16.737a2.005 2.005 0 0 1 -1.012 -1.737v-10c0 -1.1 .9 -2 2 -2h10c.75 0 1.158 .385 1.5 1"/></svg>
             <span><span id="btnPmCopyLabel" data-i18n="pm.copy">Copy</span><span id="btnPmCopyExt" class="pm-copy-ext" data-i18n="pm.copyExtAnalysis"> Analysis</span></span>
           </button>
           <button type="button" id="btnPmRestart" class="pm-btn pm-btn-danger-ghost" title="Restart Fight and refill Hourglasses (R)" data-i18n-title="pm.restartTitle">
@@ -402,9 +407,9 @@
           </button>
           <button type="button" id="btnPmCryptMap" class="pm-btn pm-btn-crypt-map hidden" title="Return to the Crypt Map" data-i18n-title="pm.cryptMapTitle">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21"/>
-              <line x1="9" y1="3" x2="9" y2="18"/>
-              <line x1="15" y1="6" x2="15" y2="21"/>
+              <path d="M3 7l6 -3l6 3l6 -3v13l-6 3l-6 -3l-6 3v-13"/>
+              <path d="M9 4v13"/>
+              <path d="M15 7v13"/>
             </svg>
             <span id="btnPmCryptMapLabel" data-i18n="pm.cryptMap">Crypt Map</span>
           </button>
@@ -421,9 +426,9 @@
 
       <div class="footer-actions">
         <button type="button" id="btnForesight" class="ghost-btn btn-foresight" title="Reveal a strategic principle hint for this turn (never spoils moves or breaks NO-HIT)">
-          <svg class="foresight-btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M2 12s3.8-7 10-7 10 7 10 7-3.8 7-10 7-10-7-10-7Z"/>
-            <circle cx="12" cy="12" r="3"/>
+          <svg class="foresight-btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M10 12a2 2 0 1 0 4 0a2 2 0 0 0 -4 0"/>
+            <path d="M21 12c-2.4 4 -5.4 6 -9 6c-3.6 0 -6.6 -2 -9 -6c2.4 -4 5.4 -6 9 -6c3.6 0 6.6 2 9 6"/>
           </svg>
           <span id="btnForesightLabel">Foresight (3)</span>
         </button>
@@ -446,11 +451,12 @@
     <!-- Adaptive, Attentive Coffee Banner (Reveals after engagement; auto-hides after click or 30d snooze) -->
     <aside id="coffeeBanner" class="coffee-banner hidden" aria-label="Buy the creator a coffee" data-i18n-aria="coffee.aria">
       <div class="coffee-banner-copy">
-        <svg class="coffee-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M6 2v2"/>
-          <path d="M10 2v2"/>
-          <path d="M14 2v2"/>
-          <path d="M16 8a1 1 0 0 1 1 1v8a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V9a1 1 0 0 1 1-1h14a4 4 0 1 1 0 8h-1"/>
+        <svg class="coffee-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M3 14c.83 .642 2.077 1.017 3.5 1c1.423 .017 2.67 -.358 3.5 -1c.83 -.642 2.077 -1.017 3.5 -1c1.423 -.017 2.67 .358 3.5 1"/>
+          <path d="M8 3a2.4 2.4 0 0 0 -1 2a2.4 2.4 0 0 0 1 2"/>
+          <path d="M12 3a2.4 2.4 0 0 0 -1 2a2.4 2.4 0 0 0 1 2"/>
+          <path d="M3 10h14v5a6 6 0 0 1 -6 6h-2a6 6 0 0 1 -6 -6v-5"/>
+          <path d="M16.746 16.726a3 3 0 1 0 .252 -5.555"/>
         </svg>
         <p class="coffee-banner-text">
           <span class="coffee-banner-hook" data-i18n="coffee.bannerHook">Enjoying the Crypt?</span>
@@ -533,8 +539,8 @@
                     <span class="boss-dd-name" id="bossDropdownName">Cathedral Bishop</span>
                     <span class="boss-dd-elo" id="bossDropdownElo">1000</span>
                   </span>
-                  <svg class="boss-dd-chevron" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <polyline points="4 6 8 10 12 6"/>
+                  <svg class="boss-dd-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M6 9l6 6l6 -6"/>
                   </svg>
                 </button>
                 <ul class="boss-dd-menu hidden" id="bossDropdownMenu" role="listbox" aria-label="Boss Elo" data-i18n-aria="settings.bossEloAria"></ul>
@@ -890,7 +896,7 @@
           </div>
           <button type="button" id="btnHelpOpenTutorial" class="primary-btn help-tutorial-btn">
             <svg class="help-tutorial-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-              <polygon points="6 4 20 12 6 20 6 4"/>
+              <path d="M6 4v16a1 1 0 0 0 1.524 .852l13 -8a1 1 0 0 0 0 -1.704l-13 -8a1 1 0 0 0 -1.524 .852z"/>
             </svg>
             <span data-i18n="help.openTutorial">Replay Interactive Tutorial</span>
           </button>
@@ -953,11 +959,12 @@
         <div class="help-support-card">
           <p class="help-support-text" data-i18n="help.supportText">Chess Crypt is free, local, and ad-free. If it helped sharpen your chess, consider buying me a coffee.</p>
           <a id="helpSupportLink" class="help-support-btn" href="https://ko-fi.com/szumiecm" target="_blank" rel="noopener noreferrer">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M6 2v2"/>
-              <path d="M10 2v2"/>
-              <path d="M14 2v2"/>
-              <path d="M16 8a1 1 0 0 1 1 1v8a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V9a1 1 0 0 1 1-1h14a4 4 0 1 1 0 8h-1"/>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M3 14c.83 .642 2.077 1.017 3.5 1c1.423 .017 2.67 -.358 3.5 -1c.83 -.642 2.077 -1.017 3.5 -1c1.423 -.017 2.67 .358 3.5 1"/>
+              <path d="M8 3a2.4 2.4 0 0 0 -1 2a2.4 2.4 0 0 0 1 2"/>
+              <path d="M12 3a2.4 2.4 0 0 0 -1 2a2.4 2.4 0 0 0 1 2"/>
+              <path d="M3 10h14v5a6 6 0 0 1 -6 6h-2a6 6 0 0 1 -6 -6v-5"/>
+              <path d="M16.746 16.726a3 3 0 1 0 .252 -5.555"/>
             </svg>
             <span id="helpSupportLabel">Buy me a coffee · Ko-fi</span>
           </a>
@@ -1156,7 +1163,7 @@
     </div>
   </dialog>
 
-  <script type="module" src="app.js?v=103"></script>
+  <script type="module" src="app.js?v=104"></script>
 </body>
 
 </html>

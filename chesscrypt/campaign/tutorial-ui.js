@@ -24,7 +24,7 @@ import { SoulsBoard } from '../board.js?v=61';
 import { loc } from '../data/loc.js?v=1';
 import { TUTORIAL_STEPS } from '../data/tutorial.js?v=8';
 import { t, getLocale } from '../i18n.js?v=55';
-import { svgEl, createHourglassSvg, bindDialogDismiss } from '../ui-helpers.js?v=1';
+import { svgEl, createHourglassSvg, bindDialogDismiss } from '../ui-helpers.js?v=2';
 
 function sqCenterWhite(alg) {
   const sq = algebraicToSq(alg);
@@ -45,8 +45,8 @@ function createRollbackSvg(className = 'tutorial-btn-icon') {
     'aria-hidden': 'true'
   });
   svg.append(
-    svgEl('polyline', { points: '9 14 4 9 9 4' }),
-    svgEl('path', { d: 'M20 20v-7a4 4 0 0 0-4-4H4' })
+    svgEl('path', { d: 'M9 14l-4 -4l4 -4' }),
+    svgEl('path', { d: 'M5 10h11a4 4 0 1 1 0 8h-1' })
   );
   return svg;
 }
@@ -63,8 +63,8 @@ function createEyeSvg(className = 'tutorial-btn-icon') {
     'aria-hidden': 'true'
   });
   svg.append(
-    svgEl('path', { d: 'M2 12s3.8-6.5 10-6.5S22 12 22 12s-3.8 6.5-10 6.5S2 12 2 12z' }),
-    svgEl('circle', { cx: '12', cy: '12', r: '3' })
+    svgEl('path', { d: 'M10 12a2 2 0 1 0 4 0a2 2 0 0 0 -4 0' }),
+    svgEl('path', { d: 'M21 12c-2.4 4 -5.4 6 -9 6c-3.6 0 -6.6 -2 -9 -6c2.4 -4 5.4 -6 9 -6c3.6 0 6.6 2 9 6' })
   );
   return svg;
 }
@@ -75,7 +75,7 @@ function createModeIconSvg(modeId) {
     viewBox: '0 0 24 24',
     fill: 'none',
     stroke: 'currentColor',
-    'stroke-width': '1.8',
+    'stroke-width': modeId === 'crypt' ? '1.8' : '2',
     'stroke-linecap': 'round',
     'stroke-linejoin': 'round',
     'aria-hidden': 'true'
@@ -90,8 +90,8 @@ function createModeIconSvg(modeId) {
     );
   } else {
     svg.append(
-      svgEl('circle', { cx: '12', cy: '12', r: '8.5' }),
-      svgEl('path', { d: 'M12 7v5l3.2 2.2' })
+      svgEl('path', { d: 'M3 12a9 9 0 1 0 18 0a9 9 0 0 0 -18 0' }),
+      svgEl('path', { d: 'M12 7v5l3 3' })
     );
   }
   return svg;
