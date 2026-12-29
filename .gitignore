@@ -22,3 +22,6 @@ e2e/node_modules/
 e2e/playwright-report/
 e2e/test-results/
 
+# Local-only Maia-3 model archival snapshots
+maia3-snapshot/
+
