@@ -13,7 +13,7 @@ import { computeBossMoveTags } from './maia.js?v=8';
 import { evalForColor, evalWinProb, detectBlunder } from './judge.js?v=10';
 import { SaveStore, STORAGE_KEYS, MAX_IMPORT_BYTES } from './adapters/save-store.js?v=8';
 import { AchievementBus } from './adapters/achievement-bus.js?v=9';
-import { EngineAdapter } from './adapters/engine-adapter.js?v=18';
+import { EngineAdapter } from './adapters/engine-adapter.js?v=19';
 import { loc } from './data/loc.js?v=1';
 import { isNodeUnlocked, isSectorUnlocked, resolveActiveSectorId } from './data/sectors.js?v=5';
 import { getBoss } from './data/bosses.js?v=5';
@@ -23,7 +23,7 @@ import {
   CryptMapView,
   buildCryptEncounterConfig,
   applyCryptVictoryProgression
-} from './campaign/map-view.js?v=39';
+} from './campaign/map-view.js?v=41';
 import {
   hasEquippedRelic,
   normalizeEquippedRelics,
@@ -39,11 +39,11 @@ import {
   generateThreeOmensCandidates,
   isPureCryptVictory,
   createRelicIconSvg
-} from './campaign/loadout-ui.js?v=24';
+} from './campaign/loadout-ui.js?v=26';
 import {
   recordCompletedGame,
   buildMimicCounterPlan
-} from './campaign/habit-profiler.js?v=8';
+} from './campaign/habit-profiler.js?v=9';
 import {
   resolveEquippedCosmetics,
   equipCosmeticInState,
@@ -52,7 +52,7 @@ import {
   renderAppearanceSection,
   renderAppearancePickerPopup,
   renderAchievementsSection
-} from './campaign/trophies-ui.js?v=17';
+} from './campaign/trophies-ui.js?v=18';
 import {
   BOSS_ROSTER,
   BOSS_STYLE_IDS,
@@ -72,7 +72,7 @@ import {
   createStyleIconSvg,
   createBossIconSvg,
   bindDialogDismiss
-} from './ui-helpers.js?v=2';
+} from './ui-helpers.js?v=3';
 
 const STORAGE_PREFS_KEY = STORAGE_KEYS.prefs;
 const STORAGE_STATS_KEY = STORAGE_KEYS.stats;
@@ -320,7 +320,7 @@ class ChesscryptApp {
   _ensureGrimoireModal() {
     if (this.grimoireModal) return Promise.resolve(this.grimoireModal);
     if (!this._grimoireModalPromise) {
-      this._grimoireModalPromise = import('./campaign/grimoire-ui.js?v=8')
+      this._grimoireModalPromise = import('./campaign/grimoire-ui.js?v=9')
         .then(({ GrimoireModal }) => {
           if (!this.grimoireModal) {
             this.grimoireModal = new GrimoireModal(this.dom.grimoireModal, {
@@ -342,7 +342,7 @@ class ChesscryptApp {
   _ensureTutorialModal() {
     if (this.tutorialModal) return Promise.resolve(this.tutorialModal);
     if (!this._tutorialModalPromise) {
-      this._tutorialModalPromise = import('./campaign/tutorial-ui.js?v=18')
+      this._tutorialModalPromise = import('./campaign/tutorial-ui.js?v=19')
         .then(({ TutorialModal }) => {
           if (!this.tutorialModal) {
             this.tutorialModal = new TutorialModal(this.dom.tutorialModal, {

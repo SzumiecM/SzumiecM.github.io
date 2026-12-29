@@ -14,7 +14,7 @@
 import { loc } from '../data/loc.js?v=1';
 import { RELICS, RELIC_ORDER, CURSED_SEAL_ORDER, getRelic, isCursedSeal } from '../data/relics.js?v=4';
 import { t, getLocale } from '../i18n.js?v=55';
-import { svgEl, appendHourglassIcon20 } from '../ui-helpers.js?v=2';
+import { svgEl, appendHourglassIcon24 } from '../ui-helpers.js?v=3';
 
 export const RELIC_SLOT_COUNT = 3;
 export const FOCUS_CENSOR_TARGET_STREAK = 6;
@@ -429,76 +429,86 @@ export function isPureCryptVictory({
 }
 
 /**
- * Crisp gothic inline SVG icons for Sector I Relics & slot states (zero external assets).
+ * Crisp inline Tabler SVG icons (MIT) for Crypt Relics, Cursed Seals & empty slots.
  */
 export function createRelicIconSvg(iconId) {
   const svg = svgEl('svg', {
     class: 'relic-icon-svg',
-    viewBox: '0 0 20 20',
+    viewBox: '0 0 24 24',
     fill: 'none',
     stroke: 'currentColor',
-    'stroke-width': '1.6',
+    'stroke-width': '2',
     'stroke-linecap': 'round',
     'stroke-linejoin': 'round',
     'aria-hidden': 'true'
   });
 
   if (iconId === 'hourglass') {
-    appendHourglassIcon20(svg);
+    appendHourglassIcon24(svg);
   } else if (iconId === 'omen_piece') {
-    // Moonlit crescent + piece ring
+    // Tabler moon-stars
     svg.append(
-      svgEl('circle', { cx: 10, cy: 10, r: 6.4, 'stroke-dasharray': '3 2.2' }),
-      svgEl('path', { d: 'M11.6 6.2a4.2 4.2 0 1 0 2.2 6.8 3.6 3.6 0 1 1-2.2-6.8Z', fill: 'currentColor', 'fill-opacity': '0.28' })
+      svgEl('path', { d: 'M12 3c.132 0 .263 0 .393 0a7.5 7.5 0 0 0 7.92 12.446a9 9 0 1 1 -8.313 -12.454l0 .008' }),
+      svgEl('path', { d: 'M17 4a2 2 0 0 0 2 2a2 2 0 0 0 -2 2a2 2 0 0 0 -2 -2a2 2 0 0 0 2 -2' }),
+      svgEl('path', { d: 'M19 11h2m-1 -1v2' })
     );
   } else if (iconId === 'omen_three') {
-    // Three converging moonlit rays / arrows
+    // Tabler sparkles
     svg.append(
-      svgEl('path', { d: 'M10 16V4.2M7.2 7L10 4.2 12.8 7' }),
-      svgEl('path', { d: 'M4.5 15.2L5.8 7.5M3.6 9.5l2.2-2 1.8 2.4' }),
-      svgEl('path', { d: 'M15.5 15.2l-1.3-7.7M16.4 9.5l-2.2-2-1.8 2.4' })
+      svgEl('path', { d: 'M16 18a2 2 0 0 1 2 2a2 2 0 0 1 2 -2a2 2 0 0 1 -2 -2a2 2 0 0 1 -2 2m0 -12a2 2 0 0 1 2 2a2 2 0 0 1 2 -2a2 2 0 0 1 -2 -2a2 2 0 0 1 -2 2m-7 12a6 6 0 0 1 6 -6a6 6 0 0 1 -6 -6a6 6 0 0 1 -6 6a6 6 0 0 1 6 6' })
     );
   } else if (iconId === 'lens') {
-    // Seeker's Lens reticle eye
+    // Tabler eye-search
     svg.append(
-      svgEl('circle', { cx: 10, cy: 10, r: 5.8, fill: 'currentColor', 'fill-opacity': '0.14' }),
-      svgEl('circle', { cx: 10, cy: 10, r: 2.1, fill: 'currentColor' }),
-      svgEl('path', { d: 'M10 2.2v2.2M10 15.6v2.2M2.2 10h2.2M15.6 10h2.2' })
+      svgEl('path', { d: 'M10 12a2 2 0 1 0 4 0a2 2 0 0 0 -4 0' }),
+      svgEl('path', { d: 'M12 18c-.328 0 -.652 -.017 -.97 -.05c-3.172 -.332 -5.85 -2.315 -8.03 -5.95c2.4 -4 5.4 -6 9 -6c3.465 0 6.374 1.853 8.727 5.558' }),
+      svgEl('path', { d: 'M15 18a3 3 0 1 0 6 0a3 3 0 1 0 -6 0' }),
+      svgEl('path', { d: 'M20.2 20.2l1.8 1.8' })
     );
   } else if (iconId === 'seal') {
-    // Ironclad Seal gothic crest shield
+    // Tabler shield-chevron
     svg.append(
-      svgEl('path', { d: 'M10 2.4 16 4.8v4.6c0 3.8-2.5 6.6-6 8.2-3.5-1.6-6-4.4-6-8.2V4.8L10 2.4Z', fill: 'currentColor', 'fill-opacity': '0.2' }),
-      svgEl('path', { d: 'M10 6.2v6.6M7.2 9.2h5.6' })
+      svgEl('path', { d: 'M12 3a12 12 0 0 0 8.5 3a12 12 0 0 1 -8.5 15a12 12 0 0 1 -8.5 -15a12 12 0 0 0 8.5 -3' }),
+      svgEl('path', { d: 'M4 14l8 -3l8 3' })
     );
   } else if (iconId === 'bell') {
-    // Dread Bell geometric gothic bell
+    // Tabler bell
     svg.append(
-      svgEl('path', { d: 'M10 3.2v1.2M6 12.8V9.2a4 4 0 0 1 8 0v3.6l1.5 1.8H4.5L6 12.8Z', fill: 'currentColor', 'fill-opacity': '0.18' }),
-      svgEl('circle', { cx: 10, cy: 16.4, r: 1.3, fill: 'currentColor' })
+      svgEl('path', { d: 'M10 5a2 2 0 1 1 4 0a7 7 0 0 1 4 6v3a4 4 0 0 0 2 3h-16a4 4 0 0 0 2 -3v-3a7 7 0 0 1 4 -6' }),
+      svgEl('path', { d: 'M9 17v1a3 3 0 0 0 6 0v-1' })
     );
   } else if (iconId === 'censor') {
-    // Censer of Focus geometric hanging diamond urn
+    // Tabler candle
     svg.append(
-      svgEl('path', { d: 'M10 2.5v3.2M6.2 7.5h7.6l-1.4 5.5H7.6L6.2 7.5Z', fill: 'currentColor', 'fill-opacity': '0.18' }),
-      svgEl('path', { d: 'M7.5 15.2h5M10 13v4.4M7.8 5.2l2.2-1.8 2.2 1.8' })
+      svgEl('path', { d: 'M9 21h6v-10a1 1 0 0 0 -1 -1h-4a1 1 0 0 0 -1 1l0 10' }),
+      svgEl('path', { d: 'M12 2l1.465 1.638a2 2 0 1 1 -3.015 .099l1.55 -1.737' })
     );
   } else if (iconId === 'veil') {
-    // Veil of Shadows geometric eclipsed crescent veil
+    // Tabler eye-closed
     svg.append(
-      svgEl('polygon', { points: '10,2.6 16.2,10 10,17.4 3.8,10', fill: 'currentColor', 'fill-opacity': '0.16' }),
-      svgEl('path', { d: 'M11.2 6.5a3.7 3.7 0 1 0 0 7 2.9 2.9 0 1 1 0-7Z', fill: 'currentColor', 'fill-opacity': '0.32' })
+      svgEl('path', { d: 'M21 9c-2.4 2.667 -5.4 4 -9 4c-3.6 0 -6.6 -1.333 -9 -4' }),
+      svgEl('path', { d: 'M3 15l2.5 -3.8' }),
+      svgEl('path', { d: 'M21 14.976l-2.492 -3.776' }),
+      svgEl('path', { d: 'M9 17l.5 -4' }),
+      svgEl('path', { d: 'M15 17l-.5 -4' })
     );
   } else if (iconId === 'iron_vow') {
-    // Iron Vow geometric spiked iron oath sigil
+    // Tabler heart-broken
     svg.append(
-      svgEl('polygon', { points: '10,2.4 16.5,6.2 16.5,13.8 10,17.6 3.5,13.8 3.5,6.2', fill: 'currentColor', 'fill-opacity': '0.18' }),
-      svgEl('path', { d: 'M10 5.4v9.2M6.8 8.2h6.4' })
+      svgEl('path', { d: 'M19.5 12.572l-7.5 7.428l-7.5 -7.428a5 5 0 1 1 7.5 -6.566a5 5 0 1 1 7.5 6.572' }),
+      svgEl('path', { d: 'M12 6l-2 4l4 3l-2 4v3' })
     );
   } else {
-    // Empty slot diamond
+    // Tabler circle-dashed (empty Relic / Cursed Seal slot)
     svg.append(
-      svgEl('polygon', { points: '10,4.5 15.5,10 10,15.5 4.5,10', 'stroke-dasharray': '2.4 2.2' })
+      svgEl('path', { d: 'M8.56 3.69a9 9 0 0 0 -2.92 1.95' }),
+      svgEl('path', { d: 'M3.69 8.56a9 9 0 0 0 -.69 3.44' }),
+      svgEl('path', { d: 'M3.69 15.44a9 9 0 0 0 1.95 2.92' }),
+      svgEl('path', { d: 'M8.56 20.31a9 9 0 0 0 3.44 .69' }),
+      svgEl('path', { d: 'M15.44 20.31a9 9 0 0 0 2.92 -1.95' }),
+      svgEl('path', { d: 'M20.31 15.44a9 9 0 0 0 .69 -3.44' }),
+      svgEl('path', { d: 'M20.31 8.56a9 9 0 0 0 -1.95 -2.92' }),
+      svgEl('path', { d: 'M15.44 3.69a9 9 0 0 0 -3.44 -.69' })
     );
   }
 
@@ -653,7 +663,7 @@ export class CryptLoadoutBar {
 
       const iconWrap = document.createElement('span');
       iconWrap.className = 'crypt-relic-slot-icon';
-      iconWrap.append(createRelicIconSvg(activeSealObj ? activeSealObj.icon : getRelic(unlockedSeals[0]).icon));
+      iconWrap.append(createRelicIconSvg(activeSealObj ? activeSealObj.icon : 'empty'));
 
       const txt = document.createElement('span');
       txt.className = 'crypt-relic-slot-text';

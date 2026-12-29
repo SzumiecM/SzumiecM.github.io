@@ -15,8 +15,8 @@ import {
   applyMimicStyleOverridesToCandidates,
   matchOpeningBookCandidates,
   countBoardPieces
-} from '../adapters/engine-adapter.js?v=18';
-import { buildMimicCounterPlan } from '../campaign/habit-profiler.js?v=8';
+} from '../adapters/engine-adapter.js?v=19';
+import { buildMimicCounterPlan } from '../campaign/habit-profiler.js?v=9';
 import { SECTOR_ORDER, SECTORS } from '../data/sectors.js?v=5';
 import { BOSS_ORDER, BOSSES } from '../data/bosses.js?v=5';
 

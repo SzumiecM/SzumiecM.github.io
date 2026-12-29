@@ -24,7 +24,7 @@ import { SoulsBoard } from '../board.js?v=61';
 import { loc } from '../data/loc.js?v=1';
 import { TUTORIAL_STEPS } from '../data/tutorial.js?v=8';
 import { t, getLocale } from '../i18n.js?v=55';
-import { svgEl, createHourglassSvg, bindDialogDismiss } from '../ui-helpers.js?v=2';
+import { svgEl, createHourglassSvg, bindDialogDismiss } from '../ui-helpers.js?v=3';
 
 function sqCenterWhite(alg) {
   const sq = algebraicToSq(alg);
@@ -75,18 +75,18 @@ function createModeIconSvg(modeId) {
     viewBox: '0 0 24 24',
     fill: 'none',
     stroke: 'currentColor',
-    'stroke-width': modeId === 'crypt' ? '1.8' : '2',
+    'stroke-width': '2',
     'stroke-linecap': 'round',
     'stroke-linejoin': 'round',
     'aria-hidden': 'true'
   });
   if (modeId === 'crypt') {
     svg.append(
-      svgEl('path', { d: 'M4 20h16' }),
-      svgEl('path', { d: 'M6 20V11a6 6 0 0 1 12 0v9' }),
-      svgEl('path', { d: 'M12 5V2.5' }),
-      svgEl('path', { d: 'M9.5 14.5h5' }),
-      svgEl('path', { d: 'M12 12v5' })
+      svgEl('path', { d: 'M3 21l18 0' }),
+      svgEl('path', { d: 'M10 21v-4a2 2 0 0 1 4 0v4' }),
+      svgEl('path', { d: 'M10 5l4 0' }),
+      svgEl('path', { d: 'M12 3l0 5' }),
+      svgEl('path', { d: 'M6 21v-7m-2 2l8 -8l8 8m-2 -2v7' })
     );
   } else {
     svg.append(

@@ -37,14 +37,14 @@ import {
   normalizeEquippedCursedSeal,
   hasEquippedRelic,
   isPureCryptVictory
-} from './loadout-ui.js?v=24';
-import { buildMimicCounterPlan } from './habit-profiler.js?v=8';
+} from './loadout-ui.js?v=26';
+import { buildMimicCounterPlan } from './habit-profiler.js?v=9';
 import {
   svgEl,
   createPieceEmblemSvg,
   createStyleIconSvg,
   createLockSvg
-} from '../ui-helpers.js?v=2';
+} from '../ui-helpers.js?v=3';
 
 let _grimoireDataMod = null;
 let _grimoireDataPromise = null;
@@ -1354,21 +1354,16 @@ export class CryptMapView {
 
       const crestIcon = svgEl('svg', {
         class: 'crypt-teaser-icon crypt-crest-icon',
-        viewBox: '0 0 16 16',
+        viewBox: '0 0 24 24',
         fill: 'none',
         stroke: 'currentColor',
-        'stroke-width': '1.5',
+        'stroke-width': '2',
         'stroke-linecap': 'round',
         'stroke-linejoin': 'round',
         'aria-hidden': 'true'
       });
       crestIcon.append(
-        svgEl('polygon', {
-          points: '2.2,12 3.6,5.2 6.6,7.8 8,3.2 9.4,7.8 12.4,5.2 13.8,12',
-          fill: 'currentColor',
-          'fill-opacity': '0.2'
-        }),
-        svgEl('line', { x1: 3, y1: 13.8, x2: 13, y2: 13.8 })
+        svgEl('path', { d: 'M12 6l4 6l5 -4l-2 10h-14l-2 -10l5 4l4 -6' })
       );
 
       const label = document.createElement('span');

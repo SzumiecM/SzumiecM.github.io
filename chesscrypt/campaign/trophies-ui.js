@@ -25,7 +25,7 @@ import { BOSSES } from '../data/bosses.js?v=5';
 import { RELICS, CURSED_SEAL_ORDER } from '../data/relics.js?v=4';
 import { computeCrestTier, evaluateCampaignBadges } from '../adapters/achievement-bus.js?v=9';
 import { t, getLocale } from '../i18n.js?v=55';
-import { svgEl, createLockSvg, appendHourglassIcon20 } from '../ui-helpers.js?v=2';
+import { svgEl, createLockSvg, appendHourglassIcon24 } from '../ui-helpers.js?v=3';
 
 const VALID_COSMETIC_SLOTS = new Set(['board', 'pieces', 'aura']);
 
@@ -223,74 +223,89 @@ export function formatBadgeUnlockToast(badgeId, locale = 'en', { tierUpTo = null
 }
 
 /**
- * Crisp inline SVG icons for Crypt Achievements (Option 1 pure geometric primitives).
+ * Crisp inline Tabler SVG icons (MIT) for Crypt Achievements.
  */
 export function createBadgeIconSvg(iconId) {
   const svg = svgEl('svg', {
     class: 'ach-badge-svg',
-    viewBox: '0 0 20 20',
+    viewBox: '0 0 24 24',
     fill: 'none',
     stroke: 'currentColor',
-    'stroke-width': '1.6',
+    'stroke-width': '2',
     'stroke-linecap': 'round',
     'stroke-linejoin': 'round',
     'aria-hidden': 'true'
   });
 
   if (iconId === 'sword') {
+    // Tabler swords
     svg.append(
-      svgEl('path', { d: 'M14.8 3.2 16.8 5.2 9 13l-2-2 7.8-7.8Z', fill: 'currentColor', 'fill-opacity': '0.18' }),
-      svgEl('path', { d: 'M6 10.5 9.5 14M5.4 14.6 3.5 16.5M4.4 13.6l2 2' })
+      svgEl('path', { d: 'M21 3v5l-11 9l-4 4l-3 -3l4 -4l9 -11l5 0' }),
+      svgEl('path', { d: 'M5 13l6 6' }),
+      svgEl('path', { d: 'M14.32 17.32l3.68 3.68l3 -3l-3.365 -3.365' }),
+      svgEl('path', { d: 'M10 5.5l-2 -2.5h-5v5l3 2.5' })
     );
   } else if (iconId === 'hourglass') {
-    appendHourglassIcon20(svg);
+    appendHourglassIcon24(svg);
   } else if (iconId === 'moon') {
+    // Tabler moon
     svg.append(
-      svgEl('path', {
-        d: 'M13.4 4.2a6.2 6.2 0 1 0 2.4 11.4 5 5 0 1 1-2.4-11.4Z',
-        fill: 'currentColor',
-        'fill-opacity': '0.22'
-      })
+      svgEl('path', { d: 'M12 3c.132 0 .263 0 .393 0a7.5 7.5 0 0 0 7.92 12.446a9 9 0 1 1 -8.313 -12.454l0 .008' })
     );
   } else if (iconId === 'star') {
+    // Tabler star
     svg.append(
-      svgEl('polygon', {
-        points: '10,2.6 12.2,7.3 17.3,8 13.6,11.5 14.5,16.6 10,14.1 5.5,16.6 6.4,11.5 2.7,8 7.8,7.3',
-        fill: 'currentColor',
-        'fill-opacity': '0.2'
-      })
+      svgEl('path', { d: 'M12 17.75l-6.172 3.245l1.179 -6.873l-5 -4.867l6.9 -1l3.086 -6.253l3.086 6.253l6.9 1l-5 4.867l1.179 6.873l-6.158 -3.245' })
     );
   } else if (iconId === 'mirror') {
+    // Tabler eye-dotted
     svg.append(
-      svgEl('ellipse', { cx: 10, cy: 10, rx: 5.5, ry: 7.2, fill: 'currentColor', 'fill-opacity': '0.14' }),
-      svgEl('path', { d: 'M7.5 6.8 11.5 10.8M8.8 13.4l3.4-3.4' })
+      svgEl('path', { d: 'M10 12a2 2 0 1 0 4 0a2 2 0 0 0 -4 0' }),
+      svgEl('path', { d: 'M21 12h.01' }),
+      svgEl('path', { d: 'M3 12h.01' }),
+      svgEl('path', { d: 'M5 15h.01' }),
+      svgEl('path', { d: 'M5 9h.01' }),
+      svgEl('path', { d: 'M19 15h.01' }),
+      svgEl('path', { d: 'M12 18h.01' }),
+      svgEl('path', { d: 'M12 6h.01' }),
+      svgEl('path', { d: 'M8 17h.01' }),
+      svgEl('path', { d: 'M8 7h.01' }),
+      svgEl('path', { d: 'M16 17h.01' }),
+      svgEl('path', { d: 'M16 7h.01' }),
+      svgEl('path', { d: 'M19 9h.01' })
     );
   } else if (iconId === 'crown') {
+    // Tabler crown
     svg.append(
-      svgEl('path', {
-        d: 'M3.2 14.5 4.8 6.8l3.5 3.1L10 5.2l1.7 4.7 3.5-3.1 1.6 7.7H3.2Z',
-        fill: 'currentColor',
-        'fill-opacity': '0.22'
-      }),
-      svgEl('path', { d: 'M4 16.8h12' })
+      svgEl('path', { d: 'M12 6l4 6l5 -4l-2 10h-14l-2 -10l5 4l4 -6' })
     );
   } else if (iconId === 'archive') {
+    // Tabler treasure-chest
     svg.append(
-      svgEl('rect', { x: 4, y: 4, width: 12, height: 12, rx: 1.5, fill: 'currentColor', 'fill-opacity': '0.14' }),
-      svgEl('polygon', { points: '10,6.2 13.8,10 10,13.8 6.2,10', fill: 'currentColor', 'fill-opacity': '0.24' }),
-      svgEl('circle', { cx: 10, cy: 10, r: 1.2, fill: 'currentColor', stroke: 'none' })
+      svgEl('path', { d: 'M4 19h16a1 1 0 0 0 1 -1v-9a4 4 0 0 0 -4 -4h-10a4 4 0 0 0 -4 4v9a1 1 0 0 0 1 1' }),
+      svgEl('path', { d: 'M3 11h18' }),
+      svgEl('path', { d: 'M16 5v14' }),
+      svgEl('path', { d: 'M8 5v14' }),
+      svgEl('path', { d: 'M12 11v2' })
     );
   } else if (iconId === 'oath') {
+    // Tabler license
     svg.append(
-      svgEl('circle', { cx: 10, cy: 10, r: 6.4, fill: 'currentColor', 'fill-opacity': '0.14' }),
-      svgEl('polygon', { points: '10,4.8 14.4,10 10,15.2 5.6,10', fill: 'currentColor', 'fill-opacity': '0.22' }),
-      svgEl('line', { x1: 10, y1: 7.4, x2: 10, y2: 12.6 })
+      svgEl('path', { d: 'M15 21h-9a3 3 0 0 1 -3 -3v-1h10v2a2 2 0 0 0 4 0v-14a2 2 0 1 1 2 2h-2m2 -4h-11a3 3 0 0 0 -3 3v11' }),
+      svgEl('path', { d: 'M9 7l4 0' }),
+      svgEl('path', { d: 'M9 11l4 0' })
     );
   } else {
+    // Tabler laurel-wreath
     svg.append(
-      svgEl('path', { d: 'M6.5 15.8C4 13.6 3.5 9.2 5.8 5.5M13.5 15.8c2.5-2.2 3-6.6.7-10.3' }),
-      svgEl('path', { d: 'M6.5 15.8c1.2.8 2.4 1.1 3.5 1.1s2.3-.3 3.5-1.1' }),
-      svgEl('circle', { cx: 10, cy: 9.5, r: 2.3, fill: 'currentColor', 'fill-opacity': '0.22' })
+      svgEl('path', { d: 'M6.436 8a8.6 8.6 0 0 0 -.436 2.727c0 4.017 2.686 7.273 6 7.273s6 -3.256 6 -7.273a8.6 8.6 0 0 0 -.436 -2.727' }),
+      svgEl('path', { d: 'M14.5 21s-.682 -3 -2.5 -3s-2.5 3 -2.5 3' }),
+      svgEl('path', { d: 'M18.52 5.23c.292 1.666 -1.02 2.77 -1.02 2.77s-1.603 -.563 -1.895 -2.23c-.292 -1.666 1.02 -2.77 1.02 -2.77s1.603 .563 1.895 2.23' }),
+      svgEl('path', { d: 'M21.094 12.14c-1.281 1.266 -3.016 .76 -3.016 .76s-.454 -1.772 .828 -3.04c1.28 -1.266 3.016 -.76 3.016 -.76s.454 1.772 -.828 3.04' }),
+      svgEl('path', { d: 'M17.734 18.826c-1.5 -.575 -1.734 -2.19 -1.734 -2.19s1.267 -1.038 2.767 -.462c1.5 .575 1.733 2.19 1.733 2.19s-1.267 1.038 -2.767 .462' }),
+      svgEl('path', { d: 'M6.267 18.826c1.5 -.575 1.733 -2.19 1.733 -2.19s-1.267 -1.038 -2.767 -.462c-1.5 .575 -1.733 2.19 -1.733 2.19s1.267 1.038 2.767 .462' }),
+      svgEl('path', { d: 'M2.906 12.14c1.281 1.266 3.016 .76 3.016 .76s.454 -1.772 -.828 -3.04c-1.281 -1.265 -3.016 -.76 -3.016 -.76s-.454 1.772 .828 3.04' }),
+      svgEl('path', { d: 'M5.48 5.23c-.292 1.666 1.02 2.77 1.02 2.77s1.603 -.563 1.895 -2.23c.292 -1.666 -1.02 -2.77 -1.02 -2.77s-1.603 .563 -1.895 2.23' })
     );
   }
 
