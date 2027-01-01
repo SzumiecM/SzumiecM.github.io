@@ -3,7 +3,7 @@
  * Generates and verifies Level N+1 in the background while the player plays Level N.
  */
 
-import { generateCampaignLevel } from './generator.js?v=9';
+import { generateCampaignLevel } from './generator.js?v=10';
 
 const cache = new Map();
 const MAX_CACHE = 4;

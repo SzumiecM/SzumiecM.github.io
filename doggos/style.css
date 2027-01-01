@@ -219,7 +219,7 @@ body {
   transition: width 0.22s ease;
 }
 
-/* Playfield 3-Layer Hybrid Stage (Static SVG + Compact Belt Canvas + On-Demand FX Canvas) */
+/* Playfield 4-Layer Zero-Overlap Stage (Event-Driven Pipe + Opaque Belt + Static SVG Yard + On-Demand FX) */
 .playfield-wrap {
   position: relative;
   flex: 1 1 auto;
@@ -241,23 +241,36 @@ body {
   contain: layout paint style;
 }
 
-.playfield-svg {
+.pipe-canvas {
   position: absolute;
-  inset: 0;
+  left: 0;
+  top: 0;
   width: 100%;
-  height: 100%;
+  height: 9.0753%; /* 53 / 584 fallback; exact integer px set by _onResize */
   display: block;
+  pointer-events: none;
   touch-action: pan-y;
 }
 
 .belt-canvas {
   position: absolute;
   left: 0;
-  top: 0;
+  top: 9.0753%;
   width: 100%;
-  height: 27.7397%; /* 162 / 584 exact top belt+pipe strip */
+  height: 17.9795%; /* 105 / 584 fallback; exact integer px set by _onResize */
   display: block;
   pointer-events: none;
+  touch-action: pan-y;
+}
+
+.playfield-svg {
+  position: absolute;
+  left: 0;
+  top: 27.0548%;
+  width: 100%;
+  height: 72.9452%; /* 426 / 584 fallback; exact integer px set by _onResize */
+  display: block;
+  touch-action: pan-y;
 }
 
 .fx-canvas {
@@ -265,8 +278,9 @@ body {
   inset: 0;
   width: 100%;
   height: 100%;
-  display: block;
+  display: none;
   pointer-events: none;
+  touch-action: pan-y;
 }
 
 .dog-tile {
@@ -329,9 +343,14 @@ body {
   50% { opacity: 1; }
 }
 
-@keyframes hintPulse {
-  0%, 100% { opacity: 0.35; }
-  50% { opacity: 1; }
+@keyframes hintPulseA {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.35; }
+}
+
+@keyframes hintPulseB {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.35; }
 }
 
 .fx-ring.is-blocker {
@@ -340,10 +359,16 @@ body {
   animation: blockerPulse 260ms ease-in-out infinite;
 }
 
-.fx-ring.is-hint {
+.fx-ring.is-hint-a {
   stroke: #38bdf8;
   opacity: 1;
-  animation: hintPulse 760ms ease-in-out infinite;
+  animation: hintPulseA 700ms ease-in-out 4;
+}
+
+.fx-ring.is-hint-b {
+  stroke: #38bdf8;
+  opacity: 1;
+  animation: hintPulseB 700ms ease-in-out 4;
 }
 
 .bay-slot.bay-warn rect:first-child {
@@ -352,7 +377,8 @@ body {
 }
 
 body.reduced-motion .fx-ring.is-blocker,
-body.reduced-motion .fx-ring.is-hint,
+body.reduced-motion .fx-ring.is-hint-a,
+body.reduced-motion .fx-ring.is-hint-b,
 body.reduced-motion .dog-shake.is-shaking-a,
 body.reduced-motion .dog-shake.is-shaking-b,
 body.reduced-motion .bay-inner.bay-pop-a,

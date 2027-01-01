@@ -28,7 +28,7 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" type="image/svg+xml" href="logo.svg">
   <link id="appleTouchIcon" rel="apple-touch-icon" href="logo.svg">
-  <link rel="stylesheet" href="style.css?v=9">
+  <link rel="stylesheet" href="style.css?v=10">
 </head>
 
 <body>
@@ -80,11 +80,12 @@
       <div id="progressFill" class="progress-fill"></div>
     </div>
 
-    <!-- 3-Layer Hybrid Playfield: Static SVG Yard + Compact Belt Sprite Canvas + On-Demand FX Canvas -->
+    <!-- 4-Layer Zero-Overlap Mobile Stage: Event-Driven Pipe + Opaque Belt + Static SVG Yard + On-Demand FX -->
     <main class="playfield-wrap">
       <div id="boardStage" class="board-stage">
-        <svg id="svgBoard" class="playfield-svg" viewBox="0 0 380 584" preserveAspectRatio="xMidYMid meet" role="application" aria-label="Doggos Treat Belt Playfield"></svg>
+        <canvas id="pipeCanvas" class="pipe-canvas" aria-hidden="true"></canvas>
         <canvas id="beltCanvas" class="belt-canvas" aria-hidden="true"></canvas>
+        <svg id="svgBoard" class="playfield-svg" viewBox="0 158 380 426" preserveAspectRatio="xMidYMid meet" role="application" aria-label="Doggos Treat Belt Playfield"></svg>
         <canvas id="fxCanvas" class="fx-canvas" aria-hidden="true"></canvas>
       </div>
 
@@ -204,7 +205,7 @@
     </div>
   </div>
 
-  <script type="module" src="src/ui/app.js?v=9"></script>
+  <script type="module" src="src/ui/app.js?v=10"></script>
 </body>
 
 </html>

@@ -56,7 +56,7 @@ doggos/
     ui/
       svgTheme.js         # Procedural 12 Dog/Cat breeds, Cat-ear tile path, bold arrows, Key badge, Web Audio synth
       spriteAtlas.js      # Procedural DPR-sharp Canvas2D sprite atlas (12 standing snacks + 24 Dog/Cat portraits)
-      render.js           # 3-layer hybrid renderer (static SVG yard + compact belt sprite canvas + on-demand FX canvas)
+      render.js           # 4-layer zero-overlap renderer (event-driven pipe + opaque belt strip + static SVG yard + on-demand FX canvas)
       app.js              # Touch/keyboard controls, mid-game cache, Solver Hint, Restart, Seed lock/share, 1x/2x speed, haptics, localStorage
 ```
 

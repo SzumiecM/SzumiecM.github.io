@@ -17,7 +17,7 @@
  *     and Leashed Best Buddies (paired dispatch requiring 2 open bowls).
  */
 
-import { isCatColor } from './config.js?v=9';
+import { isCatColor } from './config.js?v=10';
 
 export const DIR_VECTORS = {
   N: [-1, 0],
@@ -244,7 +244,7 @@ function findEntrySlot(ring, entryIndex) {
  * Shared identically by batch `feedRing()` (solver/sim) and the concurrent live UI stepper.
  * Returns `{ side, slot, treat }` or `null` if ring is full or both queues are empty.
  */
-export function pullOneTreatToRing(state, preferredSide = null) {
+export function pullOneTreatToRing(state, preferredSide = null, preferredEntrySlot = null) {
   const { level, ring } = state;
   const R = ring.length;
   if (state.ringOccupancy >= R) return null;
@@ -279,7 +279,10 @@ export function pullOneTreatToRing(state, preferredSide = null) {
   }
 
   const treat = side === 'L' ? level.leftQueue[state.leftIdx++] : level.rightQueue[state.rightIdx++];
-  const slot = findEntrySlot(ring, side === 'L' ? leftEntry : rightEntry);
+  const entry = (preferredEntrySlot !== null && preferredEntrySlot >= 0 && preferredEntrySlot < R)
+    ? preferredEntrySlot
+    : (side === 'L' ? leftEntry : rightEntry);
+  const slot = findEntrySlot(ring, entry);
   ring[slot] = { id: treat.id, color: treat.color, value: treat.value };
   state.ringOccupancy++;
   return { side, slot, treat: ring[slot] };

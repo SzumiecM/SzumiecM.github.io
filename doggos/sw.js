@@ -6,7 +6,7 @@
 
 'use strict';
 
-const CACHE_NAME = 'doggos-shell-v9';
+const CACHE_NAME = 'doggos-shell-v10';
 const CACHE_PREFIX = 'doggos-shell-';
 
 const SHELL_ASSETS = [

@@ -8,11 +8,11 @@ import {
   MAX_COLORS,
   SOLVER_BUDGET,
   getCampaignStageSpec,
-} from '../engine/config.js?v=9';
+} from '../engine/config.js?v=10';
 import {
   formatSeedCode,
   parseSeedCode,
-} from '../engine/rng.js?v=9';
+} from '../engine/rng.js?v=10';
 import {
   createGameState,
   dispatchDog,
@@ -20,13 +20,13 @@ import {
   findFreeVisualBaySlot,
   settleSnapshot,
   getLegalMoves,
-} from '../engine/sim.js?v=9';
-import { solveFromState } from '../engine/solver.js?v=9';
+} from '../engine/sim.js?v=10';
+import { solveFromState } from '../engine/solver.js?v=10';
 import {
   getBreedStyle,
   SoundEngine,
-} from './svgTheme.js?v=9';
-import { DoggosRenderer } from './render.js?v=9';
+} from './svgTheme.js?v=10';
+import { DoggosRenderer } from './render.js?v=10';
 
 const STORAGE_KEY = 'doggos_save_v1';
 const ACTIVE_SESSION_KEY = 'doggos_active_session_v1';
@@ -241,7 +241,7 @@ class LevelLoader {
     if (this.worker || this.workerFailed) return this.worker;
     try {
       if (typeof Worker !== 'undefined' && window.location.protocol !== 'file:') {
-        this.worker = new Worker('./src/engine/worker.js?v=9', { type: 'module' });
+        this.worker = new Worker('./src/engine/worker.js?v=10', { type: 'module' });
         this.worker.onmessage = (e) => {
           const msg = e.data || {};
           const entry = this.pending.get(msg.requestId);
@@ -289,7 +289,7 @@ class LevelLoader {
       return Promise.resolve(this.localCache.get(key));
     }
 
-    const runMainThread = () => import('../engine/generator.js?v=9').then((mod) => {
+    const runMainThread = () => import('../engine/generator.js?v=10').then((mod) => {
       const res = mod.generateCampaignLevel(req.levelNumber, req.customSeed);
       this._setCache(key, res);
       return res;
@@ -401,6 +401,7 @@ class DoggosApp {
     this.renderer = new DoggosRenderer(
       this.el.boardStage,
       this.el.svgBoard,
+      this.el.pipeCanvas,
       this.el.beltCanvas,
       this.el.fxCanvas,
       {
@@ -451,6 +452,7 @@ class DoggosApp {
     this.el = {
       boardStage: q('boardStage'),
       svgBoard: q('svgBoard'),
+      pipeCanvas: q('pipeCanvas'),
       beltCanvas: q('beltCanvas'),
       fxCanvas: q('fxCanvas'),
       stageBadge: q('stageBadge'),
@@ -739,8 +741,10 @@ class DoggosApp {
     this.activeHintDogId = null;
     this.renderer.dispatchLivePets(dispatchedBays);
     this._updateDockControls();
+  }
 
-    // Persist a 100% conserved settled snapshot to localStorage (zero impact on live animations!)
+  _flushSessionSnapshot() {
+    if (!this.level || !this.state || this.state.status !== 'PLAYING') return;
     const snap = settleSnapshot(this.state, this.renderer.pendingFeedSides);
     if (snap.status === 'PLAYING') {
       saveActiveSession(this.level, snap, this.currentReq ? this.currentReq.customSeed : null);
@@ -1170,9 +1174,10 @@ class DoggosApp {
       }
     });
 
-    // Battery & lifecycle suspension
+    // Battery & lifecycle suspension (+ mid-flight settled snapshot persistence)
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) {
+        this._flushSessionSnapshot();
         this.renderer.pause();
         this.sound.suspend();
       } else {
@@ -1180,6 +1185,7 @@ class DoggosApp {
       }
     });
     window.addEventListener('pagehide', () => {
+      this._flushSessionSnapshot();
       this.renderer.pause();
       this.sound.suspend();
     });

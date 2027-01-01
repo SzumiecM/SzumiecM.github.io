@@ -9,7 +9,7 @@
  * hundreds of live SVG DOM vector nodes on the CPU every tick.
  */
 
-import { BREED_STYLES, getBreedStyle } from './svgTheme.js?v=9';
+import { BREED_STYLES, getBreedStyle } from './svgTheme.js?v=10';
 
 const NUM_CLASSES = BREED_STYLES.length; // 12
 

@@ -150,25 +150,6 @@ export function createMiniFoodBadge(species, accentColor) {
 }
 
 /**
- * Pipe Header Icon ('bone' for Left Pipe | 'fish' for Right Pipe in Species Split mode).
- */
-export function createPipeSpeciesIcon(species) {
-  const g = svgEl('g');
-  if (species === 'cat') {
-    g.appendChild(svgEl('polygon', { points: '-2.2,0 -7.2,-4.0 -5.6,0 -7.2,4.0', fill: '#38bdf8' }));
-    g.appendChild(svgEl('ellipse', { cx: 2.0, cy: 0, rx: 5.0, ry: 3.4, fill: '#38bdf8' }));
-    g.appendChild(svgEl('circle', { cx: 4.6, cy: -0.8, r: 1.1, fill: '#0b101b' }));
-  } else {
-    g.appendChild(svgEl('circle', { cx: -4.4, cy: -2.1, r: 2.2, fill: '#facc15' }));
-    g.appendChild(svgEl('circle', { cx: -4.4, cy: 2.1, r: 2.2, fill: '#facc15' }));
-    g.appendChild(svgEl('circle', { cx: 4.4, cy: -2.1, r: 2.2, fill: '#facc15' }));
-    g.appendChild(svgEl('circle', { cx: 4.4, cy: 2.1, r: 2.2, fill: '#facc15' }));
-    g.appendChild(svgEl('rect', { x: -4.4, y: -1.8, width: 8.8, height: 3.6, fill: '#facc15' }));
-  }
-  return g;
-}
-
-/**
  * Distinct Dog vs. Cat geometric SVG portraits:
  *  - CATS: Extra-tall sharp triangular ears, tapered angular feline face, luminous almond slit eyes,
  *          wide high-contrast whiskers, pink triangle nose, ":3" mouth!
@@ -393,15 +374,25 @@ export class SoundEngine {
   constructor() {
     this.ctx = null;
     this.enabled = false;
+    this._suspendTimer = null;
+    this._suspendDeadlineMs = 0;
   }
 
   setEnabled(flag) {
     this.enabled = Boolean(flag);
-    if (this.enabled) this.unlock();
+    if (this.enabled) {
+      this.unlock();
+    } else {
+      this.suspend();
+    }
   }
 
   unlock() {
     if (!this.enabled) return;
+    if (this._suspendTimer !== null) {
+      clearTimeout(this._suspendTimer);
+      this._suspendTimer = null;
+    }
     try {
       const AC = window.AudioContext || window.webkitAudioContext;
       if (!AC) return;
@@ -409,15 +400,39 @@ export class SoundEngine {
       if (this.ctx.state === 'suspended') {
         this.ctx.resume().catch(() => {});
       }
+      this._scheduleAutoSuspend(0, 0);
     } catch (_) {}
   }
 
   suspend() {
+    if (this._suspendTimer !== null) {
+      clearTimeout(this._suspendTimer);
+      this._suspendTimer = null;
+    }
+    this._suspendDeadlineMs = 0;
     try {
       if (this.ctx && this.ctx.state === 'running') {
         this.ctx.suspend().catch(() => {});
       }
     } catch (_) {}
+  }
+
+  _scheduleAutoSuspend(delaySec, durSec) {
+    const nowMs = performance.now();
+    const targetMs = nowMs + (delaySec + durSec) * 1000 + 1500;
+    if (targetMs > this._suspendDeadlineMs) {
+      this._suspendDeadlineMs = targetMs;
+    }
+    if (this._suspendTimer !== null) {
+      clearTimeout(this._suspendTimer);
+    }
+    const waitMs = Math.max(120, Math.ceil(this._suspendDeadlineMs - nowMs));
+    this._suspendTimer = setTimeout(() => {
+      this._suspendTimer = null;
+      if (performance.now() >= this._suspendDeadlineMs - 20) {
+        this.suspend();
+      }
+    }, waitMs);
   }
 
   _tone(freq, endFreq, dur, type = 'sine', gainPeak = 0.08, delay = 0) {
@@ -446,6 +461,7 @@ export class SoundEngine {
       };
       osc.start(now);
       osc.stop(now + dur + 0.015);
+      this._scheduleAutoSuspend(delay, dur);
     } catch (_) {}
   }
 
