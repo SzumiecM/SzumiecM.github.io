@@ -8,11 +8,11 @@ import {
   MAX_COLORS,
   SOLVER_BUDGET,
   getCampaignStageSpec,
-} from '../engine/config.js?v=8';
+} from '../engine/config.js?v=9';
 import {
   formatSeedCode,
   parseSeedCode,
-} from '../engine/rng.js?v=8';
+} from '../engine/rng.js?v=9';
 import {
   createGameState,
   dispatchDog,
@@ -20,17 +20,25 @@ import {
   findFreeVisualBaySlot,
   settleSnapshot,
   getLegalMoves,
-} from '../engine/sim.js?v=8';
-import { solveFromState } from '../engine/solver.js?v=8';
+} from '../engine/sim.js?v=9';
+import { solveFromState } from '../engine/solver.js?v=9';
 import {
   getBreedStyle,
   SoundEngine,
-} from './svgTheme.js?v=8';
-import { DoggosRenderer } from './render.js?v=8';
+} from './svgTheme.js?v=9';
+import { DoggosRenderer } from './render.js?v=9';
 
 const STORAGE_KEY = 'doggos_save_v1';
 const ACTIVE_SESSION_KEY = 'doggos_active_session_v1';
 const SESSION_SCHEMA_VERSION = 2;
+const MAX_LEVEL = 999999;
+const MAX_LOCAL_CACHE = 8;
+
+function clampLevelNumber(raw) {
+  const n = parseInt(raw, 10);
+  if (!Number.isFinite(n) || n < 1) return 1;
+  return Math.min(MAX_LEVEL, Math.floor(n));
+}
 
 const DEFAULT_SAVE = {
   currentLevel: 1,
@@ -48,11 +56,19 @@ function loadSave() {
     const raw = window.localStorage.getItem(STORAGE_KEY);
     if (!raw) return { ...DEFAULT_SAVE, reducedMotion: prefersReduced };
     const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object') {
+      return { ...DEFAULT_SAVE, reducedMotion: prefersReduced };
+    }
     return {
-      ...DEFAULT_SAVE,
-      ...parsed,
-      currentLevel: Math.max(1, parseInt(parsed.currentLevel, 10) || 1),
-      lockedSeed: typeof parsed.lockedSeed === 'number' && Number.isFinite(parsed.lockedSeed) ? parsed.lockedSeed : null,
+      currentLevel: clampLevelNumber(parsed.currentLevel),
+      lockedSeed: typeof parsed.lockedSeed === 'number' && Number.isFinite(parsed.lockedSeed) && parsed.lockedSeed > 0
+        ? (parsed.lockedSeed >>> 0)
+        : null,
+      soundEnabled: Boolean(parsed.soundEnabled),
+      speedMultiplier: parsed.speedMultiplier === 2 ? 2 : 1,
+      batterySaver: Boolean(parsed.batterySaver),
+      reducedMotion: typeof parsed.reducedMotion === 'boolean' ? parsed.reducedMotion : prefersReduced,
+      totalWins: Number.isInteger(parsed.totalWins) && parsed.totalWins >= 0 ? parsed.totalWins : 0,
     };
   } catch (_) {
     return { ...DEFAULT_SAVE, reducedMotion: prefersReduced };
@@ -117,7 +133,7 @@ function loadActiveSession(req) {
     const data = JSON.parse(raw);
     if (!data || data.v !== SESSION_SCHEMA_VERSION) return null;
 
-    const reqLevel = Math.max(1, Math.floor(req.levelNumber || 1));
+    const reqLevel = clampLevelNumber(req.levelNumber);
     const reqSeed = req.customSeed ?? null;
     if (data.levelNumber !== reqLevel || (data.customSeed ?? null) !== reqSeed) {
       return null;
@@ -129,16 +145,51 @@ function loadActiveSession(req) {
       !lv ||
       !st ||
       st.status !== 'PLAYING' ||
-      !Array.isArray(lv.dogs) ||
+      !Number.isInteger(lv.rows) || lv.rows < 1 || lv.rows > 12 ||
+      !Number.isInteger(lv.cols) || lv.cols < 1 || lv.cols > 12 ||
+      !Number.isInteger(lv.maxBays) || lv.maxBays < 1 || lv.maxBays > 8 ||
+      !Number.isInteger(lv.ringCapacity) || lv.ringCapacity < 1 || lv.ringCapacity > 64 ||
+      !Array.isArray(lv.dogs) || lv.dogs.length === 0 ||
       !Array.isArray(lv.leftQueue) ||
       !Array.isArray(lv.rightQueue) ||
       !Array.isArray(st.dispatched) ||
       st.dispatched.length !== lv.dogs.length ||
       !Array.isArray(st.ring) ||
       st.ring.length !== lv.ringCapacity ||
-      !Array.isArray(st.bays)
+      !Array.isArray(st.bays) ||
+      st.bays.length > lv.maxBays ||
+      !Number.isInteger(st.leftIdx) || st.leftIdx < 0 || st.leftIdx > lv.leftQueue.length ||
+      !Number.isInteger(st.rightIdx) || st.rightIdx < 0 || st.rightIdx > lv.rightQueue.length ||
+      !Number.isInteger(st.ringOccupancy) || st.ringOccupancy < 0 || st.ringOccupancy > lv.ringCapacity
     ) {
       return null;
+    }
+
+    for (let i = 0; i < lv.dogs.length; i++) {
+      const d = lv.dogs[i];
+      if (
+        !d ||
+        !Number.isInteger(d.id) ||
+        !Number.isInteger(d.color) ||
+        !Number.isInteger(d.capacity) || d.capacity <= 0 ||
+        !Array.isArray(d.cells) || d.cells.length === 0
+      ) {
+        return null;
+      }
+    }
+
+    for (let i = 0; i < st.bays.length; i++) {
+      const b = st.bays[i];
+      if (
+        !b ||
+        !Number.isInteger(b.dogId) ||
+        !Number.isInteger(b.color) ||
+        !Number.isInteger(b.capacity) || b.capacity <= 0 ||
+        !Number.isInteger(b.filled) || b.filled < 0 || b.filled > b.capacity ||
+        !Number.isInteger(b.slotIndex) || b.slotIndex < 0 || b.slotIndex >= lv.maxBays
+      ) {
+        return null;
+      }
     }
 
     const hydratedState = {
@@ -190,7 +241,7 @@ class LevelLoader {
     if (this.worker || this.workerFailed) return this.worker;
     try {
       if (typeof Worker !== 'undefined' && window.location.protocol !== 'file:') {
-        this.worker = new Worker('./src/engine/worker.js?v=8', { type: 'module' });
+        this.worker = new Worker('./src/engine/worker.js?v=9', { type: 'module' });
         this.worker.onmessage = (e) => {
           const msg = e.data || {};
           const entry = this.pending.get(msg.requestId);
@@ -224,15 +275,23 @@ class LevelLoader {
     return `campaign:${req.levelNumber}:${req.customSeed ?? 'default'}`;
   }
 
+  _setCache(key, value) {
+    if (this.localCache.size >= MAX_LOCAL_CACHE) {
+      const oldest = this.localCache.keys().next().value;
+      this.localCache.delete(oldest);
+    }
+    this.localCache.set(key, value);
+  }
+
   load(req) {
     const key = this._key(req);
     if (this.localCache.has(key)) {
       return Promise.resolve(this.localCache.get(key));
     }
 
-    const runMainThread = () => import('../engine/generator.js?v=8').then((mod) => {
+    const runMainThread = () => import('../engine/generator.js?v=9').then((mod) => {
       const res = mod.generateCampaignLevel(req.levelNumber, req.customSeed);
-      this.localCache.set(key, res);
+      this._setCache(key, res);
       return res;
     });
 
@@ -245,7 +304,7 @@ class LevelLoader {
       const requestId = this.nextId++;
       this.pending.set(requestId, {
         resolve: (res) => {
-          this.localCache.set(key, res);
+          this._setCache(key, res);
           resolve(res);
         },
         reject,
@@ -332,7 +391,10 @@ class DoggosApp {
     this.activeHintDogId = null;
     this.hintsUsed = 0;
     this.isBusy = false;
+    this.loadSeq = 0;
     this.toastTimer = null;
+    this.resultModalTimer = null;
+    this.lastFocusedBeforeModal = null;
     this.deferredInstallPrompt = null;
 
     this._bindDom();
@@ -350,8 +412,13 @@ class DoggosApp {
         onProgress: (done, total) => this._updateProgressBar(done, total),
         onSettledStatus: (status) => {
           this._updateDockControls();
-          if (status === 'WON') this._handleWin();
-          else if (status === 'LOST') this._handleLoss();
+          if (status === 'WON') {
+            this._handleWin();
+          } else if (status === 'LOST') {
+            this._handleLoss();
+          } else if (status === 'PLAYING' && this.level && this.state && this.state.status === 'PLAYING') {
+            saveActiveSession(this.level, this.state, this.currentReq ? this.currentReq.customSeed : null);
+          }
         },
         onUnlockGate: () => {
           haptic([10, 20, 12]);
@@ -453,7 +520,7 @@ class DoggosApp {
       const lvlRaw = search.get('level') || hash.get('level');
       const seedRaw = search.get('seed') || hash.get('seed');
       if (lvlRaw) {
-        const lvl = Math.max(1, parseInt(lvlRaw, 10) || 1);
+        const lvl = clampLevelNumber(lvlRaw);
         const parsedSeed = seedRaw ? parseSeedCode(seedRaw) : null;
         return {
           levelNumber: lvl,
@@ -462,7 +529,7 @@ class DoggosApp {
       }
     } catch (_) {}
     return {
-      levelNumber: Math.max(1, this.save.currentLevel || 1),
+      levelNumber: clampLevelNumber(this.save.currentLevel),
       customSeed: this.save.lockedSeed,
     };
   }
@@ -512,9 +579,11 @@ class DoggosApp {
   }
 
   async startRequest(req) {
+    const seq = ++this.loadSeq;
     this.isBusy = true;
+    this._clearResultTimer();
     this.currentReq = {
-      levelNumber: Math.max(1, Math.floor(req.levelNumber || 1)),
+      levelNumber: clampLevelNumber(req.levelNumber),
       customSeed: req.customSeed ?? null,
     };
     this._closeModals();
@@ -523,6 +592,7 @@ class DoggosApp {
 
     try {
       const result = await this.loader.load(this.currentReq);
+      if (seq !== this.loadSeq) return;
       this.level = result.level;
       this.levelMeta = result.meta;
       this.state = createGameState(this.level);
@@ -541,14 +611,17 @@ class DoggosApp {
 
       // Prefetch next incremental level off-thread after initial paint settles
       this.loader.schedulePrefetch({
-        levelNumber: this.level.levelNumber + 1,
+        levelNumber: Math.min(MAX_LEVEL, this.level.levelNumber + 1),
         customSeed: null,
       }, 450);
     } catch (err) {
+      if (seq !== this.loadSeq) return;
       this._showToast('Could not load stage — tap Restart', 2500);
     } finally {
-      this.el.loadingOverlay.classList.add('hidden');
-      this.isBusy = false;
+      if (seq === this.loadSeq) {
+        this.el.loadingOverlay.classList.add('hidden');
+        this.isBusy = false;
+      }
     }
   }
 
@@ -668,7 +741,7 @@ class DoggosApp {
     this._updateDockControls();
 
     // Persist a 100% conserved settled snapshot to localStorage (zero impact on live animations!)
-    const snap = settleSnapshot(this.state);
+    const snap = settleSnapshot(this.state, this.renderer.pendingFeedSides);
     if (snap.status === 'PLAYING') {
       saveActiveSession(this.level, snap, this.currentReq ? this.currentReq.customSeed : null);
     } else {
@@ -708,7 +781,7 @@ class DoggosApp {
     }
 
     // Evaluate solver on a clean settled snapshot without disturbing live flights!
-    const evalState = settleSnapshot(this.state);
+    const evalState = settleSnapshot(this.state, this.renderer.pendingFeedSides);
     const solveRes = solveFromState(evalState, {
       maxNodes: SOLVER_BUDGET.hintMaxNodes,
       maxTimeMs: SOLVER_BUDGET.hintMaxMs,
@@ -744,7 +817,12 @@ class DoggosApp {
   }
 
   handleRestartSameSeed() {
-    if (this.isBusy || !this.level) return;
+    if (this.isBusy) return;
+    if (!this.level) {
+      if (this.currentReq) this.startRequest(this.currentReq);
+      return;
+    }
+    this._clearResultTimer();
     this._closeModals();
     this.state = createGameState(this.level);
     this.activeHintDogId = null;
@@ -796,19 +874,33 @@ class DoggosApp {
     this._showToast('Back to default seed', 1400);
   }
 
+  _clearResultTimer() {
+    if (this.resultModalTimer) {
+      clearTimeout(this.resultModalTimer);
+      this.resultModalTimer = null;
+    }
+  }
+
   _handleWin() {
+    this._clearResultTimer();
     this.sound.win();
     haptic([14, 30, 22]);
     this.renderer.celebrateWin();
     clearActiveSession();
     this.save.totalWins = (this.save.totalWins || 0) + 1;
     this.save.lockedSeed = null;
-    this.save.currentLevel = this.level.levelNumber + 1;
+    this.save.currentLevel = Math.min(MAX_LEVEL, this.level.levelNumber + 1);
     persistSave(this.save);
 
     const winLevel = this.level.levelNumber;
-    setTimeout(() => {
-      if (!this.level || this.level.levelNumber !== winLevel) return;
+    this.resultModalTimer = setTimeout(() => {
+      this.resultModalTimer = null;
+      if (!this.level || this.level.levelNumber !== winLevel || !this.state || this.state.status !== 'WON') return;
+      if (this.el.settingsModal.classList.contains('hidden')) {
+        this.lastFocusedBeforeModal = document.activeElement;
+      } else {
+        this.el.settingsModal.classList.add('hidden');
+      }
       this.el.resultIcon.textContent = this.level.hasBoss ? '👑' : '🐾';
       this.el.resultHeading.textContent = this.level.hasBoss
         ? `${this.level.bossTitle || 'Boss'} Happy!`
@@ -816,23 +908,31 @@ class DoggosApp {
       this.el.resultBody.textContent = 'Every good doggo & kitty got their treats.';
       this.el.resultMeta.textContent = `Moves: ${this.state.movesMade} · Peak bowls: ${this.state.peakBayUsage}/${this.level.maxBays}`;
 
-      this.el.btnResultPrimary.textContent = `Next · Level ${this.level.levelNumber + 1}`;
+      this.el.btnResultPrimary.textContent = `Next · Level ${Math.min(MAX_LEVEL, this.level.levelNumber + 1)}`;
       this.el.btnResultRetry.textContent = 'Replay Level';
       this.el.btnResultPrimary.classList.remove('hidden');
       this.el.btnResultRetry.className = 'btn-secondary';
       this.el.resultModal.classList.remove('hidden');
       this.renderer.setModalPaused(true);
+      this.el.btnResultPrimary.focus();
     }, 420);
   }
 
   _handleLoss() {
+    this._clearResultTimer();
     this.sound.lose();
     clearActiveSession();
     // Let the player clearly see the full bowls & spinning belt before sliding up the sheet
     this.renderer.showJammedBowls(750);
     const lossLevel = this.level ? this.level.levelNumber : null;
-    setTimeout(() => {
+    this.resultModalTimer = setTimeout(() => {
+      this.resultModalTimer = null;
       if (!this.level || this.level.levelNumber !== lossLevel || !this.state || this.state.status !== 'LOST') return;
+      if (this.el.settingsModal.classList.contains('hidden')) {
+        this.lastFocusedBeforeModal = document.activeElement;
+      } else {
+        this.el.settingsModal.classList.add('hidden');
+      }
       this.el.resultIcon.textContent = '🥣';
       this.el.resultHeading.textContent = 'Bowls Jammed!';
       this.el.resultBody.textContent = 'No matching snacks on the belt right now. Plan a fresh line and retry!';
@@ -843,20 +943,48 @@ class DoggosApp {
       this.el.btnResultPrimary.classList.add('hidden');
       this.el.resultModal.classList.remove('hidden');
       this.renderer.setModalPaused(true);
+      this.el.btnResultRetry.focus();
     }, 750);
   }
 
   _openSettings() {
+    this.lastFocusedBeforeModal = document.activeElement;
     this._updateSeedControls();
     this._updateInstallUi();
     this.el.settingsModal.classList.remove('hidden');
     this.renderer.setModalPaused(true);
+    this.el.btnCloseSettings.focus();
+  }
+
+  _closeSettings() {
+    if (this.el.settingsModal.classList.contains('hidden')) return;
+    this.el.settingsModal.classList.add('hidden');
+    const resultVisible = !this.el.resultModal.classList.contains('hidden');
+    if (!resultVisible) {
+      this.renderer.setModalPaused(false);
+      if (this.lastFocusedBeforeModal && typeof this.lastFocusedBeforeModal.focus === 'function') {
+        if (document.contains(this.lastFocusedBeforeModal)) {
+          this.lastFocusedBeforeModal.focus();
+        }
+        this.lastFocusedBeforeModal = null;
+      }
+    }
   }
 
   _closeModals() {
+    this._clearResultTimer();
+    const hadOpenModal =
+      !this.el.resultModal.classList.contains('hidden') ||
+      !this.el.settingsModal.classList.contains('hidden');
     this.el.resultModal.classList.add('hidden');
     this.el.settingsModal.classList.add('hidden');
     this.renderer.setModalPaused(false);
+    if (hadOpenModal && this.lastFocusedBeforeModal && typeof this.lastFocusedBeforeModal.focus === 'function') {
+      if (document.contains(this.lastFocusedBeforeModal)) {
+        this.lastFocusedBeforeModal.focus();
+      }
+      this.lastFocusedBeforeModal = null;
+    }
   }
 
   _initPwaInstallHook() {
@@ -902,13 +1030,16 @@ class DoggosApp {
     });
 
     this.el.btnSettings.addEventListener('click', () => this._openSettings());
-    this.el.btnCloseSettings.addEventListener('click', () => this._closeModals());
+    this.el.btnCloseSettings.addEventListener('click', () => this._closeSettings());
 
     this.el.btnHint.addEventListener('click', () => this.handleHint());
     this.el.btnRestart.addEventListener('click', () => this.handleRestartSameSeed());
 
     this.el.btnResultPrimary.addEventListener('click', () => {
-      const nextLvl = this.level ? this.level.levelNumber + 1 : Math.max(1, this.save.currentLevel || 1);
+      if (this.isBusy) return;
+      const nextLvl = this.level
+        ? Math.min(MAX_LEVEL, this.level.levelNumber + 1)
+        : clampLevelNumber(this.save.currentLevel);
       this.startRequest({ levelNumber: nextLvl, customSeed: null });
     });
     this.el.btnResultRetry.addEventListener('click', () => this.handleRestartSameSeed());
@@ -946,12 +1077,14 @@ class DoggosApp {
 
     // Testing quick jump (unlimited incremental levels 1+)
     const doJump = () => {
+      if (this.isBusy) return;
       const n = parseInt(this.el.jumpLevelInput.value, 10);
       if (Number.isFinite(n) && n >= 1) {
+        const clamped = clampLevelNumber(n);
         this.save.lockedSeed = null;
         persistSave(this.save);
         clearActiveSession();
-        this.startRequest({ levelNumber: n, customSeed: null });
+        this.startRequest({ levelNumber: clamped, customSeed: null });
       }
     };
     this.el.btnJumpLevel.addEventListener('click', doJump);
@@ -960,12 +1093,13 @@ class DoggosApp {
     });
     document.querySelectorAll('.quick-chip').forEach((chip) => {
       chip.addEventListener('click', () => {
+        if (this.isBusy) return;
         const n = parseInt(chip.dataset.jump, 10);
         if (n >= 1) {
           this.save.lockedSeed = null;
           persistSave(this.save);
           clearActiveSession();
-          this.startRequest({ levelNumber: n, customSeed: null });
+          this.startRequest({ levelNumber: clampLevelNumber(n), customSeed: null });
         }
       });
     });
@@ -995,15 +1129,32 @@ class DoggosApp {
     });
 
     this.el.settingsModal.addEventListener('click', (e) => {
-      if (e.target === this.el.settingsModal) this._closeModals();
+      if (e.target === this.el.settingsModal) this._closeSettings();
     });
 
     window.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') {
-        this._closeModals();
+        this._closeSettings();
         return;
       }
-      if (!this.el.settingsModal.classList.contains('hidden') || !this.el.resultModal.classList.contains('hidden')) {
+      const activeModal = !this.el.settingsModal.classList.contains('hidden')
+        ? this.el.settingsModal
+        : (!this.el.resultModal.classList.contains('hidden') ? this.el.resultModal : null);
+      if (activeModal) {
+        if (e.key === 'Tab') {
+          const focusables = [...activeModal.querySelectorAll('button:not(.hidden):not([disabled]), input:not([disabled]), a[href]')];
+          if (focusables.length > 0) {
+            const first = focusables[0];
+            const last = focusables[focusables.length - 1];
+            if (e.shiftKey && document.activeElement === first) {
+              e.preventDefault();
+              last.focus();
+            } else if (!e.shiftKey && document.activeElement === last) {
+              e.preventDefault();
+              first.focus();
+            }
+          }
+        }
         return;
       }
       const k = e.key.toLowerCase();

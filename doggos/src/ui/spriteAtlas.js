@@ -2,14 +2,14 @@
  * Doggos — Procedural DPR-Sharp Canvas2D Sprite Atlas (Zero External Assets)
  *
  * Pre-rasterizes all 12 standing Bones/Fishies + 24 Dog/Cat portraits (Regular & Crowned Boss)
- * ONCE at native device DPR (up to 3x) into a single tiny GPU-resident offscreen canvas.
+ * ONCE at crisp mobile DPR (up to 2x) into a single tiny GPU-resident offscreen canvas.
  *
  * During gameplay, animating 20 pipe snacks, 20 orbiting belt snacks, hopping pets, and FX
  * becomes pure GPU texture blits (`ctx.drawImage`) at ~0.2ms/frame instead of re-rasterizing
  * hundreds of live SVG DOM vector nodes on the CPU every tick.
  */
 
-import { BREED_STYLES, getBreedStyle } from './svgTheme.js?v=8';
+import { BREED_STYLES, getBreedStyle } from './svgTheme.js?v=9';
 
 const NUM_CLASSES = BREED_STYLES.length; // 12
 
@@ -501,8 +501,8 @@ function drawPetToCtx(ctx, colorId, isBoss) {
 }
 
 export class SpriteAtlas {
-  constructor(dpr = Math.min(window.devicePixelRatio || 2, 3)) {
-    this.dpr = Math.max(1, Math.min(dpr, 3));
+  constructor(dpr = Math.min(window.devicePixelRatio || 2, 2)) {
+    this.dpr = Math.max(1, Math.min(dpr, 2));
     this.canvas = document.createElement('canvas');
     this.canvas.width = Math.ceil(ATLAS_LOGICAL_W * this.dpr);
     this.canvas.height = Math.ceil(ATLAS_LOGICAL_H * this.dpr);

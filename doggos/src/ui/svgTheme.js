@@ -315,71 +315,6 @@ export function createDogPortrait(colorId, isBoss = false) {
 }
 
 /**
- * STANDING (90° VERTICAL) SQUEEZED SNACKS — packs 2x tighter shoulder-to-shoulder!
- *  - Dogs -> Standing Vertical Cartoon Bone (4 bold round knobs top & bottom!)
- *  - Cats -> Standing Nose-Up Plump Fishie (teardrop body + forked tail!)
- */
-export function createTreatSprite(colorId) {
-  const st = getBreedStyle(colorId);
-  const g = svgEl('g', { class: st.species === 'cat' ? 'treat-sprite fish' : 'treat-sprite bone' });
-
-  if (st.species === 'cat') {
-    // Standing Nose-Up Plump Fishie (~12px wide x 23px tall)
-    g.appendChild(svgEl('polygon', {
-      points: '0,4.8 -5.8,12.0 0,9.4 5.8,12.0',
-      fill: st.fill,
-      stroke: '#0b101b',
-      'stroke-width': 1.35,
-      'stroke-linejoin': 'round',
-    }));
-    g.appendChild(svgEl('path', {
-      d: 'M-4.8,-1.5 Q-8.4,0.5 -4.6,3.2 Z',
-      fill: st.deep,
-      stroke: '#0b101b',
-      'stroke-width': 1.0,
-    }));
-    g.appendChild(svgEl('ellipse', {
-      cx: 0,
-      cy: -2.0,
-      rx: 5.6,
-      ry: 8.3,
-      fill: st.fill,
-      stroke: '#0b101b',
-      'stroke-width': 1.5,
-    }));
-    g.appendChild(svgEl('circle', { cx: 2.0, cy: -6.3, r: 1.85, fill: '#ffffff' }));
-    g.appendChild(svgEl('circle', { cx: 2.1, cy: -6.7, r: 0.95, fill: '#0f172a' }));
-    g.appendChild(svgEl('path', { d: 'M-3.0,-3.8 Q0,-2.4 3.0,-3.8', fill: 'none', stroke: st.deep, 'stroke-width': 1.15, 'stroke-linecap': 'round' }));
-    const emb = createEmblemNode(st.emblem, st.ink, st.soft, 0.56);
-    emb.setAttribute('transform', 'translate(0, 1.5) scale(0.56)');
-    g.appendChild(emb);
-  } else {
-    // Standing Vertical 4-Knuckle Cartoon Dog Bone (~12.5px wide x 23px tall)
-    const outline = svgEl('g', { fill: '#0b101b' });
-    outline.appendChild(svgEl('circle', { cx: -3.2, cy: -7.8, r: 4.5 }));
-    outline.appendChild(svgEl('circle', { cx: 3.2, cy: -7.8, r: 4.5 }));
-    outline.appendChild(svgEl('circle', { cx: -3.2, cy: 7.8, r: 4.5 }));
-    outline.appendChild(svgEl('circle', { cx: 3.2, cy: 7.8, r: 4.5 }));
-    outline.appendChild(svgEl('rect', { x: -4.4, y: -7.8, width: 8.8, height: 15.6, rx: 1.6 }));
-    g.appendChild(outline);
-
-    const body = svgEl('g', { fill: st.fill });
-    body.appendChild(svgEl('circle', { cx: -3.2, cy: -7.8, r: 3.2 }));
-    body.appendChild(svgEl('circle', { cx: 3.2, cy: -7.8, r: 3.2 }));
-    body.appendChild(svgEl('circle', { cx: -3.2, cy: 7.8, r: 3.2 }));
-    body.appendChild(svgEl('circle', { cx: 3.2, cy: 7.8, r: 3.2 }));
-    body.appendChild(svgEl('rect', { x: -3.1, y: -7.8, width: 6.2, height: 15.6 }));
-    g.appendChild(body);
-
-    g.appendChild(svgEl('circle', { cx: -3.8, cy: -8.5, r: 1.15, fill: '#ffffff', opacity: 0.6 }));
-    g.appendChild(svgEl('rect', { x: -2.0, y: -4.8, width: 1.3, height: 9.6, rx: 0.65, fill: '#ffffff', opacity: 0.4 }));
-    g.appendChild(createEmblemNode(st.emblem, st.ink, st.soft, 0.56));
-  }
-
-  return g;
-}
-
-/**
  * Crisp, unmistakable Golden Skeleton Key badge (classic bow ring + shaft + 2 square teeth!).
  */
 export function createKeyBadge() {
@@ -503,6 +438,12 @@ export class SoundEngine {
       gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
       osc.connect(gain);
       gain.connect(this.ctx.destination);
+      osc.onended = () => {
+        try {
+          osc.disconnect();
+          gain.disconnect();
+        } catch (_) {}
+      };
       osc.start(now);
       osc.stop(now + dur + 0.015);
     } catch (_) {}

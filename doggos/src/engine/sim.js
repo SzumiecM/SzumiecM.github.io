@@ -17,7 +17,7 @@
  *     and Leashed Best Buddies (paired dispatch requiring 2 open bowls).
  */
 
-import { isCatColor } from './config.js?v=8';
+import { isCatColor } from './config.js?v=9';
 
 export const DIR_VECTORS = {
   N: [-1, 0],
@@ -287,17 +287,25 @@ export function pullOneTreatToRing(state, preferredSide = null) {
 
 /**
  * Pull from feeder queue(s) until ring is full or both queues are empty.
- * In 'species' mode, when `preferredSide` ('L' for Bone, 'R' for Fish) is passed,
- * the freed slot refills from that exact species pipe (falling back only if empty).
+ * In 'species' mode, when `preferredSides` ('L' for Bone, 'R' for Fish, or an ordered queue
+ * of preferred sides from live multi-bowl boarding) is passed, freed slots refill from those
+ * exact species pipes (falling back only if empty).
  */
-function feedRing(state, events, preferredSide = null) {
+function feedRing(state, events, preferredSides = null) {
   let fed = 0;
-  let pref = preferredSide;
+  let singlePref = typeof preferredSides === 'string' ? preferredSides : null;
+  const queuePref = Array.isArray(preferredSides) ? preferredSides : null;
 
   while (true) {
+    let pref = null;
+    if (queuePref && queuePref.length > 0) {
+      pref = queuePref.shift();
+    } else if (singlePref !== null) {
+      pref = singlePref;
+      singlePref = null;
+    }
     const pulled = pullOneTreatToRing(state, pref);
     if (!pulled) break;
-    pref = null;
     fed++;
     if (events) {
       events.push({ type: 'FEED', side: pulled.side, slot: pulled.slot, treat: pulled.treat });
@@ -308,18 +316,48 @@ function feedRing(state, events, preferredSide = null) {
 
 /**
  * Run deterministic settling to fixed point:
+ *  - Defensively depart any already-full bowls (e.g., flushed mid-flight live bowls).
  *  - Feed pipe(s) into open ring slots (species-matched in 'species' mode).
  *  - Board any matching ring treats onto closest-to-full docked bowls.
  *  - Depart full bowls immediately (and trigger key-gate unlocks).
  *  - Repeat until no feeds and no boardings are possible.
  */
-export function settleState(state, events = null) {
+export function settleState(state, events = null, initialFeedSides = null) {
   const { ring, bays, unlockedKeyIds } = state;
   const R = ring.length;
 
+  // Defensively depart any bowls already at capacity before boarding/refilling
+  for (let i = bays.length - 1; i >= 0; i--) {
+    if (bays[i].filled >= bays[i].capacity) {
+      const departed = bays.splice(i, 1)[0];
+      state.completedDogs++;
+      if (events) {
+        events.push({
+          type: 'DEPART',
+          baySlot: departed.slotIndex,
+          dogId: departed.dogId,
+          color: departed.color,
+          isBoss: departed.isBoss,
+          isKey: departed.isKey,
+        });
+      }
+      if (departed.isKey && !unlockedKeyIds.has(departed.dogId)) {
+        unlockedKeyIds.add(departed.dogId);
+        if (events) {
+          events.push({
+            type: 'UNLOCK',
+            keyDogId: departed.dogId,
+          });
+        }
+      }
+    }
+  }
+
   let guard = 0;
   const maxSteps = 2000;
-  let pendingFeedSide = null;
+  let pendingFeedSide = Array.isArray(initialFeedSides) && initialFeedSides.length > 0
+    ? initialFeedSides.slice()
+    : null;
 
   while (guard++ < maxSteps) {
     feedRing(state, events, pendingFeedSide);
@@ -505,17 +543,9 @@ export function cloneState(state) {
  * (completes any logically-full bays still waiting for their final treat flight to land, then settles).
  * Used for localStorage persistence and Solver Hints without disturbing live animations!
  */
-export function settleSnapshot(liveState) {
+export function settleSnapshot(liveState, pendingFeedSides = null) {
   const snap = cloneState(liveState);
-  for (let i = snap.bays.length - 1; i >= 0; i--) {
-    const b = snap.bays[i];
-    if (b.filled >= b.capacity) {
-      snap.bays.splice(i, 1);
-      snap.completedDogs++;
-      if (b.isKey) snap.unlockedKeyIds.add(b.dogId);
-    }
-  }
-  settleState(snap, null);
+  settleState(snap, null, pendingFeedSides);
   return snap;
 }
 

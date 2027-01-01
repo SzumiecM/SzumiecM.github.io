@@ -14,6 +14,8 @@ register('./_esm-hooks.mjs', import.meta.url);
 const {
   createGameState,
   dispatchDog,
+  settleState,
+  settleSnapshot,
   verifyConservation,
   verifyAcyclicity,
   pickBoardingBayIndex,
@@ -360,7 +362,62 @@ function runUnitTests() {
     assert.equal(resCat.state.status, 'WON');
   }
 
-  console.log('✓ All simulation unit tests passed (settle-before-loss, closest-to-full, key-gate, buddies, x2 mega-fish, same-color species isolation, species split pipes)');
+  // 7. Defensive pre-filled bay settlement & pendingFeedSides snapshot parity (mid-flight flush / reload safety)
+  {
+    const level = {
+      levelNumber: 993,
+      seed: 7,
+      pipeMode: 'species',
+      rows: 1,
+      cols: 2,
+      colors: 7,
+      maxBays: 4,
+      ringCapacity: 2,
+      dogs: [
+        { id: 0, row: 0, col: 0, cells: [[0, 0]], dir: 'N', color: 0, capacity: 2, isBoss: false, isKey: true, lockedByKeyId: null, buddyId: null },
+        { id: 1, row: 0, col: 1, cells: [[0, 1]], dir: 'N', color: 4, capacity: 2, isBoss: false, isKey: false, lockedByKeyId: 0, buddyId: null },
+      ],
+      leftQueue: [
+        { id: 0, color: 0, value: 1 },
+        { id: 1, color: 0, value: 1 },
+      ],
+      rightQueue: [
+        { id: 2, color: 4, value: 1 },
+        { id: 3, color: 4, value: 1 },
+      ],
+      initialRing: [],
+    };
+    const live = createGameState(level);
+    // Simulate mid-flight state: Key Dog 0 already reached filled === capacity while last treat was in flight,
+    // one ring slot was freed by a Bone (pendingFeedSides: ['L']), and bay hasn't departed yet!
+    live.dispatched[0] = 1;
+    live.ring[0] = null;
+    live.ringOccupancy = 1;
+    live.bays.push({
+      dogId: 0,
+      color: 0,
+      capacity: 2,
+      filled: 2,
+      dockOrder: 0,
+      slotIndex: 0,
+      isBoss: false,
+      isKey: true,
+    });
+
+    const snap = settleSnapshot(live, ['L']);
+    assert.equal(snap.bays.length, 0, 'Pre-filled bay was not departed during settleSnapshot!');
+    assert.equal(snap.completedDogs, 1);
+    assert.equal(snap.unlockedKeyIds.has(0), true, 'Key gate failed to unlock when departing pre-filled bay!');
+    assert.equal(snap.leftIdx, 2, 'pendingFeedSides ["L"] did not pull next Bone from Left Pipe!');
+    assert.equal(snap.rightIdx, 1, 'Right Pipe should remain untouched when Bone slot refilled from Left Pipe!');
+
+    // Also verify direct settleState() departs a pre-filled bay cleanly (Battery Saver toggle safety)
+    settleState(live, null, ['L']);
+    assert.equal(live.bays.length, 0, 'settleState() left a zombie full bay!');
+    assert.equal(live.unlockedKeyIds.has(0), true);
+  }
+
+  console.log('✓ All simulation unit tests passed (settle-before-loss, closest-to-full, key-gate, buddies, x2 mega-fish, same-color species isolation, species split pipes, mid-flight flush)');
 }
 
 function runSuite() {

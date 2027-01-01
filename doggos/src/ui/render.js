@@ -25,17 +25,18 @@ import {
   createKeyBadge,
   createDogPortrait,
   createBoldArrow,
-} from './svgTheme.js?v=8';
-import { SpriteAtlas } from './spriteAtlas.js?v=8';
+} from './svgTheme.js?v=9';
+import { SpriteAtlas } from './spriteAtlas.js?v=9';
 import {
   buildGridMap,
   inspectDogAction,
   getNextFeedSide,
   pickBoardingBayIndex,
   pullOneTreatToRing,
+  settleState,
   updateGameStatus,
-} from '../engine/sim.js?v=8';
-import { isCatColor } from '../engine/config.js?v=8';
+} from '../engine/sim.js?v=9';
+import { isCatColor } from '../engine/config.js?v=9';
 
 const VB_W = 380;
 const VB_H = 584;
@@ -183,7 +184,7 @@ export class DoggosRenderer {
     this.beltCtx = beltCanvas.getContext('2d');
     this.fxCtx = fxCanvas.getContext('2d');
 
-    this.dpr = Math.max(1, Math.min(window.devicePixelRatio || 2, 3));
+    this.dpr = Math.max(1, Math.min(window.devicePixelRatio || 2, 2));
     this.atlas = new SpriteAtlas(this.dpr);
     this.beltTrackPath = typeof Path2D !== 'undefined' ? buildStadiumPath2D(BELT_RADIUS) : null;
     this.stageScale = 1;
@@ -226,6 +227,8 @@ export class DoggosRenderer {
     this.pendingFeedSides = [];
     this.nextFeedAt = 0;
     this.inFlightBoardCount = 0;
+    this.liveSimActive = false;
+    this.didLiveStepSinceSettle = false;
     this.mountGeneration = 0;
     this.reportedEndStatus = null;
 
@@ -282,7 +285,7 @@ export class DoggosRenderer {
     this.stageEl.style.width = `${stageW}px`;
     this.stageEl.style.height = `${stageH}px`;
 
-    const dpr = Math.max(1, Math.min(window.devicePixelRatio || 2, 3));
+    const dpr = Math.max(1, Math.min(window.devicePixelRatio || 2, 2));
     if (Math.abs(dpr - this.dpr) > 0.1) {
       this.dpr = dpr;
       this.atlas = new SpriteAtlas(dpr);
@@ -327,17 +330,66 @@ export class DoggosRenderer {
   }
 
   setPreferences({ reducedMotion, batterySaver, speedMultiplier }) {
+    const wasMinimal = this.isMotionMinimal();
     if (reducedMotion !== undefined) this.reducedMotion = Boolean(reducedMotion);
     if (batterySaver !== undefined) this.batterySaver = Boolean(batterySaver);
     if (speedMultiplier !== undefined) this.speedMultiplier = speedMultiplier;
 
     if (this.isMotionMinimal()) {
+      if (!wasMinimal) {
+        this.flushLiveToSettled();
+      }
       this.pause();
     } else {
       this.wake();
     }
     if (this.state) {
       this._drawBeltCanvas(performance.now());
+    }
+  }
+
+  /**
+   * Synchronously finish any in-flight pet hops / treat flights and settle state cleanly
+   * (prevents half-departed full bowls when switching into Battery Saver / Reduced Motion mid-flight).
+   */
+  flushLiveToSettled() {
+    this.activeFx.length = 0;
+    this.particles.length = 0;
+    this.pendingBayPets.clear();
+    this.hiddenRingSlots.clear();
+    this.inFlightBoardCount = 0;
+    this.nextFeedAt = 0;
+
+    if (this.fxCtx && this.fxCanvasDirty) {
+      this.fxCtx.clearRect(0, 0, VB_W, VB_H);
+      this.fxCanvasDirty = false;
+    }
+
+    const st = this.state;
+    if (!st) return;
+
+    const hadQueuedWork = this.liveSimActive || this.pendingFeedSides.length > 0;
+    if (st.status === 'PLAYING') {
+      settleState(st, null, this.pendingFeedSides);
+    }
+    this.pendingFeedSides.length = 0;
+    this.liveSimActive = false;
+    this.didLiveStepSinceSettle = false;
+
+    for (let i = 0; i < st.bays.length; i++) {
+      st.bays[i].displayFilled = st.bays[i].filled;
+      st.bays[i].arrivingUntil = 0;
+      st.bays[i].nextBoardAt = 0;
+    }
+
+    this.syncState(st, { yard: true, bays: true, counts: true });
+    this._drawBeltCanvas(performance.now());
+
+    if ((st.status === 'WON' || st.status === 'LOST') && this.reportedEndStatus !== st.status) {
+      this.reportedEndStatus = st.status;
+      if (this.onSettledStatus) this.onSettledStatus(st.status);
+    } else if (hadQueuedWork && st.status === 'PLAYING' && this.onSettledStatus) {
+      this.onSettledStatus('PLAYING');
     }
   }
 
@@ -369,7 +421,7 @@ export class DoggosRenderer {
   _hasActiveLiveWork() {
     if (this.activeFx.length > 0 || this.particles.length > 0) return true;
     if (this.pendingBayPets.size > 0 || this.hiddenRingSlots.size > 0 || this.inFlightBoardCount > 0) return true;
-    if (this.state && this.state.status === 'PLAYING' && this._canLiveStepNow(performance.now())) return true;
+    if (this.liveSimActive && this.state && this.state.status === 'PLAYING') return true;
     return false;
   }
 
@@ -391,6 +443,8 @@ export class DoggosRenderer {
     this.pendingFeedSides.length = 0;
     this.nextFeedAt = 0;
     this.inFlightBoardCount = 0;
+    this.liveSimActive = state.status === 'PLAYING' && this._canLiveStepNow(0);
+    this.didLiveStepSinceSettle = false;
     this.reportedEndStatus = null;
     this.activeFx.length = 0;
     this.particles.length = 0;
@@ -1406,6 +1460,8 @@ export class DoggosRenderer {
    */
   dispatchLivePets(dispatchedBays) {
     this.clearHint();
+    this.liveSimActive = true;
+    this.didLiveStepSinceSettle = true;
     this.wake();
 
     const now = performance.now();
@@ -1561,6 +1617,8 @@ export class DoggosRenderer {
     }
 
     // Departing frees a bowl (sync yard if key unlocked, or if single pets / 2-bowl buddies just became tappable!)
+    this.liveSimActive = true;
+    this.didLiveStepSinceSettle = true;
     this.syncState(st, { yard: unlockedAny || st.bays.length >= this.level.maxBays - 2, bays: true, counts: true });
   }
 
@@ -1607,6 +1665,7 @@ export class DoggosRenderer {
             durMs: flyDur,
           });
           this.nextFeedAt = now + Math.round(46 / spd);
+          this.didLiveStepSinceSettle = true;
           this.syncState(st, { yard: false, bays: false, counts: true });
         }
       }
@@ -1695,11 +1754,12 @@ export class DoggosRenderer {
       }
 
       if (boardedAny) {
+        this.didLiveStepSinceSettle = true;
         this.syncState(st, { yard: false, bays: false, counts: true });
       }
     }
 
-    // 3. Check Win / Loss ONLY when 100% visually & logically settled!
+    // 3. Check Win / Loss ONLY ONCE when 100% visually & logically settled (zero idle polling!)
     if (
       this.pendingBayPets.size === 0 &&
       this.hiddenRingSlots.size === 0 &&
@@ -1707,9 +1767,14 @@ export class DoggosRenderer {
       !this._canLiveStepNow(now)
     ) {
       updateGameStatus(st);
+      this.liveSimActive = false;
       if ((st.status === 'WON' || st.status === 'LOST') && this.reportedEndStatus !== st.status) {
         this.reportedEndStatus = st.status;
+        this.didLiveStepSinceSettle = false;
         if (this.onSettledStatus) this.onSettledStatus(st.status);
+      } else if (st.status === 'PLAYING' && this.didLiveStepSinceSettle) {
+        this.didLiveStepSinceSettle = false;
+        if (this.onSettledStatus) this.onSettledStatus('PLAYING');
       }
     }
   }
@@ -1811,12 +1876,13 @@ export class DoggosRenderer {
       this._syncBays(this.state, now);
     }
 
-    // Advance concurrent multi-bowl live simulation!
-    if (!this.isMotionMinimal() || this.inFlightBoardCount > 0 || this.pendingBayPets.size > 0) {
+    // Advance concurrent multi-bowl live simulation ONLY when active work is pending (0 idle CPU/GC!)
+    if (this.liveSimActive && (!this.isMotionMinimal() || this.inFlightBoardCount > 0 || this.pendingBayPets.size > 0)) {
       this._stepLiveSim(now);
     }
 
     const hasActiveMotion =
+      this.liveSimActive ||
       this.activeFx.length > 0 ||
       this.particles.length > 0 ||
       this.pendingBayPets.size > 0 ||

@@ -73,17 +73,6 @@ export function deriveLevelSeed(levelNumber, customSeed = null) {
   return hashSeed(`doggos-campaign-v1-L${levelNumber}`);
 }
 
-export function deriveDailySeed(dateStr) {
-  return hashSeed(`doggos-daily-v1-${dateStr}`);
-}
-
-export function getLocalDateKey(date = new Date()) {
-  const y = date.getFullYear();
-  const m = String(date.getMonth() + 1).padStart(2, '0');
-  const d = String(date.getDate()).padStart(2, '0');
-  return `${y}-${m}-${d}`;
-}
-
 export function formatSeedCode(seed) {
   return (hashSeed(seed) >>> 0).toString(36).toUpperCase().padStart(6, '0');
 }

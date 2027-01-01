@@ -10,9 +10,11 @@ import {
   createGameState,
   dispatchDog,
   getLegalMoves,
-} from './sim.js?v=8';
-import { createRng } from './rng.js?v=8';
-import { MAX_COLORS, SOLVER_BUDGET, isCatColor } from './config.js?v=8';
+} from './sim.js?v=9';
+import { createRng } from './rng.js?v=9';
+import { MAX_COLORS, SOLVER_BUDGET, isCatColor } from './config.js?v=9';
+
+const _ringCountsScratch = new Uint8Array(MAX_COLORS * 2);
 
 /**
  * Canonical transposition-table key over settled states.
@@ -46,7 +48,8 @@ export function canonicalStateKey(state) {
     keyPart = [...state.unlockedKeyIds].sort((a, b) => a - b).join('.');
   }
 
-  const rc = new Uint8Array(MAX_COLORS * 2);
+  const rc = _ringCountsScratch;
+  rc.fill(0);
   const ring = state.ring;
   for (let i = 0; i < ring.length; i++) {
     const t = ring[i];

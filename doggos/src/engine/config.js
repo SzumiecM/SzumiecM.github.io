@@ -1,5 +1,5 @@
 /**
- * Doggos — Endless 1..1000+ Bus-Fever Difficulty Curve
+ * Doggos — Endless 1..1000+ Loop-Boarding Difficulty Curve
  *  - 12 Pet Classes built from 6 Razor-Sharp Hues × 2 Species (Dogs -> Bones, Cats -> Fish):
  *      * Classes 0..5: 6 completely distinct hues (zero hue overlap while learning L1..L5)
  *      * Classes 6..11: Same-Color Dog + Cat pairs (e.g. Gold Corgi + Gold Cat) for real visual & tactical depth!
@@ -72,7 +72,6 @@ export function getCampaignStageSpec(levelNumber) {
   let ringCapacity = 16;
   let pipeMode = 'single'; // 'single' (default) | 'species' (Bones Left · Fish Right)
   let window = 3;
-  let clumpChance = 0.6;
   let burialBias = 0.4; // Higher = early-needed colors buried behind blocking pets
   let hasBoss = false;
   let bossCapacity = 8;
@@ -221,7 +220,7 @@ export function getCampaignStageSpec(levelNumber) {
     if (buddyPairs > 0) tags.push('Buddies');
     subtitle = tags.join(' · ');
   } else {
-    // Levels 15..1000+: Full Bus-Fever Endless Mastery!
+    // Levels 15..1000+: Full Endless Loop-Boarding Mastery!
     // Up to 12 Pet Classes (6 vivid hues × Dogs/Cats), 3/4/5 Bowls, Bosses (8/16), Species Split Pipes!
     const cycle = (L - 15) % 4;
     const isBoss = L % 5 === 0;
@@ -305,7 +304,6 @@ export function getCampaignStageSpec(levelNumber) {
     ringCapacity,
     pipeMode,
     window,
-    clumpChance,
     burialBias,
     hasBoss,
     bossCapacity,

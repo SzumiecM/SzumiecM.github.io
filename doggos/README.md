@@ -7,7 +7,7 @@
   <h1 align="center">Doggos — Fair Treat-Belt Puzzle</h1>
 
   <p align="center">
-    <strong>Zero Dependencies • Solver-Verified • Mobile-First PWA • Battery-Light SVG</strong>
+    <strong>Zero Dependencies • Solver-Verified • Mobile-First PWA • Hybrid SVG &amp; Sprite-Atlas Canvas</strong>
   </p>
 </div>
 
@@ -54,9 +54,10 @@ doggos/
       generator.js        # Acyclic reverse-placed grid builder, topological burial bias, chunked queue synthesis, safe fallback
       worker.js           # ES module Web Worker prefetching Level N+1 (+ main-thread fallback)
     ui/
-      svgTheme.js         # Procedural 12 Dog/Cat breeds, Cat-ear tile path, standing Bones/Fish, bold arrows, Key badge, Web Audio synth
-      render.js           # Pooled SVG renderer with continuously spinning belt, pet-to-bowl hops, and pipe slides
-      app.js              # Touch/keyboard controls, Solver Hint, Restart, Seed lock/share, 1x/2x speed, haptics, localStorage
+      svgTheme.js         # Procedural 12 Dog/Cat breeds, Cat-ear tile path, bold arrows, Key badge, Web Audio synth
+      spriteAtlas.js      # Procedural DPR-sharp Canvas2D sprite atlas (12 standing snacks + 24 Dog/Cat portraits)
+      render.js           # 3-layer hybrid renderer (static SVG yard + compact belt sprite canvas + on-demand FX canvas)
+      app.js              # Touch/keyboard controls, mid-game cache, Solver Hint, Restart, Seed lock/share, 1x/2x speed, haptics, localStorage
 ```
 
 ---

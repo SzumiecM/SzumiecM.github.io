@@ -1,27 +1,27 @@
 /**
- * Doggos — On-the-Fly Bus-Fever Level Generator
+ * Doggos — On-the-Fly Loop-Boarding Level Generator
  *  - Up to 12 Pet Classes (6 vivid hues × Dogs/Cats -> Same-Color Pairs on Hard/Extra Hard!)
  *  - Idiot-proof capacities: 4 (standard), 8 (Big Boss), 16 (Mega Boss)
  *  - Single Pipe default + Species Split Pipes modifier (Left = Bones ONLY, Right = Fish ONLY!)
  *  - Topological Burial Bias & Appetite Chunk Splitting for genuine tactical planning!
  */
 
-import { createRng, deriveLevelSeed } from './rng.js?v=8';
+import { createRng, deriveLevelSeed } from './rng.js?v=9';
 import {
   BREEDS,
   STANDARD_CAPACITY,
   isCatColor,
   getCampaignStageSpec,
   SOLVER_BUDGET,
-} from './config.js?v=8';
+} from './config.js?v=9';
 import {
   DIR_VECTORS,
   buildGridMap,
   getRayBlockers,
   verifyConservation,
   verifyAcyclicity,
-} from './sim.js?v=8';
-import { solveLevel, evaluateBotWinRates } from './solver.js?v=8';
+} from './sim.js?v=9';
+import { solveLevel, evaluateBotWinRates } from './solver.js?v=9';
 
 const ALL_DIRS = ['N', 'S', 'E', 'W'];
 
@@ -517,7 +517,7 @@ function splitAppetiteChunks(capacity, splitMode) {
  *  - 'species': Left Pipe = BONES ONLY (Dogs), Right Pipe = FISH ONLY (Cats).
  *
  * Uses `burialBias` to push the finishing chunks of depth-0 rim pets slightly deeper behind
- * depth-1/2 interior pets' opening chunks — creating authentic Bus-Fever unblocking puzzles!
+ * depth-1/2 interior pets' opening chunks — creating deep tactical unblocking puzzles!
  */
 function synthesizeQueues(spec, dogs, windowRadius, burialBias, rng) {
   const exitOrder = sampleTopologicalExitOrder(spec.rows, spec.cols, dogs, rng);
@@ -615,8 +615,6 @@ function buildCandidate(spec, seed, windowOverride, burialOverride, attemptIndex
 
   const level = {
     levelNumber: spec.levelNumber,
-    isDaily: Boolean(spec.isDaily),
-    dailyDate: spec.dailyDate || null,
     seed,
     bandId: spec.bandId,
     role: spec.role,
@@ -699,7 +697,7 @@ export function generateLevelFromSpec(spec, seed, options = {}) {
 
     const runPlayouts = computeBots
       ? (options.botPlayouts ?? SOLVER_BUDGET.botPlayouts)
-      : (spec.levelNumber >= 3 || spec.isDaily ? SOLVER_BUDGET.filterBotPlayouts : 0);
+      : (spec.levelNumber >= 3 ? SOLVER_BUDGET.filterBotPlayouts : 0);
 
     const botOpts = !computeBots && spec.targetGreedyMax !== undefined && spec.targetGreedyMax < 0.85
       ? { skipRandomIfGreedyAbove: spec.targetGreedyMax + 0.22 }

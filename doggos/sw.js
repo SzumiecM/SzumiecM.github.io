@@ -6,7 +6,7 @@
 
 'use strict';
 
-const CACHE_NAME = 'doggos-shell-v8';
+const CACHE_NAME = 'doggos-shell-v9';
 const CACHE_PREFIX = 'doggos-shell-';
 
 const SHELL_ASSETS = [
@@ -74,7 +74,8 @@ self.addEventListener('fetch', (event) => {
       .then((res) => {
         if (res && res.ok && res.type === 'basic') {
           const copy = res.clone();
-          caches.open(CACHE_NAME).then((c) => c.put(req, copy)).catch(() => {});
+          const cacheKey = url.origin + url.pathname;
+          caches.open(CACHE_NAME).then((c) => c.put(cacheKey, copy)).catch(() => {});
         }
         return res;
       })
