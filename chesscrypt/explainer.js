@@ -18,7 +18,7 @@ import {
   pieceGenderPl,
   yourPiecePl,
   withPieceInsPl
-} from './i18n.js?v=55';
+} from './i18n.js?v=56';
 
 const PIECE_VALUES = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
 
@@ -1393,7 +1393,7 @@ export function evaluateRiposteEarned({
   preBlunderWin = null
 } = {}) {
   if (!wasBossStaggered || !staggerEnabled || !currEval || !verdict) return false;
-  if (verdict.isBlunder || verdict.isMissedWin || verdict.missedWinDetected) return false;
+  if (verdict.isBlunder || verdict.isPositionalSlip || verdict.isMissedWin || verdict.missedWinDetected) return false;
 
   const playedBestMove = Boolean(
     playedUci &&
@@ -2647,6 +2647,7 @@ export function analyzeBlunder({
   const totalMatSwing = (matAfter - matBefore) + finalMatDelta;
 
   let motif = 'positional';
+  let pinSkewerKind = null;
   let headline = '';
   let simpleHeadline = '';
   let defenderCue = null;
@@ -2678,8 +2679,25 @@ export function analyzeBlunder({
     }
   }
 
+  const oppSteps = settled.filter((s) => s.move.color === oppColor);
+  // Cap delayed non-mate motifs (fork, pin/skewer, discovered attack) to the first 2 opponent replies (pv[0] / pv[2])
+  // so distant move-9 PV artifacts on pieces that weren't even on those squares don't hijack the blunder motif.
+  const nearOppSteps = oppSteps.slice(0, 2);
+  const isLosingEval = (verdict?.currCp ?? -999) < -80 || totalMatSwing <= -2;
+  const strongEvalLoss = (verdict?.currCp ?? -999) <= -120 && ((verdict?.dropCp || 0) >= 150 || (verdict?.currCp ?? 0) <= -150);
+
+  const pv0HasHigherTactic = Boolean(
+    isLosingEval &&
+    pv0Step && (
+      pv0Step.refusedProbe ||
+      pv0Step.discovered?.isCheck ||
+      ((totalMatSwing <= -1 || strongEvalLoss) && pv0Step.forkTargets) ||
+      ((PIECE_VALUES[pv0?.captured] || 0) < 3 && (totalMatSwing <= -2 || strongEvalLoss) && (pv0Step.pinSkewer || pv0Step.discovered))
+    )
+  );
+
   // 2. Blocked Own Defender (e.g., Bd3 blocking Qd1 from defending d4)
-  if (!headline && pv0 && pv0.captured && totalMatSwing <= -1 && !equalRecaptureOnPv1) {
+  if (!headline && pv0 && pv0.captured && !pv0HasHigherTactic && totalMatSwing <= -1 && !equalRecaptureOnPv1) {
     const targetSq = capturedSquareOf(pv0);
     const targetAlg = sqToAlgebraic(targetSq);
     const beforeDefenders = attackersOf(beforeChess, targetSq, playerColor).filter(
@@ -2713,7 +2731,7 @@ export function analyzeBlunder({
   }
 
   // 3. Abandoned Defense (moved piece used to defend captured square)
-  if (!headline && pv0 && pv0.captured && capturedSquareOf(pv0) !== playedMove.to && totalMatSwing <= -1 && !equalRecaptureOnPv1) {
+  if (!headline && pv0 && pv0.captured && !pv0HasHigherTactic && capturedSquareOf(pv0) !== playedMove.to && totalMatSwing <= -1 && !equalRecaptureOnPv1) {
     const targetSq = capturedSquareOf(pv0);
     const targetAlg = sqToAlgebraic(targetSq);
     const wasDefending = attackersOf(beforeChess, targetSq, playerColor).some(
@@ -2740,11 +2758,7 @@ export function analyzeBlunder({
     }
   }
 
-  // 4. Full pv[0..N] Tactical Motif Scan: Poisoned Recapture, Discovered Check, Fork, Pin/Skewer, Discovered Attack, Promotion
-  const oppSteps = settled.filter((s) => s.move.color === oppColor);
-  const isLosingEval = (verdict?.currCp ?? -999) < -80 || totalMatSwing <= -2;
-  const strongEvalLoss = (verdict?.currCp ?? -999) <= -120 && ((verdict?.dropCp || 0) >= 150 || (verdict?.currCp ?? 0) <= -150);
-
+  // 4. Tactical Motif Scan: Poisoned Recapture, Discovered Check, Fork, Pin/Skewer, Discovered Attack, Promotion
   if (!headline && oppSteps.length > 0 && isLosingEval) {
     // 4a. Poisoned Recapture / Deflection (e.g. 26. Re8+ Kb7 27. Rxf8! Qg4 28. Rxg8)
     const poisonedStep = oppSteps.find((s) => Boolean(s.refusedProbe));
@@ -2809,9 +2823,9 @@ export function analyzeBlunder({
       }
     }
 
-    // 4c. Fork across pv[0..N]
+    // 4c. Fork across pv[0] / pv[2]
     if (!headline && (totalMatSwing <= -1 || strongEvalLoss)) {
-      const forkStep = oppSteps.find((s) => Boolean(s.forkTargets));
+      const forkStep = nearOppSteps.find((s) => Boolean(s.forkTargets));
       if (forkStep) {
         motif = 'fork';
         const [t1, t2] = forkStep.forkTargets;
@@ -2839,14 +2853,15 @@ export function analyzeBlunder({
       }
     }
 
-    // 4d. Pin / Skewer across pv[0..N] (catches clearance-into-pin like Nxd5 exd5 Bh4!)
+    // 4d. Pin / Skewer across pv[0] / pv[2] (catches clearance-into-pin like Nxd5 exd5 Bh4!)
     if (!headline && (totalMatSwing <= -2 || strongEvalLoss)) {
-      const psStep = oppSteps.find((s) => Boolean(s.pinSkewer));
+      const psStep = nearOppSteps.find((s) => Boolean(s.pinSkewer));
       if (psStep) {
         const pinSkewer = psStep.pinSkewer;
         const psLabel = formatMoveLabel(psStep.moveNumber, oppColor, psStep.move.san);
         const isDelayed = psStep !== pv0Step;
         motif = 'pin_skewer';
+        pinSkewerKind = pinSkewer.kind;
         if (pl) {
           if (pinSkewer.kind === 'pin') {
             headline = isDelayed
@@ -2873,9 +2888,9 @@ export function analyzeBlunder({
       }
     }
 
-    // 4e. Discovered Attack across pv[0..N]
+    // 4e. Discovered Attack across pv[0] / pv[2]
     if (!headline && (totalMatSwing <= -2 || strongEvalLoss)) {
-      const discStep = oppSteps.find((s) => Boolean(s.discovered));
+      const discStep = nearOppSteps.find((s) => Boolean(s.discovered));
       if (discStep) {
         const disc = discStep.discovered;
         const dLabel = formatMoveLabel(discStep.moveNumber, oppColor, discStep.move.san);
@@ -3051,7 +3066,27 @@ export function analyzeBlunder({
         if (bestLabel && bestInfo?.isStrongOpportunity) {
           motif = 'opportunity_cost';
           const playedWasCap = Boolean(playedMove.captured);
-          if (pl) {
+          const missedPieceEscaped = Boolean(
+            bestInfo.isCapture &&
+            bestInfo.capVal >= 3 &&
+            bestInfo.move?.captured &&
+            pv0 &&
+            !pv0.captured &&
+            pv0.from === bestInfo.move.to
+          );
+          if (missedPieceEscaped) {
+            const capType = bestInfo.move.captured;
+            const capSqAlg = sqToAlgebraic(bestInfo.move.to);
+            const pv0Suffix = pv0Label ? ` (${pv0Label})` : '';
+            if (pl) {
+              const pron = pieceGenderPl(capType) === 'f' ? 'jej' : 'mu';
+              headline = `${moveLabel}?? nie bije ${pieceForm(capType, 'gen', 'pl')} na ${capSqAlg} (${bestLabel}) — pozwala ${pron} uciec${pv0Suffix}`;
+              simpleHeadline = `${actor.text} pomija bicie ${pieceForm(capType, 'gen', 'pl')} — boss ucieka figurą`;
+            } else {
+              headline = `${moveLabel}?? missed taking the ${pieceName(capType, 'en')} on ${capSqAlg} (${bestLabel}) — lets it escape${pv0Suffix}`;
+              simpleHeadline = `${actor.text} missed capturing the ${pieceName(capType, 'en')} — the boss escapes with it`;
+            }
+          } else if (pl) {
             headline = comboLabel
               ? `${moveLabel}?? pomija ${bestLabel} — oddaje inicjatywę (${comboLabel})`
               : `${moveLabel}?? pomija ${bestLabel} — oddaje inicjatywę`;
@@ -3226,12 +3261,32 @@ export function analyzeBlunder({
     locale: loc
   });
 
+  // Restrict #pmBadge motif suffix to sharp tactical patterns only (omit noisy/redundant
+  // tags like hanging piece, undefended, bad trade, or positional so the header stays high-signal).
+  const motifBadgeKey =
+    motif === 'pin_skewer'
+      ? (pinSkewerKind === 'skewer' ? 'skewer' : 'pin')
+      : (
+          motif === 'mate' ||
+          motif === 'fork' ||
+          motif === 'discovered' ||
+          motif === 'trapped' ||
+          motif === 'promotion' ||
+          motif === 'poisoned'
+        )
+        ? motif
+        : null;
+  const blunderBaseBadge = t('pm.badgeBlunder', null, loc);
+  const blunderBadge = motifBadgeKey
+    ? `${blunderBaseBadge} · ${t(`pm.motif.${motifBadgeKey}`, null, loc)}`
+    : blunderBaseBadge;
+
   return {
     isMissedWin: false,
     motif,
     isMultiMoveTactic,
     payoffStepIndex,
-    badge: t('pm.badgeBlunder', null, loc),
+    badge: blunderBadge,
     headline: simple ? simpleHeadline : headline,
     bestLabel: bestLabel && bestSan !== playedMove.san ? bestLabel : null,
     bestPrincipleTag: bestLabel && bestSan !== playedMove.san ? bestPrincipleTag : null,

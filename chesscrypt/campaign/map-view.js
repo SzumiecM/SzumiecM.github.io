@@ -30,14 +30,14 @@ import { RELICS, getRelic, isCursedSeal } from '../data/relics.js?v=4';
 import { BADGES } from '../data/badges.js?v=3';
 import { getCosmetic } from '../data/cosmetics.js?v=5';
 import { evaluateCampaignBadges } from '../adapters/achievement-bus.js?v=9';
-import { t, getLocale, getBossStyleMeta, pluralEn } from '../i18n.js?v=55';
+import { t, getLocale, getBossStyleMeta, pluralEn } from '../i18n.js?v=56';
 import {
   CryptLoadoutBar,
   normalizeEquippedRelics,
   normalizeEquippedCursedSeal,
   hasEquippedRelic,
   isPureCryptVictory
-} from './loadout-ui.js?v=26';
+} from './loadout-ui.js?v=27';
 import { buildMimicCounterPlan } from './habit-profiler.js?v=9';
 import {
   svgEl,

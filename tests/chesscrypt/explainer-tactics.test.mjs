@@ -327,6 +327,523 @@ suite.test('analyzeBleedOut handles missing dropCp without NaN (F15)', async () 
   }
 });
 
+suite.test('hasConcreteTacticalPunish detects hangs, bad sacrifices, forgotten recaptures, forks, mates, promotions, quiet slips & quiescence tail', async () => {
+  const { Chess } = await importChesscrypt('chess.js');
+  const { hasConcreteTacticalPunish } = await importChesscrypt('judge.js');
+
+  const applyUci = (fen, uci) => {
+    const c = new Chess(fen);
+    const m = c.moveUci(uci);
+    assert.ok(m, `Expected legal move ${uci} on ${fen}`);
+    return c.fen();
+  };
+
+  // 1. Hanging piece (>= 2 net loss -> true)
+  const hangBefore = 'rnbqkbnr/pppp1ppp/8/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 0 2';
+  const hangAfter = applyUci(hangBefore, 'f3h4');
+  assert.equal(
+    hasConcreteTacticalPunish({
+      fenBefore: hangBefore,
+      fenAfter: hangAfter,
+      prevPv: ['f1c4', 'b8c6'],
+      punishPv: ['d8h4', 'b1c3'],
+      playerColor: 'w'
+    }),
+    true,
+    'Hanging knight to Qxh4 must be tactical (true)'
+  );
+
+  // 2. Bad sacrifice Nxe5?? dxe5 (-2 net from fenBefore -> true)
+  const sacBefore = 'rnbqkbnr/ppp2ppp/3p4/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 0 3';
+  const sacAfter = applyUci(sacBefore, 'f3e5');
+  assert.equal(
+    hasConcreteTacticalPunish({
+      fenBefore: sacBefore,
+      fenAfter: sacAfter,
+      prevPv: ['f1c4', 'f8e7'],
+      punishPv: ['d6e5', 'f1c4'],
+      playerColor: 'w'
+    }),
+    true,
+    'Bad sacrifice Nxe5?? dxe5 must be tactical (true)'
+  );
+
+  // 3. Forgotten recapture (Bxf6, player plays h6??, boss retreats Bh4 while prevPv = ['g7f6'] -> true)
+  const recapBefore = 'r1bqkb1r/pppp1ppp/2n2B2/4p3/4P3/5N2/PPPP1PPP/RN1QKB1R b KQkq - 0 4';
+  const recapAfter = applyUci(recapBefore, 'h7h6');
+  assert.equal(
+    hasConcreteTacticalPunish({
+      fenBefore: recapBefore,
+      fenAfter: recapAfter,
+      prevPv: ['g7f6', 'f1c4'],
+      punishPv: ['f6h4', 'f8e7', 'f1c4', 'd7d6'],
+      playerColor: 'b'
+    }),
+    true,
+    'Forgotten recapture (prevPv gxf6, played h6, boss retreats Bh4) must be lethal (true)'
+  );
+
+  // 4. 2-move fork within 0..5 ply -> true
+  const forkBefore = 'r1b1kbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNB1KB1R w KQkq - 0 3';
+  const forkAfter = applyUci(forkBefore, 'a2a3');
+  assert.equal(
+    hasConcreteTacticalPunish({
+      fenBefore: forkBefore,
+      fenAfter: forkAfter,
+      prevPv: ['f1b5', 'a7a6'],
+      punishPv: ['c6d4', 'b2b3', 'd4c2', 'e1e2', 'c2a1', 'b1c3'],
+      playerColor: 'w'
+    }),
+    true,
+    '2-move knight fork winning a1 rook within 6 plies must be tactical (true)'
+  );
+
+  // 5. Forced mate -> true
+  const mateBefore = 'rnbqkbnr/pppp1ppp/8/4p3/8/5P2/PPPPP1PP/RNBQKBNR w KQkq - 0 2';
+  const mateAfter = applyUci(mateBefore, 'g2g4');
+  assert.equal(
+    hasConcreteTacticalPunish({
+      fenBefore: mateBefore,
+      fenAfter: mateAfter,
+      prevPv: ['e2e4', 'g8f6'],
+      punishPv: ['d8h4'],
+      playerColor: 'w'
+    }),
+    true,
+    'Forced checkmate Qh4# must be tactical (true)'
+  );
+
+  // 6. Opponent 5-char UCI promotion (e2e1q) -> true
+  const promoBefore = '6k1/8/8/8/8/7P/4pPPK/8 w - - 0 1';
+  const promoAfter = applyUci(promoBefore, 'g2g3');
+  assert.equal(
+    hasConcreteTacticalPunish({
+      fenBefore: promoBefore,
+      fenAfter: promoAfter,
+      prevPv: ['h2g3', 'g8f7'],
+      punishPv: ['e2e1q', 'h3h4'],
+      playerColor: 'w'
+    }),
+    true,
+    'Opponent 5-char promotion e2e1q must be tactical (true)'
+  );
+
+  // 7. Equal trade (Bxf3 gxf3) inside quiet positional PV -> false
+  const eqBefore = 'r1bqk2r/pppp1ppp/2n2n2/2b1p3/2B1P1b1/2NP1N2/PPP2PPP/R1BQK2R w KQkq - 0 5';
+  const eqAfter = applyUci(eqBefore, 'a2a3');
+  assert.equal(
+    hasConcreteTacticalPunish({
+      fenBefore: eqBefore,
+      fenAfter: eqAfter,
+      prevPv: ['h2h3', 'g4h5'],
+      punishPv: ['g4f3', 'g2f3', 'd7d6', 'c1e3', 'c5b6', 'd1d2'],
+      playerColor: 'w'
+    }),
+    false,
+    'Equal piece trade Bxf3 gxf3 inside quiet PV must be non-tactical (false)'
+  );
+
+  // 8. Trade crossing ply 5->6->7 resolved by quiescence tail -> false
+  // At ply 4 (i=4) Black plays Rxd1 (-5 for White); at ply 5 (i=5) White plays Bxf6 (-2 for White — would
+  // falsely look like a blunder if cut at ply 5!); quiescence tail continues i=6 gxf6, i=7 Rxd1 -> net 0!
+  const qBefore = '3r2k1/ppp2ppp/5n2/6B1/8/8/PPP2PPP/3RR1K1 w - - 0 1';
+  const qAfter = applyUci(qBefore, 'h2h3');
+  assert.equal(
+    hasConcreteTacticalPunish({
+      fenBefore: qBefore,
+      fenAfter: qAfter,
+      prevPv: ['g5e3', 'h7h6'],
+      punishPv: ['h7h6', 'a2a3', 'a7a6', 'b2b3', 'd8d1', 'g5f6', 'g7f6', 'e1d1', 'g8g7'],
+      playerColor: 'w'
+    }),
+    false,
+    'Mid-exchange crossing ply 5->6->7 must settle to 0 via quiescence tail (false)'
+  );
+
+  // 9. Quiet maneuvering PV -> false
+  const quietBefore = 'r1bqk2r/pppp1ppp/2n2n2/2b1p3/2B1P3/2NP1N2/PPP2PPP/R1BQK2R w KQkq - 0 5';
+  const quietAfter = applyUci(quietBefore, 'a2a3');
+  assert.equal(
+    hasConcreteTacticalPunish({
+      fenBefore: quietBefore,
+      fenAfter: quietAfter,
+      prevPv: ['e1g1', 'd7d6'],
+      punishPv: ['c5b6', 'c1e3', 'd7d6', 'h2h3', 'c8e6', 'c4b3'],
+      playerColor: 'w'
+    }),
+    false,
+    'Pure quiet maneuvering PV must return false'
+  );
+
+  // 10. Empty or illegal PV -> fail-safe true
+  assert.equal(
+    hasConcreteTacticalPunish({
+      fenBefore: quietBefore,
+      fenAfter: quietAfter,
+      prevPv: ['e1g1'],
+      punishPv: [],
+      playerColor: 'w'
+    }),
+    true,
+    'Empty punishPv must fail-safe to true (lethal)'
+  );
+  assert.equal(
+    hasConcreteTacticalPunish({
+      fenBefore: quietBefore,
+      fenAfter: quietAfter,
+      prevPv: ['e1g1'],
+      punishPv: ['c5b6', 'z9z9'],
+      playerColor: 'w'
+    }),
+    true,
+    'Illegal UCI in punishPv must fail-safe to true (lethal)'
+  );
+
+  // 11. Regression: temporary sacrifice in prevPv (Rxc6 bxc6 d4) must NEVER depress baselineMat below fenBefore
+  const sacPrevBefore = 'r2qk2r/pp3ppp/2n5/4p3/4P3/2R2N2/PPPP1PPP/1NBQKB1R w Kkq - 0 1';
+  const sacPrevAfter = applyUci(sacPrevBefore, 'f3h4');
+  assert.equal(
+    hasConcreteTacticalPunish({
+      fenBefore: sacPrevBefore,
+      fenAfter: sacPrevAfter,
+      prevPv: ['c3c6', 'b7c6', 'd2d4'],
+      punishPv: ['d8h4', 'd2d3'],
+      playerColor: 'w'
+    }),
+    true,
+    'Exchange sacrifice in prevPv must not depress baselineMat and spare a hanging knight (Nh4?? Qxh4)'
+  );
+});
+
+suite.test('detectBlunder quiet-slip downgrade obeys strictness, catastrophe, mate & backward-compat guards', async () => {
+  const { Chess } = await importChesscrypt('chess.js');
+  const { detectBlunder } = await importChesscrypt('judge.js');
+
+  const quietBefore = 'r1bqk2r/pppp1ppp/2n2n2/2b1p3/2B1P3/2NP1N2/PPP2PPP/R1BQK2R w KQkq - 0 5';
+  const qc = new Chess(quietBefore);
+  qc.moveUci('a2a3');
+  const quietAfter = qc.fen();
+
+  const prevEval = { cp: 40, mate: null, bestMove: 'e1g1', pv: ['e1g1', 'd7d6'] };
+  const currQuietDrop = {
+    cp: -240,
+    mate: null,
+    bestMove: 'c5b6',
+    pv: ['c5b6', 'c1e3', 'd7d6', 'h2h3', 'c8e6', 'c4b3']
+  };
+
+  // Standard mode + quiet PV + currCp > -350 && dropCp < 350 -> downgraded to positional_slip
+  const slip = detectBlunder(prevEval, currQuietDrop, {
+    strictness: 'standard',
+    playedUci: 'a2a3',
+    fenBefore: quietBefore,
+    fenAfter: quietAfter,
+    playerColor: 'w'
+  });
+  assert.equal(slip.isBlunder, false);
+  assert.equal(slip.isPositionalSlip, true);
+  assert.equal(slip.isLethal, false);
+  assert.equal(slip.shouldPause, false);
+  assert.equal(slip.outcome, 'positional_slip');
+  assert.equal(slip.reason, 'positional_slip');
+
+  // Strict mode -> stays 100% lethal (zero quiet-slip mercy)
+  const strictRes = detectBlunder(prevEval, currQuietDrop, {
+    strictness: 'strict',
+    playedUci: 'a2a3',
+    fenBefore: quietBefore,
+    fenAfter: quietAfter,
+    playerColor: 'w'
+  });
+  assert.equal(strictRes.isBlunder, true);
+  assert.equal(strictRes.isLethal, true);
+  assert.equal(strictRes.outcome, 'blunder');
+
+  // Catastrophic currCp <= -350 -> stays lethal even on quiet PV
+  const deepDrop = detectBlunder(
+    { cp: -30, mate: null, bestMove: 'e1g1', pv: ['e1g1'] },
+    { ...currQuietDrop, cp: -350 },
+    { strictness: 'standard', playedUci: 'a2a3', fenBefore: quietBefore, fenAfter: quietAfter, playerColor: 'w' }
+  );
+  assert.equal(deepDrop.isBlunder, true);
+  assert.equal(deepDrop.outcome, 'blunder');
+
+  // Catastrophic dropCp >= 350 -> stays lethal even when currCp > -350
+  const hugeSwing = detectBlunder(
+    { cp: 120, mate: null, bestMove: 'e1g1', pv: ['e1g1'] },
+    { ...currQuietDrop, cp: -230 },
+    { strictness: 'standard', playedUci: 'a2a3', fenBefore: quietBefore, fenAfter: quietAfter, playerColor: 'w' }
+  );
+  assert.equal(hugeSwing.isBlunder, true);
+  assert.equal(hugeSwing.outcome, 'blunder');
+
+  // Blowing forced mate (prevEval.mate > 0) -> stays lethal
+  const blewMate = detectBlunder(
+    { cp: null, mate: 3, bestMove: 'e1g1', pv: ['e1g1'] },
+    { ...currQuietDrop, cp: -200 },
+    { strictness: 'standard', playedUci: 'a2a3', fenBefore: quietBefore, fenAfter: quietAfter, playerColor: 'w' }
+  );
+  assert.equal(blewMate.isBlunder, true);
+  assert.equal(blewMate.outcome, 'blunder');
+
+  // Allowing forced mate (currEval.mate < 0) -> stays lethal
+  const allowedMate = detectBlunder(
+    prevEval,
+    { cp: null, mate: -2, bestMove: 'c5b6', pv: ['c5b6'] },
+    { strictness: 'standard', playedUci: 'a2a3', fenBefore: quietBefore, fenAfter: quietAfter, playerColor: 'w' }
+  );
+  assert.equal(allowedMate.isBlunder, true);
+  assert.equal(allowedMate.reason, 'mate');
+
+  // Backward-compatible when fenBefore/fenAfter omitted -> stays lethal blunder
+  const legacyRes = detectBlunder(prevEval, currQuietDrop, {
+    strictness: 'standard',
+    playedUci: 'a2a3'
+  });
+  assert.equal(legacyRes.isBlunder, true);
+  assert.equal(legacyRes.outcome, 'blunder');
+
+  // Blowing a winning position (+2.9 -> -0.55, quiet PV) falls through to missed_win instead of positional_slip
+  const winningQuietCollapse = detectBlunder(
+    { cp: 290, mate: null, bestMove: 'e1g1', pv: ['e1g1', 'd7d6'] },
+    { ...currQuietDrop, cp: -55 },
+    {
+      strictness: 'standard',
+      missedWinMode: 'hint',
+      playedUci: 'a2a3',
+      fenBefore: quietBefore,
+      fenAfter: quietAfter,
+      playerColor: 'w'
+    }
+  );
+  assert.equal(winningQuietCollapse.isBlunder, false);
+  assert.equal(winningQuietCollapse.isPositionalSlip, undefined);
+  assert.equal(winningQuietCollapse.isMissedWin, true);
+  assert.equal(winningQuietCollapse.outcome, 'missed_win');
+});
+
+suite.test('analyzeBlunder formats BLUNDER · <MOTIF> badges in EN & PL and omits filler for positional', async () => {
+  const { Chess } = await importChesscrypt('chess.js');
+  const { analyzeBlunder } = await importChesscrypt('explainer.js');
+  const { DICTS } = await importChesscrypt('i18n.js');
+
+  // Verify EN/PL 1:1 key parity for pm.motif.* and slip.*
+  const enNewKeys = Object.keys(DICTS.en).filter((k) => k.startsWith('pm.motif.') || k.startsWith('slip.')).sort();
+  const plNewKeys = Object.keys(DICTS.pl).filter((k) => k.startsWith('pm.motif.') || k.startsWith('slip.')).sort();
+  assert.deepEqual(plNewKeys, enNewKeys, 'pm.motif.* and slip.* keys must match 1:1 in EN and PL');
+  assert.equal(enNewKeys.length, 11, 'Expected 8 tactical pm.motif.* + 3 slip.* keys');
+
+  const runBlunder = ({ fenBefore, playedUci, verdict, locale }) => {
+    const c = new Chess(fenBefore);
+    const played = c.moveUci(playedUci);
+    assert.ok(played, `Expected legal ${playedUci}`);
+    return analyzeBlunder({
+      fenBefore,
+      fenAfter: c.fen(),
+      playedMove: played,
+      moveNumber: 5,
+      playerColor: played.color,
+      verdict,
+      locale
+    });
+  };
+
+  // 1. Mate motif
+  const mateFen = 'rnbqkbnr/pppp1ppp/8/4p3/8/5P2/PPPPP1PP/RNBQKBNR w KQkq - 0 2';
+  const mateVerdict = {
+    reason: 'mate',
+    mateIn: 1,
+    prevCp: 0,
+    currCp: -10000,
+    prevMate: null,
+    currMate: -1,
+    dropCp: 10000,
+    punishUci: 'd8h4',
+    punishPv: ['d8h4'],
+    missedBestUci: 'e2e4',
+    missedBestPv: ['e2e4']
+  };
+  assert.equal(runBlunder({ fenBefore: mateFen, playedUci: 'g2g4', verdict: mateVerdict, locale: 'en' }).badge, 'BLUNDER · MATE');
+  assert.equal(runBlunder({ fenBefore: mateFen, playedUci: 'g2g4', verdict: mateVerdict, locale: 'pl' }).badge, 'PODSTAWKA · MAT');
+
+  // 2. Fork motif (Nc2+ forking Ke1 and Ra1)
+  const forkFen = 'r1b1kbnr/pppp1ppp/8/4p3/3nP3/5N2/PPPP1PPP/RNB1KB1R w KQkq - 0 4';
+  const forkVerdict = {
+    reason: 'cp',
+    prevCp: 0,
+    currCp: -520,
+    prevMate: null,
+    currMate: null,
+    dropCp: 520,
+    punishUci: 'd4c2',
+    punishPv: ['d4c2', 'e1e2', 'c2a1'],
+    missedBestUci: 'f3d4',
+    missedBestPv: ['f3d4']
+  };
+  const forkEn = runBlunder({ fenBefore: forkFen, playedUci: 'a2a3', verdict: forkVerdict, locale: 'en' });
+  const forkPl = runBlunder({ fenBefore: forkFen, playedUci: 'a2a3', verdict: forkVerdict, locale: 'pl' });
+  assert.equal(forkEn.motif, 'fork');
+  assert.equal(forkEn.badge, 'BLUNDER · FORK');
+  assert.equal(forkPl.badge, 'PODSTAWKA · WIDEŁKI');
+
+  // 3. Trapped piece motif (quiet move c5 traps White's b4 Bishop, won on ply 2)
+  const trappedFen = '6k1/pp3ppp/2p5/8/1B6/8/PPP2PPP/6K1 w - - 0 1';
+  const trappedVerdict = {
+    reason: 'cp',
+    prevCp: 300,
+    currCp: -250,
+    prevMate: null,
+    currMate: null,
+    dropCp: 550,
+    punishUci: 'c6c5',
+    punishPv: ['c6c5', 'g1f1', 'c5b4'],
+    missedBestUci: 'b4c3',
+    missedBestPv: ['b4c3']
+  };
+  const trappedEn = runBlunder({ fenBefore: trappedFen, playedUci: 'h2h3', verdict: trappedVerdict, locale: 'en' });
+  const trappedPl = runBlunder({ fenBefore: trappedFen, playedUci: 'h2h3', verdict: trappedVerdict, locale: 'pl' });
+  assert.equal(trappedEn.motif, 'trapped');
+  assert.equal(trappedEn.badge, 'BLUNDER · TRAPPED');
+  assert.equal(trappedPl.badge, 'PODSTAWKA · ODCIĘTA');
+
+  // 4. Poisoned recapture / trap motif (Black plays Rxg3! — White's f2 pawn is pinned by Bc5 to Kg1 and cannot recapture)
+  const pinnedTrapFen = '6k1/ppp2pp1/6r1/2b5/8/6N1/PPP2PP1/6K1 w - - 0 1';
+  const trapVerdict = {
+    reason: 'cp',
+    prevCp: 0,
+    currCp: -320,
+    prevMate: null,
+    currMate: null,
+    dropCp: 320,
+    punishUci: 'g6g3',
+    punishPv: ['g6g3', 'g1f1', 'g3g6'],
+    missedBestUci: 'g3e4',
+    missedBestPv: ['g3e4']
+  };
+  const trapEn = runBlunder({ fenBefore: pinnedTrapFen, playedUci: 'a2a3', verdict: trapVerdict, locale: 'en' });
+  const trapPl = runBlunder({ fenBefore: pinnedTrapFen, playedUci: 'a2a3', verdict: trapVerdict, locale: 'pl' });
+  assert.equal(trapEn.motif, 'poisoned');
+  assert.equal(trapEn.badge, 'BLUNDER · TRAP');
+  assert.equal(trapPl.badge, 'PODSTAWKA · PUŁAPKA');
+
+  // 5. Positional motif -> plain BLUNDER / PODSTAWKA (no filler tag)
+  const posFen = 'r1bqk2r/pppp1ppp/2n2n2/2b1p3/2B1P3/2NP1N2/PPP2PPP/R1BQK2R w KQkq - 0 5';
+  const posVerdict = {
+    reason: 'cp',
+    prevCp: 30,
+    currCp: -210,
+    prevMate: null,
+    currMate: null,
+    dropCp: 240,
+    punishUci: 'c5b6',
+    punishPv: ['c5b6', 'c1e3', 'd7d6', 'h2h3'],
+    missedBestUci: 'e1g1',
+    missedBestPv: ['e1g1']
+  };
+  const posEn = runBlunder({ fenBefore: posFen, playedUci: 'a2a3', verdict: posVerdict, locale: 'en' });
+  const posPl = runBlunder({ fenBefore: posFen, playedUci: 'a2a3', verdict: posVerdict, locale: 'pl' });
+  assert.equal(posEn.badge, 'BLUNDER');
+  assert.equal(posPl.badge, 'PODSTAWKA');
+
+  // 6. Regression: Qe1?? leaving c2 pawn undefended when Nxc2 forks Qe1 & Ra1 MUST classify as FORK (not UNDEFENDED)
+  const qe1ForkFen = 'r1bqk2r/pppp1ppp/5n2/4p3/1n2P3/2NP1N2/PPP2PPP/R1BQ1RK1 w kq - 0 7';
+  const qe1ForkVerdict = {
+    reason: 'cp',
+    prevCp: 20,
+    currCp: -540,
+    prevMate: null,
+    currMate: null,
+    dropCp: 560,
+    punishUci: 'b4c2',
+    punishPv: ['b4c2', 'e1d1', 'c2a1'],
+    missedBestUci: 'a2a3',
+    missedBestPv: ['a2a3']
+  };
+  const qe1En = runBlunder({ fenBefore: qe1ForkFen, playedUci: 'd1e1', verdict: qe1ForkVerdict, locale: 'en' });
+  const qe1Pl = runBlunder({ fenBefore: qe1ForkFen, playedUci: 'd1e1', verdict: qe1ForkVerdict, locale: 'pl' });
+  assert.equal(qe1En.motif, 'fork');
+  assert.equal(qe1En.badge, 'BLUNDER · FORK');
+  assert.equal(qe1Pl.badge, 'PODSTAWKA · WIDEŁKI');
+
+  // 7. Regression: Distant ply-6 discovered attack on a piece that moved there later must NOT hijack motif
+  const horizonFen = 'r3kb1r/ppp1qppp/2n2n2/4P3/8/3P4/PPP2PPP/RNBQKB1R w KQkq - 0 6';
+  const horizonVerdict = {
+    reason: 'cp',
+    prevCp: 10,
+    currCp: -220,
+    prevMate: null,
+    currMate: null,
+    dropCp: 230,
+    punishUci: 'c6e5',
+    punishPv: ['c6e5', 'f1e2', 'a7a6', 'c1e3', 'a8d8', 'e1g1', 'e5g4'],
+    missedBestUci: 'd3d4',
+    missedBestPv: ['d3d4']
+  };
+  const horizonEn = runBlunder({ fenBefore: horizonFen, playedUci: 'b1a3', verdict: horizonVerdict, locale: 'en' });
+  assert.notEqual(horizonEn.motif, 'discovered');
+  assert.notEqual(horizonEn.badge, 'BLUNDER · DISCOVERED');
+
+  // 8. Basic hanging piece stays plain BLUNDER / PODSTAWKA (no redundant HANGING suffix)
+  const hangFen = 'rnbqkbnr/pppp1ppp/8/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 0 2';
+  const hangVerdict = {
+    reason: 'cp',
+    prevCp: 20,
+    currCp: -320,
+    prevMate: null,
+    currMate: null,
+    dropCp: 340,
+    punishUci: 'd8h4',
+    punishPv: ['d8h4', 'b1c3'],
+    missedBestUci: 'f1c4',
+    missedBestPv: ['f1c4']
+  };
+  const hangEn = runBlunder({ fenBefore: hangFen, playedUci: 'f3h4', verdict: hangVerdict, locale: 'en' });
+  const hangPl = runBlunder({ fenBefore: hangFen, playedUci: 'f3h4', verdict: hangVerdict, locale: 'pl' });
+  assert.equal(hangEn.motif, 'hung_piece');
+  assert.equal(hangEn.badge, 'BLUNDER');
+  assert.equal(hangPl.badge, 'PODSTAWKA');
+
+  // 9. Forgotten recapture prose: missed taking escaping piece says "missed taking ... lets it escape" (EN & PL gender)
+  const bishopEscFen = 'r1bqkb1r/pppp1ppp/2n2B2/4p3/4P3/5N2/PPPP1PPP/RN1QKB1R b KQkq - 0 4';
+  const bishopEscVerdict = {
+    reason: 'cp',
+    prevCp: 0,
+    currCp: -320,
+    prevMate: null,
+    currMate: null,
+    dropCp: 320,
+    punishUci: 'f6h4',
+    punishPv: ['f6h4', 'f8e7'],
+    missedBestUci: 'g7f6',
+    missedBestPv: ['g7f6']
+  };
+  const bEscEn = runBlunder({ fenBefore: bishopEscFen, playedUci: 'h7h6', verdict: bishopEscVerdict, locale: 'en' });
+  const bEscPl = runBlunder({ fenBefore: bishopEscFen, playedUci: 'h7h6', verdict: bishopEscVerdict, locale: 'pl' });
+  assert.equal(bEscEn.badge, 'BLUNDER');
+  assert.equal(bEscPl.badge, 'PODSTAWKA');
+  assert.ok(bEscEn.headline.includes('missed taking the bishop on f6'), bEscEn.headline);
+  assert.ok(bEscEn.headline.includes('lets it escape'), bEscEn.headline);
+  assert.ok(bEscPl.headline.includes('nie bije gońca na f6'), bEscPl.headline);
+  assert.ok(bEscPl.headline.includes('pozwala mu uciec'), bEscPl.headline);
+
+  const rookEscFen = '4k3/ppp2ppp/8/8/8/r7/PPPP1PPP/R3K3 w Q - 0 1';
+  const rookEscVerdict = {
+    reason: 'cp',
+    prevCp: 10,
+    currCp: -480,
+    prevMate: null,
+    currMate: null,
+    dropCp: 490,
+    punishUci: 'a3a6',
+    punishPv: ['a3a6', 'e1e2'],
+    missedBestUci: 'b2a3',
+    missedBestPv: ['b2a3']
+  };
+  const rEscPl = runBlunder({ fenBefore: rookEscFen, playedUci: 'h2h3', verdict: rookEscVerdict, locale: 'pl' });
+  assert.ok(rEscPl.headline.includes('nie bije wieży na a3'), rEscPl.headline);
+  assert.ok(rEscPl.headline.includes('pozwala jej uciec'), rEscPl.headline);
+});
+
 export const run = suite.run;
 if (isMainModule(import.meta.url)) {
   await runStandalone(suite);

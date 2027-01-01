@@ -101,6 +101,83 @@ export function evalWinProb(ev) {
   return 100 / (1 + Math.exp(-clamped / 270));
 }
 
+const TACTICAL_PIECE_VALS = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
+
+function materialDiffFor(chess, playerColor) {
+  let diff = 0;
+  for (let sq = 0; sq < 64; sq++) {
+    const p = chess.board[sq];
+    if (!p) continue;
+    const v = TACTICAL_PIECE_VALS[p.type] || 0;
+    diff += p.color === playerColor ? v : -v;
+  }
+  return diff;
+}
+
+/**
+ * Pure tactical PV verifier using `chess.js` (zero extra Stockfish/Maia calls).
+ * Returns `true` if `punishPv` demonstrates a concrete tactical refutation
+ * (forced checkmate, opponent pawn promotion, or >= 2 pts settled net material
+ * loss vs. `fenBefore` capture-settled baseline), or if PV/FEN is missing/malformed.
+ */
+export function hasConcreteTacticalPunish({
+  fenBefore,
+  fenAfter,
+  prevPv = [],
+  punishPv = [],
+  playerColor
+} = {}) {
+  if (
+    !fenBefore ||
+    !fenAfter ||
+    (playerColor !== 'w' && playerColor !== 'b') ||
+    !Array.isArray(punishPv) ||
+    !punishPv.length
+  ) {
+    return true;
+  }
+
+  try {
+    const baseChess = new Chess(fenBefore);
+    let baselineMat = materialDiffFor(baseChess, playerColor);
+    if (Array.isArray(prevPv) && prevPv.length) {
+      const first = baseChess.moveUci(prevPv[0]);
+      if (first && first.captured) {
+        const maxBasePlies = Math.min(4, prevPv.length);
+        for (let i = 1; i < maxBasePlies; i++) {
+          const m = baseChess.moveUci(prevPv[i]);
+          if (!m) break;
+          if (!m.captured) {
+            baseChess.undo();
+            break;
+          }
+        }
+        baselineMat = Math.max(baselineMat, materialDiffFor(baseChess, playerColor));
+      }
+    }
+
+    const chess = new Chess(fenAfter);
+    const maxPlies = Math.min(10, punishPv.length);
+    let lastForcing = false;
+    for (let i = 0; i < maxPlies; i++) {
+      if (i >= 6 && !lastForcing) break;
+      const m = chess.moveUci(punishPv[i]);
+      if (!m) return true;
+      const inCheckNow = chess.inCheck();
+      if (m.color !== playerColor) {
+        if (chess.isCheckmate()) return true;
+        if (m.promotion) return true;
+      }
+      lastForcing = Boolean(m.captured || inCheckNow);
+    }
+
+    const endMat = materialDiffFor(chess, playerColor);
+    return (baselineMat - endMat) >= 2;
+  } catch {
+    return true;
+  }
+}
+
 const STRICTNESS_CONFIG = {
   standard: {
     winDropMin: 22,         // ~2.5+ pawns in an equal position
@@ -150,6 +227,11 @@ export function detectBlunder(prevEvalPlayer, currEvalPlayer, opts = {}) {
   const cfg = STRICTNESS_CONFIG[strictness] || STRICTNESS_CONFIG.standard;
   const playedUci = typeof opts === 'object' && opts?.playedUci
     ? String(opts.playedUci).toLowerCase()
+    : null;
+  const fenBefore = typeof opts === 'object' && opts?.fenBefore ? opts.fenBefore : null;
+  const fenAfter = typeof opts === 'object' && opts?.fenAfter ? opts.fenAfter : null;
+  const playerColor = typeof opts === 'object' && (opts?.playerColor === 'w' || opts?.playerColor === 'b')
+    ? opts.playerColor
     : null;
 
   const prevCp = effectiveCp(prevEvalPlayer);
@@ -208,16 +290,46 @@ export function detectBlunder(prevEvalPlayer, currEvalPlayer, opts = {}) {
     // 2a. Always classify as Blunder first whenever the move lands in worse/losing territory
     // (Also catches massive >=28% collapses into <= -0.5 on Standard so +2.7 -> -0.9 doesn't slip through)
     if (currCp <= cfg.blunderMaxCurrCp || (currCp <= -50 && winDrop >= 28)) {
-      return {
-        ...base,
-        isBlunder: true,
-        isMissedWin: false,
-        isLethal: true,
-        shouldPause: false,
-        outcome: 'blunder',
-        reason: 'cp',
-        isDoubleWhammy: hadWinningPos
-      };
+      const isQuietStandardSlip =
+        strictness === 'standard' &&
+        fenBefore &&
+        fenAfter &&
+        playerColor &&
+        currCp > -350 &&
+        dropCp < 350 &&
+        !(prevEvalPlayer.mate != null && prevEvalPlayer.mate > 0) &&
+        !hasConcreteTacticalPunish({
+          fenBefore,
+          fenAfter,
+          prevPv: missedBestPv,
+          punishPv,
+          playerColor
+        });
+      if (isQuietStandardSlip) {
+        if (!hadWinningPos) {
+          return {
+            ...base,
+            isBlunder: false,
+            isPositionalSlip: true,
+            isMissedWin: false,
+            isLethal: false,
+            shouldPause: false,
+            outcome: 'positional_slip',
+            reason: 'positional_slip'
+          };
+        }
+      } else {
+        return {
+          ...base,
+          isBlunder: true,
+          isMissedWin: false,
+          isLethal: true,
+          shouldPause: false,
+          outcome: 'blunder',
+          reason: 'cp',
+          isDoubleWhammy: hadWinningPos
+        };
+      }
     }
 
     // 2b. Reserved strictly for equal/better resulting positions where a clear winning tactic/mate was missed

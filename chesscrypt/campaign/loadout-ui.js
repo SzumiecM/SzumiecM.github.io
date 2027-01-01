@@ -13,7 +13,7 @@
 
 import { loc } from '../data/loc.js?v=1';
 import { RELICS, RELIC_ORDER, CURSED_SEAL_ORDER, getRelic, isCursedSeal } from '../data/relics.js?v=4';
-import { t, getLocale } from '../i18n.js?v=55';
+import { t, getLocale } from '../i18n.js?v=56';
 import { svgEl, appendHourglassIcon24 } from '../ui-helpers.js?v=3';
 
 export const RELIC_SLOT_COUNT = 3;

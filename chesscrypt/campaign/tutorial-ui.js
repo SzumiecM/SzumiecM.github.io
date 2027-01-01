@@ -20,10 +20,10 @@
  */
 
 import { Chess, algebraicToSq } from '../chess.js?v=2';
-import { SoulsBoard } from '../board.js?v=61';
+import { SoulsBoard } from '../board.js?v=62';
 import { loc } from '../data/loc.js?v=1';
 import { TUTORIAL_STEPS } from '../data/tutorial.js?v=8';
-import { t, getLocale } from '../i18n.js?v=55';
+import { t, getLocale } from '../i18n.js?v=56';
 import { svgEl, createHourglassSvg, bindDialogDismiss } from '../ui-helpers.js?v=3';
 
 function sqCenterWhite(alg) {

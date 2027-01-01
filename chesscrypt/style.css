@@ -1853,6 +1853,46 @@ html[data-mode="crypt"] #modeTabCrypt {
   border-color: var(--gold-bright);
 }
 
+.slip-banner {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 7px 11px;
+  border-radius: 10px;
+  background: var(--crimson-soft);
+  border: 1px solid var(--crimson-border);
+  box-shadow: inset 0 1px 0 rgba(255, 196, 196, 0.08);
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  color: var(--crimson-pale);
+  animation: pmReveal 0.2s ease forwards;
+}
+
+.slip-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--crimson-bright);
+  flex-shrink: 0;
+}
+
+.slip-badge {
+  font-weight: 800;
+  letter-spacing: 0.09em;
+  color: var(--crimson-bright);
+}
+
+.slip-sep {
+  opacity: 0.5;
+}
+
+.slip-detail {
+  color: var(--crimson-pale);
+  font-weight: 500;
+}
+
 .mw-close-btn {
   border: none;
   background: transparent;
@@ -1943,6 +1983,7 @@ html[data-mode="crypt"] #modeTabCrypt {
   column-gap: 8px;
   row-gap: 5px;
   flex-wrap: wrap;
+  min-width: 0;
 }
 
 .pm-badge {
@@ -1955,7 +1996,10 @@ html[data-mode="crypt"] #modeTabCrypt {
   border: none;
   background: transparent;
   color: var(--crimson-bright);
-  white-space: nowrap;
+  white-space: normal;
+  min-width: 0;
+  max-width: 100%;
+  line-height: 1.25;
 }
 
 .postmortem-panel.state-victory .pm-badge,
@@ -4534,7 +4578,7 @@ html[data-mode="crypt"] #modeTabCrypt {
     transition: opacity 0.25s ease;
   }
 
-  .rail-center-slot:has(#loadProgressWrap:not(.hidden), #bossStaggerBanner:not(.hidden), #riposteBanner:not(.hidden), #foresightBanner:not(.hidden), #missedWinBanner:not(.hidden)) .rail-lockup {
+  .rail-center-slot:has(#loadProgressWrap:not(.hidden), #bossStaggerBanner:not(.hidden), #riposteBanner:not(.hidden), #foresightBanner:not(.hidden), #missedWinBanner:not(.hidden), #positionalSlipBanner:not(.hidden)) .rail-lockup {
     scale: 0.84;
   }
 
@@ -5286,7 +5330,8 @@ html[data-mode="crypt"] #modeTabCrypt {
   }
 
   .stagger-banner,
-  .riposte-banner {
+  .riposte-banner,
+  .slip-banner {
     padding: 4px 8px;
     font-size: 0.68rem;
     line-height: 1.2;
@@ -5379,11 +5424,12 @@ html[data-mode="crypt"] #modeTabCrypt {
   }
 
   .pm-title-row {
-    display: grid;
-    grid-template-columns: minmax(0, auto) minmax(0, 1fr) auto;
+    display: flex;
+    flex-wrap: wrap;
     align-items: center;
     column-gap: 6px;
     row-gap: 5px;
+    min-width: 0;
   }
 
   .pm-title-tools {
@@ -5391,37 +5437,39 @@ html[data-mode="crypt"] #modeTabCrypt {
   }
 
   .pm-badge {
-    grid-column: 1;
-    grid-row: 1;
+    order: 1;
     min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    max-width: 100%;
+    white-space: normal;
+    letter-spacing: 0.08em;
+    line-height: 1.24;
   }
 
   .pm-eval {
-    grid-column: 2;
-    grid-row: 1;
-    margin-right: 0;
+    order: 2;
+    margin-right: auto;
     min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
   }
 
   .pm-view-btn {
-    grid-column: 3;
-    grid-row: 1;
-    justify-self: end;
-    margin-left: 0;
+    order: 3;
+    margin-left: auto;
+  }
+
+  /* Keep #pmBestHint (both long "Best: ..." and short "◂ Punish") pinned to Row 2
+     so Punish and Best Line views keep identical 2-row height with zero board jump. */
+  .pm-title-row:has(#pmBestHint:not(.hidden))::after {
+    content: '';
+    order: 4;
+    flex-basis: 100%;
+    height: 0;
   }
 
   .pm-best-btn {
-    grid-column: 1 / -1;
-    grid-row: 2;
-    justify-self: start;
+    order: 5;
+    margin-top: -5px;
     max-width: 100%;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    white-space: normal;
   }
 
   .pm-badge,
@@ -5681,6 +5729,7 @@ html[data-mode="crypt"] #modeTabCrypt {
   .stagger-banner,
   .riposte-banner,
   .foresight-banner,
+  .slip-banner,
   .sb-sq.sb-rollback-pulse::after,
   .sb-sq.sb-capture-pulse::after {
     animation: none !important;

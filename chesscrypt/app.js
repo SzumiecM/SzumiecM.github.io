@@ -7,13 +7,13 @@
  */
 
 import { Chess, START_FEN } from './chess.js?v=2';
-import { SoulsBoard } from './board.js?v=61';
+import { SoulsBoard } from './board.js?v=62';
 import { SoulsAudio } from './audio.js?v=9';
 import { computeBossMoveTags } from './maia.js?v=8';
-import { evalForColor, evalWinProb, detectBlunder } from './judge.js?v=10';
+import { evalForColor, evalWinProb, detectBlunder } from './judge.js?v=11';
 import { SaveStore, STORAGE_KEYS, MAX_IMPORT_BYTES } from './adapters/save-store.js?v=8';
 import { AchievementBus } from './adapters/achievement-bus.js?v=9';
-import { EngineAdapter } from './adapters/engine-adapter.js?v=19';
+import { EngineAdapter } from './adapters/engine-adapter.js?v=20';
 import { loc } from './data/loc.js?v=1';
 import { isNodeUnlocked, isSectorUnlocked, resolveActiveSectorId } from './data/sectors.js?v=5';
 import { getBoss } from './data/bosses.js?v=5';
@@ -23,7 +23,7 @@ import {
   CryptMapView,
   buildCryptEncounterConfig,
   applyCryptVictoryProgression
-} from './campaign/map-view.js?v=41';
+} from './campaign/map-view.js?v=42';
 import {
   hasEquippedRelic,
   normalizeEquippedRelics,
@@ -39,7 +39,7 @@ import {
   generateThreeOmensCandidates,
   isPureCryptVictory,
   createRelicIconSvg
-} from './campaign/loadout-ui.js?v=26';
+} from './campaign/loadout-ui.js?v=27';
 import {
   recordCompletedGame,
   buildMimicCounterPlan
@@ -52,7 +52,7 @@ import {
   renderAppearanceSection,
   renderAppearancePickerPopup,
   renderAchievementsSection
-} from './campaign/trophies-ui.js?v=18';
+} from './campaign/trophies-ui.js?v=19';
 import {
   BOSS_ROSTER,
   BOSS_STYLE_IDS,
@@ -67,7 +67,7 @@ import {
   pluralPl,
   pluralEn,
   applyDomTranslations
-} from './i18n.js?v=55';
+} from './i18n.js?v=56';
 import {
   createStyleIconSvg,
   createBossIconSvg,
@@ -176,6 +176,7 @@ class ChesscryptApp {
     this._pendingPostMortemLoad = false;
     this.pendingMissedWin = null;
     this.missedWinTimer = null;
+    this.positionalSlipTimer = null;
     this.vitalityHitTimer = null;
     this.lastVitalityEval = null;
     this.replayVitalityEval = null;
@@ -288,7 +289,7 @@ class ChesscryptApp {
   _loadExplainer() {
     if (this._explainerMod) return Promise.resolve(this._explainerMod);
     if (!this._explainerPromise) {
-      this._explainerPromise = import('./explainer.js?v=58')
+      this._explainerPromise = import('./explainer.js?v=59')
         .then((mod) => {
           this._explainerMod = mod;
           return mod;
@@ -320,7 +321,7 @@ class ChesscryptApp {
   _ensureGrimoireModal() {
     if (this.grimoireModal) return Promise.resolve(this.grimoireModal);
     if (!this._grimoireModalPromise) {
-      this._grimoireModalPromise = import('./campaign/grimoire-ui.js?v=9')
+      this._grimoireModalPromise = import('./campaign/grimoire-ui.js?v=10')
         .then(({ GrimoireModal }) => {
           if (!this.grimoireModal) {
             this.grimoireModal = new GrimoireModal(this.dom.grimoireModal, {
@@ -342,7 +343,7 @@ class ChesscryptApp {
   _ensureTutorialModal() {
     if (this.tutorialModal) return Promise.resolve(this.tutorialModal);
     if (!this._tutorialModalPromise) {
-      this._tutorialModalPromise = import('./campaign/tutorial-ui.js?v=19')
+      this._tutorialModalPromise = import('./campaign/tutorial-ui.js?v=20')
         .then(({ TutorialModal }) => {
           if (!this.tutorialModal) {
             this.tutorialModal = new TutorialModal(this.dom.tutorialModal, {
@@ -584,6 +585,7 @@ class ChesscryptApp {
       missedWinText: id('missedWinText'),
       btnInspectMissed: id('btnInspectMissed'),
       btnDismissMissed: id('btnDismissMissed'),
+      positionalSlipBanner: id('positionalSlipBanner'),
       toastBanner: id('toastBanner'),
       statusFooter: id('statusFooter'),
       statClean: id('statClean'),
@@ -2197,6 +2199,7 @@ class ChesscryptApp {
       }
       if (this.prefs.deathMode !== 'blunder') {
         this._hideMissedWinPill();
+        this._hidePositionalSlipPill();
         this._clearBossStagger();
         this._hideRiposteCue();
         this.evalBeforeBossMove = null;
@@ -3298,6 +3301,7 @@ class ChesscryptApp {
     // Cancel background-tab coffee fallback so the thank-you greets them upon return
     clearTimeout(this._coffeeThanksTimer);
     this._coffeeThanksTimer = null;
+    this._hidePositionalSlipPill();
     // Immediately pause Post-Mortem autoplay and release audio DSP while backgrounded
     this._stopPostMortemAutoplay();
     this.audio?.suspend?.();
@@ -3780,6 +3784,7 @@ class ChesscryptApp {
 
     this._pauseTrainerForModeSwitch();
     this._hideMissedWinPill();
+    this._hidePositionalSlipPill();
     this._clearBossStagger();
     this._clearDreadBellAlert();
     this._hideRiposteCue();
@@ -3923,6 +3928,7 @@ class ChesscryptApp {
     try {
       this._pauseTrainerForModeSwitch();
       this._hideMissedWinPill();
+      this._hidePositionalSlipPill();
       this._clearBossStagger();
       this._clearDreadBellAlert();
       this._hideRiposteCue();
@@ -4194,6 +4200,7 @@ class ChesscryptApp {
     }
 
     this._hideMissedWinPill();
+    this._hidePositionalSlipPill();
     this._clearBossStagger();
     this._clearDreadBellAlert();
     this._hideRiposteCue();
@@ -4337,6 +4344,7 @@ class ChesscryptApp {
     this._stopPostMortemAutoplay();
     this._clearPendingBossDelay();
     this._hideRiposteCue();
+    this._hidePositionalSlipPill();
     this._clearGrimoireFeedback();
     if (this.missedWinTimer) {
       clearTimeout(this.missedWinTimer);
@@ -4441,6 +4449,7 @@ class ChesscryptApp {
       this._pauseTrainerForModeSwitch();
       this._saveActiveRun({ pausedOnMap: false, immediate: true });
       this._hideMissedWinPill();
+      this._hidePositionalSlipPill();
       this._clearBossStagger();
       this._clearDreadBellAlert();
       this._hideRiposteCue();
@@ -5512,6 +5521,7 @@ class ChesscryptApp {
     this._clearPendingBossDelay();
     this.engine.cancelAll();
     this._hideMissedWinPill();
+    this._hidePositionalSlipPill();
     this._clearBossStagger();
     this._hideRiposteCue();
     this._clearGrimoireFeedback();
@@ -6065,6 +6075,7 @@ class ChesscryptApp {
       this._saveActiveRun();
     }
     this._hideRiposteCue();
+    this._hidePositionalSlipPill();
     this.dom.bossBar?.classList.remove('is-staggered');
     this._renderAlertBannerContent('dread_bell');
     this.dom.bossStaggerBanner?.classList.remove('hidden');
@@ -6092,6 +6103,7 @@ class ChesscryptApp {
     if (!this._isBossStaggerEnabled() || this.overlayActive || this.postMortem || !this.bossStaggered) return;
     if (this.dreadBellActive) return; // Urgent mate-threat warning takes priority over Stagger banner
     this._hideRiposteCue();
+    this._hidePositionalSlipPill();
     this.dom.bossBar?.classList.add('is-staggered');
     this._renderAlertBannerContent('stagger');
     this.dom.bossStaggerBanner?.classList.remove('hidden');
@@ -6591,6 +6603,7 @@ class ChesscryptApp {
     this._hideRiposteCue();
     this._hideForesightBanner({ keepRevealed: false });
     this._hideMissedWinPill();
+    this._hidePositionalSlipPill();
     this.evalBeforeBossMove = null;
     this.board.clearArrows();
     this.board.setInteractive(false);
@@ -6715,7 +6728,10 @@ class ChesscryptApp {
       const verdict = detectBlunder(prevPlayer, currPlayer, {
         strictness: inCrypt ? 'standard' : this.prefs.judgeStrictness,
         missedWinMode: inCrypt ? 'hint' : this.prefs.missedWinMode,
-        playedUci: played.uci
+        playedUci: played.uci,
+        fenBefore,
+        fenAfter,
+        playerColor
       });
 
       // Double-whammy guard: even if currCp stayed near 0 because the player was way ahead,
@@ -6764,7 +6780,10 @@ class ChesscryptApp {
       }
 
       // Log evaluated player move for turning-point & slow-bleed tracking
-      const isInaccuracy = Boolean(prevPlayer && currPlayer && verdict.winDrop >= 8 && verdict.currCp < -40);
+      const isInaccuracy = Boolean(
+        verdict.isPositionalSlip ||
+        (prevPlayer && currPlayer && verdict.winDrop >= 8 && verdict.currCp < -40)
+      );
       if (prevPlayer && currPlayer) {
         this._updateVitalityBar(currPlayer, { hit: isInaccuracy });
         this.moveEvalLog.push({
@@ -6808,13 +6827,17 @@ class ChesscryptApp {
         }
       }
 
-      // Clean move (don't count chip-damage inaccuracies or missed wins as clean moves, but keep run saved)
+      // Clean move (don't count chip-damage inaccuracies, positional slips, or missed wins as clean moves, but keep run saved)
       if (prevPlayer && currPlayer && !isInaccuracy && !verdict.isMissedWin && !verdict.missedWinDetected) {
         this._recordCleanMove();
       } else {
         this.focusCensorStreak = 0;
         if (this._isInCryptBattle()) this._renderBattleRelics();
         this._saveActiveRun();
+      }
+
+      if (verdict.isPositionalSlip) {
+        this._showPositionalSlipPill();
       }
 
       if (verdict.isMissedWin) {
@@ -6970,6 +6993,7 @@ class ChesscryptApp {
   }
 
   _triggerBlunderDeath({ played, moveNumber, fenBefore, verdict }) {
+    this._hidePositionalSlipPill();
     const isHeavyHit = canTriggerIroncladSeal({
       inCrypt: this._isInCryptBattle(),
       loadout: this.cryptEncounter?.loadout,
@@ -7102,6 +7126,7 @@ class ChesscryptApp {
 
   _triggerMissedWinPause({ played, moveNumber, fenBefore, fenAfter = null, verdict }) {
     this._hideMissedWinPill();
+    this._hidePositionalSlipPill();
     this._clearBossStagger();
     this._hideRiposteCue();
     this._hideForesightBanner({ keepRevealed: false });
@@ -7259,8 +7284,27 @@ class ChesscryptApp {
     }
   }
 
+  _showPositionalSlipPill() {
+    if (this.overlayActive || this.postMortem || !this.dom.positionalSlipBanner) return;
+    clearTimeout(this.positionalSlipTimer);
+    this.positionalSlipTimer = null;
+    this.dom.positionalSlipBanner.classList.remove('hidden');
+    this.positionalSlipTimer = setTimeout(() => {
+      this._hidePositionalSlipPill();
+    }, 3200);
+  }
+
+  _hidePositionalSlipPill() {
+    clearTimeout(this.positionalSlipTimer);
+    this.positionalSlipTimer = null;
+    if (this.dom.positionalSlipBanner) {
+      this.dom.positionalSlipBanner.classList.add('hidden');
+    }
+  }
+
   _triggerBleedOutDeath({ currPlayer }) {
     this._hideMissedWinPill();
+    this._hidePositionalSlipPill();
     this.noHitEligible = false;
     this._recordBossDeath();
 
@@ -7373,6 +7417,7 @@ class ChesscryptApp {
     const ctx = this.pendingMissedWin;
     if (!ctx || this.overlayActive || this.postMortem) return;
     this._hideMissedWinPill();
+    this._hidePositionalSlipPill();
     this._clearBossStagger();
     this._hideRiposteCue();
     this._hideForesightBanner({ keepRevealed: false });
@@ -8069,6 +8114,7 @@ class ChesscryptApp {
 
   _handleGameEnd() {
     this._hideMissedWinPill();
+    this._hidePositionalSlipPill();
     this.board.setInteractive(false);
     this._recordHabitGameEnd();
     const res = this.chess.gameResult();
@@ -8140,6 +8186,7 @@ class ChesscryptApp {
     this._clearPendingBossDelay();
     this.engine.cancelAll();
     this._hideMissedWinPill();
+    this._hidePositionalSlipPill();
     this.board.setInteractive(false);
     this._recordHabitGameEnd();
 
@@ -8310,6 +8357,7 @@ class ChesscryptApp {
     this._clearPendingBossDelay();
     this.engine.cancelAll();
     this._hideMissedWinPill();
+    this._hidePositionalSlipPill();
     this._clearBossStagger();
     this._clearDreadBellAlert();
     this._hideRiposteCue();
@@ -8454,6 +8502,7 @@ class ChesscryptApp {
     this.dom.btnUndo.disabled = true;
     this.dom.btnResign.disabled = true;
     if (this.dom.btnForesight) this.dom.btnForesight.disabled = true;
+    this._hidePositionalSlipPill();
     this._clearBossStagger();
     this._clearDreadBellAlert();
     this._hideRiposteCue();
