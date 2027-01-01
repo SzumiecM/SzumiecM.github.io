@@ -7,19 +7,28 @@
  */
 
 const RESUME_MAX_WAIT_MS = 350;
-const DEFAULT_IDLE_SUSPEND_MS = 20000;
+const DEFAULT_IDLE_TAIL_PAD_MS = 2000;
+const SILENT_UNLOCK_SUSPEND_MS = 500;
 
 export class SoulsAudio {
-  constructor({ idleSuspendMs = DEFAULT_IDLE_SUSPEND_MS } = {}) {
+  constructor({
+    idleSuspendMs = null,
+    idleTailPadMs = null,
+    silentUnlockSuspendMs = SILENT_UNLOCK_SUSPEND_MS
+  } = {}) {
     this.ctx = null;
     this.muted = false;
     this._noiseBuffer = null;
     this._idleTimer = null;
+    this._suspendDeadline = 0;
     this._suspendRequested = false;
     this._hasUnlocked = false;
-    this._idleSuspendMs = Number.isFinite(idleSuspendMs) && idleSuspendMs > 0
-      ? idleSuspendMs
-      : DEFAULT_IDLE_SUSPEND_MS;
+    this._idleTailPadMs = Number.isFinite(idleTailPadMs) && idleTailPadMs >= 0
+      ? idleTailPadMs
+      : (Number.isFinite(idleSuspendMs) && idleSuspendMs > 0 ? idleSuspendMs : DEFAULT_IDLE_TAIL_PAD_MS);
+    this._silentUnlockMs = Number.isFinite(silentUnlockSuspendMs) && silentUnlockSuspendMs >= 0
+      ? silentUnlockSuspendMs
+      : SILENT_UNLOCK_SUSPEND_MS;
   }
 
   _clearIdleTimer() {
@@ -27,6 +36,7 @@ export class SoulsAudio {
       clearTimeout(this._idleTimer);
       this._idleTimer = null;
     }
+    this._suspendDeadline = 0;
   }
 
   _isHidden() {
@@ -46,13 +56,19 @@ export class SoulsAudio {
     }
   }
 
-  _scheduleIdleSuspend() {
-    this._clearIdleTimer();
+  _scheduleIdleSuspend(delayMs = this._idleTailPadMs) {
     if (this.muted || this._suspendRequested || this._isHidden() || !this.ctx || this.ctx.state === 'closed') return;
+    const ms = Math.max(0, Number.isFinite(delayMs) ? delayMs : this._idleTailPadMs);
+    const targetDeadline = Date.now() + ms;
+    // Never shorten a pending timer covering a longer active cue (e.g. Defeat/Triumph tail)
+    if (this._idleTimer !== null && targetDeadline <= this._suspendDeadline) return;
+    this._clearIdleTimer();
+    this._suspendDeadline = targetDeadline;
     this._idleTimer = setTimeout(() => {
       this._idleTimer = null;
+      this._suspendDeadline = 0;
       this.suspend();
-    }, this._idleSuspendMs);
+    }, ms);
     if (typeof this._idleTimer?.unref === 'function') {
       this._idleTimer.unref();
     }
@@ -123,7 +139,7 @@ export class SoulsAudio {
       if (!ctx) return;
       if (ctx.state === 'running') {
         this._hasUnlocked = true;
-        this._scheduleIdleSuspend();
+        this._scheduleIdleSuspend(this._silentUnlockMs);
         return;
       }
       if (ctx.state === 'suspended' || ctx.state === 'interrupted') {
@@ -138,11 +154,11 @@ export class SoulsAudio {
             }
             if (this.ctx === ctx && ctx.state === 'running') {
               this._hasUnlocked = true;
-              this._scheduleIdleSuspend();
+              this._scheduleIdleSuspend(this._silentUnlockMs);
             }
           }).catch(() => {});
         } else {
-          this._scheduleIdleSuspend();
+          this._scheduleIdleSuspend(this._silentUnlockMs);
         }
       }
     } catch {
@@ -150,7 +166,7 @@ export class SoulsAudio {
     }
   }
 
-  _withContext(fn) {
+  _withContext(fn, tailMs = 250) {
     try {
       if (this.muted || this._isHidden()) return;
       this._suspendRequested = false;
@@ -158,9 +174,10 @@ export class SoulsAudio {
       // Never schedule oscillators while iOS Safari holds the context 'interrupted'
       // (avoids queued bursts on frozen currentTime when the user next taps)
       if (!ctx || ctx.state === 'interrupted' || ctx.state === 'closed') return;
+      const suspendAfterMs = Math.max(0, Number(tailMs) || 0) + this._idleTailPadMs;
       if (ctx.state === 'running') {
         this._hasUnlocked = true;
-        this._scheduleIdleSuspend();
+        this._scheduleIdleSuspend(suspendAfterMs);
         fn(ctx, ctx.currentTime);
         return;
       }
@@ -182,7 +199,7 @@ export class SoulsAudio {
             ) {
               try {
                 this._hasUnlocked = true;
-                this._scheduleIdleSuspend();
+                this._scheduleIdleSuspend(suspendAfterMs);
                 fn(ctx, ctx.currentTime);
               } catch {
                 // Never let Web Audio errors stall gameplay or UI flows
@@ -245,7 +262,7 @@ export class SoulsAudio {
       nGain.connect(ctx.destination);
       noise.start(t);
       noise.stop(t + 0.03);
-    });
+    }, 80);
   }
 
   playCapture() {
@@ -288,7 +305,7 @@ export class SoulsAudio {
       nGain.connect(ctx.destination);
       noise.start(t);
       noise.stop(t + 0.05);
-    });
+    }, 120);
   }
 
   playCheck() {
@@ -310,7 +327,7 @@ export class SoulsAudio {
         osc.start(t);
         osc.stop(t + 0.36);
       });
-    });
+    }, 360);
   }
 
   /**
@@ -395,7 +412,7 @@ export class SoulsAudio {
       nGain.connect(master);
       noise.start(t);
       noise.stop(t + 2.0);
-    });
+    }, 3000);
   }
 
   /**
@@ -440,7 +457,7 @@ export class SoulsAudio {
         osc.start(t + n.delay);
         osc.stop(t + 3.35);
       }
-    });
+    }, 3400);
   }
 
   playRestart() {
@@ -457,7 +474,7 @@ export class SoulsAudio {
       g.connect(ctx.destination);
       osc.start(t);
       osc.stop(t + 0.38);
-    });
+    }, 380);
   }
 
   /**
@@ -491,7 +508,7 @@ export class SoulsAudio {
       cg.connect(ctx.destination);
       click.start(t + 0.13);
       click.stop(t + 0.2);
-    });
+    }, 200);
   }
 
   /**
@@ -535,7 +552,7 @@ export class SoulsAudio {
         osc.start(t + n.delay);
         osc.stop(t + n.delay + n.dur + 0.02);
       }
-    });
+    }, 505);
   }
 
   /**
@@ -578,7 +595,7 @@ export class SoulsAudio {
         osc.start(t + n.delay);
         osc.stop(t + n.delay + n.dur + 0.02);
       }
-    });
+    }, 510);
   }
 
   /**
@@ -603,6 +620,6 @@ export class SoulsAudio {
         osc.start(t + n.delay);
         osc.stop(t + n.delay + 0.32);
       }
-    });
+    }, 375);
   }
 }

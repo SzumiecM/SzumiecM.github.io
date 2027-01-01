@@ -7,7 +7,7 @@
  */
 
 import { algebraicToSq, sqToAlgebraic } from './chess.js?v=2';
-import { t, pieceForm } from './i18n.js?v=64';
+import { t, pieceForm } from './i18n.js?v=65';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const FILES = 'abcdefgh';
@@ -123,6 +123,10 @@ export class SoulsBoard {
     this.dragState = null;
     this.pendingPromo = null;
     this._flashTimers = new Map();
+    this._selectedVis = -1;
+    this._activeHintVis = new Map();
+    this._dragRaf = 0;
+    this._pendingDragPos = null;
 
     this._buildDom();
     this._bindEvents();
@@ -530,26 +534,43 @@ export class SoulsBoard {
   }
 
   _updateHighlights() {
-    const destMap = new Map();
-    for (const m of this.legalFromSelected) {
-      if (!destMap.has(m.to)) destMap.set(m.to, m);
+    const nextSelectedVis = this.selectedSq >= 0 ? this._sqToVisual(this.selectedSq) : -1;
+    if (this._selectedVis !== nextSelectedVis) {
+      if (this._selectedVis >= 0 && this.squareEls[this._selectedVis]) {
+        this.squareEls[this._selectedVis].classList.remove('sb-selected');
+      }
+      if (nextSelectedVis >= 0 && this.squareEls[nextSelectedVis]) {
+        this.squareEls[nextSelectedVis].classList.add('sb-selected');
+      }
+      this._selectedVis = nextSelectedVis;
     }
 
-    for (let vis = 0; vis < 64; vis++) {
-      const sq = this._visualToSq(vis);
-      const sqEl = this.squareEls[vis];
-      sqEl.classList.toggle('sb-selected', sq === this.selectedSq);
-
-      // Remove old hint dot/ring
-      const oldHint = sqEl.querySelector('.sb-hint');
-      if (oldHint) oldHint.remove();
-
-      const moveToSq = destMap.get(sq);
-      if (moveToSq) {
-        const hint = document.createElement('span');
-        hint.className = moveToSq.captured ? 'sb-hint sb-hint-capture' : 'sb-hint sb-hint-dot';
-        sqEl.appendChild(hint);
+    const nextHintVis = new Map();
+    for (const m of this.legalFromSelected) {
+      const vis = this._sqToVisual(m.to);
+      if (!nextHintVis.has(vis)) {
+        nextHintVis.set(vis, m.captured ? 'capture' : 'dot');
       }
+    }
+
+    // Remove hints only from visual squares that are no longer legal destinations or changed kind
+    for (const [vis, prev] of this._activeHintVis.entries()) {
+      const nextKind = nextHintVis.get(vis);
+      if (nextKind !== prev.kind) {
+        prev.el.remove();
+        this._activeHintVis.delete(vis);
+      }
+    }
+
+    // Add hints only on newly active destination visual squares
+    for (const [vis, kind] of nextHintVis.entries()) {
+      if (this._activeHintVis.has(vis)) continue;
+      const sqEl = this.squareEls[vis];
+      if (!sqEl) continue;
+      const hint = document.createElement('span');
+      hint.className = kind === 'capture' ? 'sb-hint sb-hint-capture' : 'sb-hint sb-hint-dot';
+      sqEl.appendChild(hint);
+      this._activeHintVis.set(vis, { kind, el: hint });
     }
   }
 
@@ -779,12 +800,24 @@ export class SoulsBoard {
         this.dragGhostEl.style.height = `${sqSize * 1.12}px`;
         this.dragGhostEl.dataset.color = this.dragState.piece.color;
         this.dragGhostEl.innerHTML = getPieceSvgMarkup(this.dragState.piece.color, this.dragState.piece.type);
+        // Position synchronously before unhiding so the ghost never flashes for 1 frame at a stale spot
+        this.dragGhostEl.style.transform = `translate(${e.clientX - mountRect.left}px, ${e.clientY - mountRect.top}px) translate(-50%, -50%)`;
         this.dragGhostEl.classList.remove('hidden');
+        return;
       }
 
       if (this.dragState.active) {
         const rect = this.dragState.mountRect || (this.dragState.mountRect = this.mountEl.getBoundingClientRect());
-        this.dragGhostEl.style.transform = `translate(${e.clientX - rect.left}px, ${e.clientY - rect.top}px) translate(-50%, -50%)`;
+        this._pendingDragPos = { x: e.clientX - rect.left, y: e.clientY - rect.top };
+        if (!this._dragRaf) {
+          this._dragRaf = requestAnimationFrame(() => {
+            this._dragRaf = 0;
+            const pos = this._pendingDragPos;
+            this._pendingDragPos = null;
+            if (!pos || !this.dragState?.active) return;
+            this.dragGhostEl.style.transform = `translate(${pos.x}px, ${pos.y}px) translate(-50%, -50%)`;
+          });
+        }
       }
     });
 
@@ -792,6 +825,11 @@ export class SoulsBoard {
       if (!this.dragState || e.pointerId !== this.dragState.pointerId) return;
       const state = this.dragState;
       this.dragState = null;
+      if (this._dragRaf) {
+        cancelAnimationFrame(this._dragRaf);
+        this._dragRaf = 0;
+      }
+      this._pendingDragPos = null;
 
       try {
         this.gridEl.releasePointerCapture(e.pointerId);
@@ -825,6 +863,11 @@ export class SoulsBoard {
   }
 
   _cancelDrag() {
+    if (this._dragRaf) {
+      cancelAnimationFrame(this._dragRaf);
+      this._dragRaf = 0;
+    }
+    this._pendingDragPos = null;
     if (!this.dragState) return;
     if (this.dragState.sourcePieceEl) {
       this.dragState.sourcePieceEl.classList.remove('sb-dragging-origin');

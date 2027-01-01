@@ -271,8 +271,9 @@ suite.test('blunderFilterCp prunes high-CPL blunders vs Stockfish true refBestCp
     }
   });
 
+  // Exhaustive mode scores all candidates and renormalizes surviving probs (used for analytical validation)
   // rng=0.1 picks first surviving move (d2d4); rng=0.9 picks second surviving move (g1f3)
-  const r1 = await adapter.pickBossMove(chess, { selfElo: 1850, blunderFilterCp: 130, rng: () => 0.1 });
+  const r1 = await adapter.pickBossMove(chess, { selfElo: 1850, blunderFilterCp: 130, exhaustive: true, rng: () => 0.1 });
   assert.equal(r1.source, 'maia_sf_filter');
   assert.equal(r1.injectedBest, false);
   assert.equal(r1.fastPath, false);
@@ -283,8 +284,230 @@ suite.test('blunderFilterCp prunes high-CPL blunders vs Stockfish true refBestCp
   assert.ok(Math.abs(r1.topMoves[1].prob - 1 / 3) < 1e-6);
   assert.ok(sfCalls >= 4, 'Expected root anchor + candidate evaluations');
 
-  const r2 = await adapter.pickBossMove(chess, { selfElo: 1850, blunderFilterCp: 130, rng: () => 0.9 });
+  const r2 = await adapter.pickBossMove(chess, { selfElo: 1850, blunderFilterCp: 130, exhaustive: true, rng: () => 0.9 });
   assert.equal(r2.uci, 'g1f3');
+});
+
+suite.test('blunderFilterCp Exact Rejection Sampling: 0 evals on refBestMove, 1 eval on safe draw, fallback when all fail', async () => {
+  const { Chess } = await importChesscrypt('chess.js');
+  const { EngineAdapter } = await importChesscrypt('adapters/engine-adapter.js');
+
+  const chess = new Chess();
+  const rootFen = chess.fen();
+  const fenAfter = (uci) => {
+    const c = chess.clone();
+    assert.ok(c.moveUci(uci));
+    return c.fen();
+  };
+
+  // True Stockfish best move is e2e4 (+40 cp).
+  // d2d4 is +15 cp (loss 25 <= 130 -> safe).
+  // g1f3 is +5 cp (loss 35 <= 130 -> safe).
+  // f2f3 is -250 cp (loss 290 > 130 -> blunder).
+  const evalByFen = new Map([
+    [rootFen, { cp: 40, mate: null, bestMove: 'e2e4', pv: ['e2e4'] }],
+    [fenAfter('d2d4'), { cp: -15, mate: null, bestMove: 'd7d5', pv: ['d7d5'] }],
+    [fenAfter('g1f3'), { cp: -5, mate: null, bestMove: 'd7d5', pv: ['d7d5'] }],
+    [fenAfter('f2f3'), { cp: 250, mate: null, bestMove: 'e7e5', pv: ['e7e5'] }]
+  ]);
+
+  let sfCalls = 0;
+  const evaluatedFens = [];
+  const adapter = new EngineAdapter({
+    maia: {
+      isReady: () => true,
+      predictMove: async () => ({
+        uci: 'e2e4',
+        prob: 0.40,
+        distribution: [
+          { uci: 'e2e4', prob: 0.40 }, // refBestMove -> 0 candidate evals!
+          { uci: 'f2f3', prob: 0.30 }, // blunder -> rejected
+          { uci: 'd2d4', prob: 0.20 }, // safe -> 1 candidate eval!
+          { uci: 'g1f3', prob: 0.10 }  // safe -> never evaluated if earlier draw survives
+        ]
+      })
+    },
+    judge: {
+      isReady: () => true,
+      evaluate: async (fen) => {
+        sfCalls++;
+        evaluatedFens.push(fen);
+        return evalByFen.get(fen) || { cp: 0, mate: null, bestMove: null, pv: [] };
+      }
+    }
+  });
+
+  // Case 1: Draw lands on refBestMove (e2e4, rng=0.1) -> 1 total SF call (root anchor only, 0 candidate searches!)
+  sfCalls = 0;
+  evaluatedFens.length = 0;
+  const bestDraw = await adapter.pickBossMove(chess, { selfElo: 1850, blunderFilterCp: 130, rng: () => 0.1 });
+  assert.equal(bestDraw.uci, 'e2e4');
+  assert.equal(bestDraw.injectedBest, false);
+  assert.equal(sfCalls, 1, 'Drawing refBestMove must make 0 candidate Stockfish searches (1 root call only)');
+
+  // Case 2: Draw lands on safe non-best move (d2d4, rng=0.75) -> 2 total SF calls (root + d2d4 only!)
+  sfCalls = 0;
+  evaluatedFens.length = 0;
+  const safeDraw = await adapter.pickBossMove(chess, { selfElo: 1850, blunderFilterCp: 130, rng: () => 0.75 });
+  assert.equal(safeDraw.uci, 'd2d4');
+  assert.equal(safeDraw.injectedBest, false);
+  assert.equal(sfCalls, 2, 'Drawing a safe non-best move must stop after 1 candidate eval (2 calls total)');
+
+  // Case 3: First draw lands on blunder (f2f3, rng=0.5), second draw lands on g1f3 (rng=0.95) -> 3 total SF calls
+  sfCalls = 0;
+  const seq = [0.5, 0.95];
+  let idx = 0;
+  const rejectThenSafe = await adapter.pickBossMove(chess, {
+    selfElo: 1850,
+    blunderFilterCp: 130,
+    rng: () => seq[idx++] ?? 0.95
+  });
+  assert.equal(rejectThenSafe.uci, 'g1f3');
+  assert.equal(rejectThenSafe.injectedBest, false);
+  assert.equal(sfCalls, 3, 'Rejecting 1 blunder then drawing safe move must stop after 2 candidate evals (3 calls total)');
+
+  // Case 4: All candidates fail -> fallback injects refBestMove
+  let failCalls = 0;
+  const allFailAdapter = new EngineAdapter({
+    maia: {
+      isReady: () => true,
+      predictMove: async () => ({
+        uci: 'f2f3',
+        prob: 0.6,
+        distribution: [
+          { uci: 'f2f3', prob: 0.6 },
+          { uci: 'g2g4', prob: 0.4 }
+        ]
+      })
+    },
+    judge: {
+      isReady: () => true,
+      evaluate: async (fen) => {
+        failCalls++;
+        if (fen === rootFen) return { cp: 40, mate: null, bestMove: 'e2e4', pv: ['e2e4'] };
+        return { cp: 300, mate: null, bestMove: 'e7e5', pv: ['e7e5'] }; // -300 for White
+      }
+    }
+  });
+  const injected = await allFailAdapter.pickBossMove(chess, { selfElo: 1850, blunderFilterCp: 130, rng: () => 0.1 });
+  assert.equal(injected.uci, 'e2e4');
+  assert.equal(injected.injectedBest, true);
+  assert.equal(failCalls, 3, 'When all 2 candidates fail, root + both candidates are evaluated then refBestMove injected');
+});
+
+suite.test('StockfishJudge _evalCache keys by FEN and satisfies lower-node requests from higher-node entries', async () => {
+  const { StockfishJudge } = await importChesscrypt('judge.js');
+  const judge = new StockfishJudge();
+  judge.status = 'ready';
+
+  let searchCalls = 0;
+  const searchArgs = [];
+  judge._runSearch = async (fen, opts) => {
+    searchCalls++;
+    searchArgs.push({ fen, ...opts });
+    return {
+      cp: opts.nodes === 50000 ? 48 : 42,
+      mate: null,
+      bestMove: 'e2e4',
+      pv: ['e2e4', 'e7e5'],
+      depth: opts.nodes >= 35000 ? 12 : 10
+    };
+  };
+
+  const fen = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+
+  // 1. Prime at 35k nodes -> 1 search
+  const r35 = await judge.evaluate(fen, { nodes: 35000 });
+  assert.equal(searchCalls, 1);
+  assert.equal(r35.cp, 42);
+
+  // 2. Request 18k nodes on same FEN -> CACHE HIT (0 searches!)
+  const r18 = await judge.evaluate(fen, { nodes: 18000 });
+  assert.equal(searchCalls, 1, '35k cache entry must satisfy 18k request with 0 additional searches');
+  assert.equal(r18.cp, 42);
+
+  // 3. Request 50k nodes on same FEN -> cache miss (higher budget), overwrites entry
+  const r50 = await judge.evaluate(fen, { nodes: 50000 });
+  assert.equal(searchCalls, 2);
+  assert.equal(r50.cp, 48);
+
+  // 4. Subsequent 35k request -> CACHE HIT from 50k entry
+  const r35Again = await judge.evaluate(fen, { nodes: 35000 });
+  assert.equal(searchCalls, 2, '50k cache entry must satisfy 35k request with 0 additional searches');
+  assert.equal(r35Again.cp, 48);
+
+  // 5. Custom cacheKey (dread|nullFen & threat|nullFen) caches cleanly without colliding with FEN
+  const nullFen = 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1';
+  await judge.evaluate(nullFen, { depth: 7, nodes: 14000, cacheKey: `dread|${nullFen}` });
+  await judge.evaluate(nullFen, { depth: 7, nodes: 14000, cacheKey: `dread|${nullFen}` });
+  assert.equal(searchCalls, 3, 'Custom cacheKey dread|nullFen must hit on repeated lookup');
+
+  await judge.evaluate(nullFen, { nodes: 12000, cacheKey: `threat|${nullFen}` });
+  await judge.evaluate(nullFen, { nodes: 12000, cacheKey: `threat|${nullFen}` });
+  assert.equal(searchCalls, 4, 'Custom cacheKey threat|nullFen must cache independently from dread|nullFen');
+});
+
+suite.test('StockfishJudge refinePunishmentPv clears hash before next live search even on skip-ext or cancelAll()', async () => {
+  const { StockfishJudge } = await importChesscrypt('judge.js');
+
+  const makeMockJudge = () => {
+    const sent = [];
+    const judge = new StockfishJudge();
+    judge.status = 'ready';
+    judge.worker = {
+      onmessage: null,
+      onerror: null,
+      postMessage(cmd) {
+        sent.push(cmd);
+        if (cmd.startsWith('go ')) {
+          // Resolve bestmove asynchronously on next microtask unless held
+          if (!judge._holdBestmove) {
+            queueMicrotask(() => {
+              judge.worker.onmessage({ data: 'info depth 10 multipv 1 score cp 25 pv e2e4 e7e5 g1f3 b8c6' });
+              judge.worker.onmessage({ data: 'bestmove e2e4' });
+            });
+          }
+        } else if (cmd === 'stop' && judge._holdBestmove) {
+          queueMicrotask(() => {
+            judge.worker.onmessage({ data: 'bestmove e2e4' });
+          });
+        }
+      },
+      terminate() {}
+    };
+    judge._wireRuntimeHandler();
+    return { judge, sent };
+  };
+
+  const startFen = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+
+  // Case 1: PV already >= minPlies (no ext hop) -> next live evaluate() clears hash BEFORE searching
+  {
+    const { judge, sent } = makeMockJudge();
+    const res = await judge.refinePunishmentPv(startFen, [], { minPlies: 4 });
+    assert.ok(res && res.pv.length >= 4);
+    assert.equal(judge._postMortemHashDirty, true);
+
+    await judge.evaluate(startFen, { nodes: 35000, useCache: false });
+    assert.equal(judge._postMortemHashDirty, false);
+    const clearIdx = sent.indexOf('setoption name Clear Hash');
+    const secondGoIdx = sent.lastIndexOf('go nodes 35000');
+    assert.ok(clearIdx > 0 && clearIdx < secondGoIdx, 'Clear Hash must be sent BEFORE the next live search');
+  }
+
+  // Case 2: cancelAll() mid-refinement -> Clear Hash is sent immediately when bestmove settles
+  {
+    const { judge, sent } = makeMockJudge();
+    judge._holdBestmove = true;
+    const p = judge.refinePunishmentPv(startFen, [], { minPlies: 4 });
+    await new Promise((r) => setTimeout(r, 0));
+    judge.cancelAll();
+    const res = await p;
+    assert.equal(res, null);
+    await new Promise((r) => setTimeout(r, 0));
+    assert.equal(judge._postMortemHashDirty, false);
+    assert.ok(sent.includes('setoption name Clear Hash'), 'Cancelled refinePunishmentPv must still Clear Hash');
+  }
 });
 
 suite.test('blunderFilterCp triggers True-Best Injection Fallback when all Maia candidates miss only-move or forced mate', async () => {

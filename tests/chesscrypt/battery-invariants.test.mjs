@@ -230,6 +230,132 @@ suite.test('app.js wires pagehide (not unload) and cancels in-flight engine work
   );
 });
 
+suite.test('audio.js uses cue-aware idle suspend timing and never truncates longer active cues', async () => {
+  const { SoulsAudio } = await importChesscrypt('audio.js');
+
+  const noopParam = () => ({
+    setValueAtTime() {},
+    linearRampToValueAtTime() {},
+    exponentialRampToValueAtTime() {}
+  });
+  class MockAudioContext {
+    constructor() {
+      this.state = 'running';
+      this.currentTime = 0;
+      this.sampleRate = 44100;
+      this.destination = {};
+      this.suspendCount = 0;
+    }
+    resume() {
+      this.state = 'running';
+      return Promise.resolve();
+    }
+    suspend() {
+      this.suspendCount++;
+      this.state = 'suspended';
+      return Promise.resolve();
+    }
+    createOscillator() {
+      return { type: 'sine', frequency: noopParam(), detune: noopParam(), connect() {}, start() {}, stop() {} };
+    }
+    createGain() {
+      return { gain: noopParam(), connect() {} };
+    }
+    createBiquadFilter() {
+      return { type: 'lowpass', frequency: noopParam(), Q: noopParam(), connect() {} };
+    }
+    createBuffer(ch, len, sr) {
+      return { sampleRate: sr, getChannelData: () => new Float32Array(len) };
+    }
+    createBufferSource() {
+      return { buffer: null, loop: false, connect() {}, start() {}, stop() {} };
+    }
+  }
+
+  const prevAudioCtx = globalThis.AudioContext;
+  globalThis.AudioContext = MockAudioContext;
+  try {
+    // 1. Verify default cue-aware idle pad (2000 ms) and silent unlock suspend (500 ms)
+    const audio = new SoulsAudio();
+    assert.equal(audio._idleTailPadMs, 2000);
+    assert.equal(audio._silentUnlockMs, 500);
+
+    const beforeUnlock = Date.now();
+    audio.unlock();
+    const unlockSpan = audio._suspendDeadline - beforeUnlock;
+    assert.ok(unlockSpan >= 450 && unlockSpan <= 700, `Silent unlock must schedule ~500ms suspend, got ${unlockSpan}ms`);
+
+    // 2. Short move cue (80ms tail + 2000ms pad = 2080ms) extends deadline cleanly
+    const beforeMove = Date.now();
+    audio.playMove();
+    const moveSpan = audio._suspendDeadline - beforeMove;
+    assert.ok(moveSpan >= 2000 && moveSpan <= 2300, `playMove must schedule ~2080ms suspend, got ${moveSpan}ms`);
+
+    // 3. Long defeat cue (3000ms tail + 2000ms pad = 5000ms) extends deadline,
+    //    and a subsequent silent unlock() MUST NOT shorten the active defeat deadline!
+    const beforeDefeat = Date.now();
+    audio.playDefeat();
+    const defeatDeadline = audio._suspendDeadline;
+    assert.ok(defeatDeadline - beforeDefeat >= 4900, 'playDefeat must schedule >= 5000ms suspend');
+    audio.unlock();
+    assert.equal(audio._suspendDeadline, defeatDeadline, 'Silent unlock must never truncate an active longer cue');
+    audio.suspend();
+
+    // 4. Live fast timer verification: silent unlock actually suspends ctx after ~25ms
+    const fastAudio = new SoulsAudio({ idleTailPadMs: 40, silentUnlockSuspendMs: 20 });
+    fastAudio.unlock();
+    assert.equal(fastAudio.ctx.state, 'running');
+    await new Promise((r) => setTimeout(r, 45));
+    assert.equal(fastAudio.ctx.state, 'suspended', 'Silent unlock timer must suspend AudioContext');
+  } finally {
+    if (prevAudioCtx === undefined) delete globalThis.AudioContext;
+    else globalThis.AudioContext = prevAudioCtx;
+  }
+});
+
+suite.test('CSS enforces zero backdrop-filter blur on .souls-overlay and zero box-shadow inside @keyframes', () => {
+  const cssFiles = walkChesscrypt(CHESSCRYPT_DIR, '.css');
+  const styleCss = stripCssComments(readFileSync(resolve(CHESSCRYPT_DIR, 'style.css'), 'utf8'));
+
+  // 1. .souls-overlay must not apply backdrop-filter: blur(...)
+  const overlayBlocks = styleCss.match(/\.souls-overlay\s*\{[^}]*\}/g) || [];
+  assert.ok(overlayBlocks.length >= 1, 'Expected .souls-overlay block in style.css');
+  for (const block of overlayBlocks) {
+    assert.equal(
+      /backdrop-filter\s*:\s*blur/i.test(block),
+      false,
+      `.souls-overlay must not use backdrop-filter: blur:\n${block}`
+    );
+  }
+
+  // 2. Zero @keyframes animating box-shadow across all chesscrypt/**/*.css
+  const boxShadowKeyframes = [];
+  for (const absPath of cssFiles) {
+    const relPath = relative(CHESSCRYPT_DIR, absPath).split('\\').join('/');
+    const css = stripCssComments(readFileSync(absPath, 'utf8'));
+    const re = /@keyframes\s+([\w-]+)\s*\{/g;
+    let m;
+    while ((m = re.exec(css))) {
+      let idx = m.index + m[0].length;
+      let depth = 1;
+      while (idx < css.length && depth > 0) {
+        if (css[idx] === '{') depth++;
+        else if (css[idx] === '}') depth--;
+        idx++;
+      }
+      const body = css.slice(m.index, idx);
+      if (/\bbox-shadow\s*:/i.test(body)) {
+        boxShadowKeyframes.push(`${relPath} -> @keyframes ${m[1]}`);
+      }
+    }
+  }
+  assert.deepEqual(
+    boxShadowKeyframes,
+    [],
+    `Non-composited box-shadow animation(s) detected in @keyframes:\n  ${boxShadowKeyframes.join('\n  ')}`
+  );
+});
+
 export const run = suite.run;
 if (isMainModule(import.meta.url)) {
   await runStandalone(suite);

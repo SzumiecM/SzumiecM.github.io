@@ -16,8 +16,8 @@
  */
 
 import { START_FEN } from '../chess.js?v=2';
-import { Maia3Engine, computeBossMoveTags, MOVE_TAG } from '../maia.js?v=8';
-import { StockfishJudge, evalForColor } from '../judge.js?v=12';
+import { Maia3Engine, computeBossMoveTags, MOVE_TAG } from '../maia.js?v=9';
+import { StockfishJudge, evalForColor } from '../judge.js?v=13';
 import { normalizeSan } from '../ui-helpers.js?v=3';
 
 const DEFAULT_BOOK_MAX_PLIES = 12;
@@ -440,6 +440,7 @@ export class EngineAdapter {
       openingBookMaxPlies = DEFAULT_BOOK_MAX_PLIES,
       blunderFilterCp = null,
       filterEvalNodes = 18000,
+      exhaustive = false,
       rng = Math.random
     } = opts;
 
@@ -611,41 +612,7 @@ export class EngineAdapter {
       const refHasForcedMate = refEval?.mate !== null && refEval?.mate !== undefined && refEval.mate > 0;
       const refIsAlreadyMated = refEval?.mate !== null && refEval?.mate !== undefined && refEval.mate < 0;
 
-      const scored = [];
-      for (const cand of candidates) {
-        if (myCancel !== this._cancelToken) return null;
-        const sim = chess.clone();
-        const candUci = cand.uci;
-        if (!sim.moveUci(candUci)) continue;
-        // Short-circuit terminal positions so immediate checkmates are never scored as mate 0 / blunders
-        if (typeof sim.isCheckmate === 'function' && sim.isCheckmate()) {
-          scored.push({ ...cand, uci: candUci, cp: 10000, mate: 1 });
-          continue;
-        }
-        if (typeof sim.isDraw === 'function' && sim.isDraw()) {
-          scored.push({ ...cand, uci: candUci, cp: 0, mate: null });
-          continue;
-        }
-        // Candidate matches Stockfish's true refBestMove -> reuse root anchor (zero redundant search/flicker)
-        if (refBestMove && candUci === refBestMove) {
-          scored.push({ ...cand, uci: candUci, cp: refBestCp, mate: refEval?.mate ?? null });
-          continue;
-        }
-        const rawEval = await safeFilterEval(sim.fen());
-        if (myCancel !== this._cancelToken) return null;
-        if (!rawEval) return fallbackRawMaia();
-        const moverEval = evalForColor(rawEval, sim.turn, moverColor);
-        scored.push({
-          ...cand,
-          uci: candUci,
-          cp: effectiveScoreCp(moverEval),
-          mate: moverEval?.mate ?? null
-        });
-      }
-
-      if (myCancel !== this._cancelToken) return null;
-
-      const surviving = scored.filter((s) => {
+      const isSurviving = (s) => {
         const candHasWinMate = s.mate !== null && s.mate !== undefined && s.mate > 0;
         const candAllowsMate = s.mate !== null && s.mate !== undefined && s.mate < 0;
         if (refHasForcedMate) {
@@ -655,7 +622,94 @@ export class EngineAdapter {
           return false;
         }
         return (refBestCp - s.cp) <= effectiveFilterCp;
-      });
+      };
+
+      const scoreCandidate = async (cand) => {
+        if (myCancel !== this._cancelToken) return { cancelled: true };
+        const sim = chess.clone();
+        const candUci = cand.uci;
+        if (!sim.moveUci(candUci)) return { illegal: true };
+        // Short-circuit terminal positions so immediate checkmates are never scored as mate 0 / blunders
+        if (typeof sim.isCheckmate === 'function' && sim.isCheckmate()) {
+          return { entry: { ...cand, uci: candUci, cp: 10000, mate: 1 } };
+        }
+        if (typeof sim.isDraw === 'function' && sim.isDraw()) {
+          return { entry: { ...cand, uci: candUci, cp: 0, mate: null } };
+        }
+        // Candidate matches Stockfish's true refBestMove -> reuse root anchor (zero redundant search/flicker)
+        if (refBestMove && candUci === refBestMove) {
+          return { entry: { ...cand, uci: candUci, cp: refBestCp, mate: refEval?.mate ?? null } };
+        }
+        const rawEval = await safeFilterEval(sim.fen());
+        if (myCancel !== this._cancelToken) return { cancelled: true };
+        if (!rawEval) return { evalFailed: true };
+        const moverEval = evalForColor(rawEval, sim.turn, moverColor);
+        return {
+          entry: {
+            ...cand,
+            uci: candUci,
+            cp: effectiveScoreCp(moverEval),
+            mate: moverEval?.mate ?? null
+          }
+        };
+      };
+
+      const scored = [];
+      if (!exhaustive) {
+        // Exact Rejection Sampling without replacement: mathematically identical marginal
+        // distribution over surviving moves, stopping on the first surviving draw
+        // (0 Stockfish candidate searches when drawing refBestMove, 1 on a safe draw).
+        const remaining = [...candidates];
+        while (remaining.length > 0) {
+          if (myCancel !== this._cancelToken) return null;
+          let totalW = 0;
+          for (const c of remaining) totalW += Math.max(0, Number(c.prob) || 0);
+          let pickIdx = remaining.length - 1;
+          if (totalW > 0) {
+            let r = rng() * totalW;
+            for (let i = 0; i < remaining.length; i++) {
+              r -= Math.max(0, Number(remaining[i].prob) || 0);
+              if (r <= 0) {
+                pickIdx = i;
+                break;
+              }
+            }
+          } else {
+            pickIdx = Math.min(remaining.length - 1, Math.floor(rng() * remaining.length));
+          }
+          const [cand] = remaining.splice(pickIdx, 1);
+          const res = await scoreCandidate(cand);
+          if (res.cancelled) return null;
+          if (res.evalFailed) return fallbackRawMaia();
+          if (res.illegal || !res.entry) continue;
+          scored.push(res.entry);
+          if (isSurviving(res.entry)) {
+            return {
+              uci: res.entry.uci,
+              source: 'maia_sf_filter',
+              fastPath: false,
+              injectedBest: false,
+              effectiveFilterCp,
+              isPureEndgame,
+              prob: res.entry.prob ?? pred.prob ?? null,
+              wdl: pred.wdl ?? null,
+              topMoves: [res.entry]
+            };
+          }
+        }
+      } else {
+        for (const cand of candidates) {
+          const res = await scoreCandidate(cand);
+          if (res.cancelled) return null;
+          if (res.evalFailed) return fallbackRawMaia();
+          if (res.illegal || !res.entry) continue;
+          scored.push(res.entry);
+        }
+      }
+
+      if (myCancel !== this._cancelToken) return null;
+
+      const surviving = exhaustive ? scored.filter(isSurviving) : [];
 
       // True-Best Injection Fallback: inject Stockfish's refBestMove directly when all human
       // candidates drop > effectiveFilterCp below refBestCp or miss a forced mate.

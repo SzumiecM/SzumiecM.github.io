@@ -7,8 +7,8 @@
  */
 
 import { Chess, START_FEN } from '../chess.js?v=2';
-import { Maia3Engine, MOVE_TAG, computeBossMoveTags } from '../maia.js?v=8';
-import { StockfishJudge, evalForColor } from '../judge.js?v=12';
+import { Maia3Engine, MOVE_TAG, computeBossMoveTags } from '../maia.js?v=9';
+import { StockfishJudge, evalForColor } from '../judge.js?v=13';
 
 const ELO_TIERS = [800, 1200, 1800];
 const MODES = ['neutral', 'relentless', 'trickster', 'steadfast', 'schemer'];

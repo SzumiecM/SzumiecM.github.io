@@ -7,7 +7,7 @@
  * responsive on mobile Safari during both cold boot and Boss turns.
  */
 
-const MAIA_WORKER_URL = new URL('./maia-worker.js?v=5', import.meta.url).href;
+const MAIA_WORKER_URL = new URL('./maia-worker.js?v=6', import.meta.url).href;
 
 export const MOVE_TAG = {
   CHECK: 1 << 0,

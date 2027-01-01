@@ -278,7 +278,8 @@ test.describe('All-27-Bosses Browser Smoke & High-Risk Edge Cases', () => {
 
     await page.goto(APP_URL);
     await waitForAppHydrated(page);
-    await waitForJudgeReady(page);
+    // Deferred engine boot (F4): landing on Crypt Map keeps engines in calm Standby (no WASM boot yet)
+    await expect(page.locator('#engineDot')).toHaveClass(/standby/);
 
     // -----------------------------------------------------------------------
     // Edge Case #1: `drowned_endgame` (Sector III `startFen`, White-to-move)
@@ -446,7 +447,8 @@ test.describe('All-27-Bosses Browser Smoke & High-Risk Edge Cases', () => {
 
     await page.goto(APP_URL);
     await waitForAppHydrated(page);
-    await waitForJudgeReady(page);
+    // Deferred engine boot (F4): landing on Crypt Map keeps engines in calm Standby (no WASM boot yet)
+    await expect(page.locator('#engineDot')).toHaveClass(/standby/);
 
     // -----------------------------------------------------------------------
     // Edge Case #4: `abyssal_sovereign` + `iron_vow` (0 Hourglasses, 0 Foresight)

@@ -382,6 +382,7 @@ export class StockfishJudge {
     this._currentTask = null;
     this._queue = Promise.resolve();
     this._generation = 0;
+    this._postMortemHashDirty = false;
     this._evalCache = new Map(); // FEN -> deterministic fixed-node judge eval (LRU capped at 64)
   }
 
@@ -529,7 +530,15 @@ export class StockfishJudge {
     }
   }
 
-  _runSearch(fen, { depth = 0, movetime = 0, nodes = 0, multiPv = 1, clearHashAfter = false } = {}) {
+  _runSearch(fen, {
+    depth = 0,
+    movetime = 0,
+    nodes = 0,
+    multiPv = 1,
+    clearHashAfter = false,
+    markHashDirty = false,
+    preserveDirtyHash = false
+  } = {}) {
     if (!this.isReady()) return Promise.resolve(null);
     const myGen = this._generation;
     let resolveCaller;
@@ -544,9 +553,11 @@ export class StockfishJudge {
       }
 
       return new Promise((resolveWorker) => {
-        const softMs = nodes
-          ? Math.max(4500, Math.round(nodes / 15))
-          : Math.max(2500, (movetime || 200) * 12);
+        const softMs = movetime
+          ? Math.max(2500, movetime * 12)
+          : nodes
+            ? Math.max(4500, Math.round(nodes / 15))
+            : 4500;
         const hardMs = softMs + 2000;
 
         const task = {
@@ -571,8 +582,10 @@ export class StockfishJudge {
             if (this._currentTask === task) {
               this._currentTask = null;
             }
-            if (clearHashAfter && this.worker) {
+            const shouldClearNow = clearHashAfter || (markHashDirty && (task.cancelled || myGen !== this._generation));
+            if (shouldClearNow && this.worker) {
               try { this.worker.postMessage('setoption name Clear Hash'); } catch { /* ignore */ }
+              this._postMortemHashDirty = false;
             }
             resolveWorker();
           },
@@ -606,17 +619,21 @@ export class StockfishJudge {
         this._currentTask = task;
 
         try {
+          if (this._postMortemHashDirty && !preserveDirtyHash) {
+            this.worker.postMessage('setoption name Clear Hash');
+            this._postMortemHashDirty = false;
+          }
+          if (markHashDirty) {
+            this._postMortemHashDirty = true;
+          }
           this.worker.postMessage(`setoption name MultiPV value ${multiPv}`);
           this.worker.postMessage(`position fen ${fen}`);
-          if (nodes) {
-            this.worker.postMessage(`go nodes ${nodes}`);
-          } else if (depth && movetime) {
-            this.worker.postMessage(`go depth ${depth} movetime ${movetime}`);
-          } else if (depth) {
-            this.worker.postMessage(`go depth ${depth}`);
-          } else {
-            this.worker.postMessage(`go movetime ${movetime || 180}`);
-          }
+          const goParts = ['go'];
+          if (depth) goParts.push('depth', depth);
+          if (movetime) goParts.push('movetime', movetime);
+          if (nodes) goParts.push('nodes', nodes);
+          if (goParts.length === 1) goParts.push('movetime', 180);
+          this.worker.postMessage(goParts.join(' '));
         } catch {
           this._failUnresponsiveWorker('Stockfish worker failed to accept search command');
         }
@@ -644,10 +661,17 @@ export class StockfishJudge {
     }
   }
 
-  _cacheEval(key, val) {
-    if (!val) return;
+  _cacheEval(key, entry) {
+    if (!entry || !entry.res) return;
+    const existing = this._evalCache.get(key);
+    if (existing && existing.nodes > entry.nodes) {
+      // Preserve higher-budget evaluation while refreshing LRU recency
+      this._evalCache.delete(key);
+      this._evalCache.set(key, existing);
+      return;
+    }
     if (this._evalCache.has(key)) this._evalCache.delete(key);
-    this._evalCache.set(key, val);
+    this._evalCache.set(key, entry);
     if (this._evalCache.size > 64) {
       const oldest = this._evalCache.keys().next().value;
       this._evalCache.delete(oldest);
@@ -656,21 +680,28 @@ export class StockfishJudge {
 
   /**
    * Evaluate a FEN deterministically using a fixed node budget (default 35,000 nodes).
-   * Cached by FEN so Rollback/Undo replays return instantaneously with the identical verdict.
+   * Cached by FEN (storing `{ nodes, res }`) so higher-node evaluations satisfy lower-node
+   * requests (e.g. a 35k judge eval serves an 18k blunderFilterCp lookup with zero search)
+   * and Rollback/Undo replays return instantaneously with the identical verdict.
+   * Also supports explicit `opts.cacheKey` (e.g. `dread|nullFen`, `threat|nullFen`).
    * Returns eval from side-to-move perspective.
    */
   async evaluate(fen, opts = {}) {
     const useFixedNodes = opts.nodes !== undefined || (opts.depth === undefined && opts.movetime === undefined);
     const nodes = useFixedNodes ? (opts.nodes ?? 35000) : 0;
-    const useCache = opts.useCache !== false && nodes > 0;
-    const cacheKey = useCache ? `${nodes}|${fen}` : null;
+    const customCacheKey = typeof opts.cacheKey === 'string' && opts.cacheKey.length > 0 ? opts.cacheKey : null;
+    const isPlainNodeSearch = !customCacheKey && nodes > 0 && !opts.depth && !opts.movetime;
+    const useCache = opts.useCache !== false && (Boolean(customCacheKey) || isPlainNodeSearch);
+    const cacheKey = useCache ? (customCacheKey || fen) : null;
 
     if (cacheKey && this._evalCache.has(cacheKey)) {
       const hit = this._evalCache.get(cacheKey);
-      // Refresh LRU recency
-      this._evalCache.delete(cacheKey);
-      this._evalCache.set(cacheKey, hit);
-      return hit;
+      if (hit && hit.res && (nodes === 0 || hit.nodes >= nodes)) {
+        // Refresh LRU recency
+        this._evalCache.delete(cacheKey);
+        this._evalCache.set(cacheKey, hit);
+        return hit.res;
+      }
     }
 
     const res = await this._runSearch(fen, {
@@ -681,15 +712,16 @@ export class StockfishJudge {
     });
 
     if (cacheKey && res) {
-      this._cacheEval(cacheKey, res);
+      this._cacheEval(cacheKey, { nodes, res });
     }
     return res;
   }
 
   /**
    * Refine and extend a punishment or missed-win PV after a halt is triggered (runs while
-   * the splash reveals). Clears hash afterward so deep post-mortem exploration never
-   * shifts subsequent live-game evaluations.
+   * the splash reveals). Caps primary search with depth + node + movetime bounds, limits
+   * PV extension to at most 1 short hop while keeping TT warm, and ensures hash is cleared
+   * before any subsequent live-game evaluation (even if cancelled mid-refinement).
    */
   async refinePunishmentPv(fen, initialPv = [], opts = {}) {
     if (!this.isReady()) return null;
@@ -699,9 +731,11 @@ export class StockfishJudge {
 
     const deeper = await this._runSearch(fen, {
       depth: opts.depth ?? 13,
-      movetime: opts.movetime ?? 300,
+      nodes: opts.nodes ?? 45000,
+      movetime: opts.movetime ?? 260,
       multiPv: 1,
-      clearHashAfter: true
+      clearHashAfter: false,
+      markHashDirty: true
     });
     if (myGen !== this._generation) return null;
 
@@ -724,31 +758,30 @@ export class StockfishJudge {
       cleanPv.push(m.uci);
     }
 
-    // If TT cutoff truncated the PV before minPlies, extend up to 2 short hops
-    let hops = 0;
-    while (cleanPv.length < minPlies && !sim.isGameOver() && hops < 2) {
-      hops++;
+    // If TT cutoff truncated the PV before minPlies, extend at most 1 short hop (12k nodes)
+    // while keeping the hash table warm from the primary search, then clear hash immediately.
+    if (cleanPv.length < minPlies && !sim.isGameOver()) {
       const ext = await this._runSearch(sim.fen(), {
-        nodes: 18000,
+        nodes: opts.extNodes ?? 12000,
         multiPv: 1,
-        clearHashAfter: true
+        clearHashAfter: true,
+        markHashDirty: true,
+        preserveDirtyHash: true
       });
-      if (myGen !== this._generation || !ext) break;
-      const extPv = Array.isArray(ext.pv) && ext.pv.length > 0
-        ? ext.pv
-        : ext.bestMove
-          ? [ext.bestMove]
-          : [];
-      if (!extPv.length) break;
-      let added = 0;
-      for (const uci of extPv) {
-        if (cleanPv.length >= maxPlies || sim.isGameOver()) break;
-        const m = sim.moveUci(uci);
-        if (!m) break;
-        cleanPv.push(m.uci);
-        added++;
+      if (myGen !== this._generation) return null;
+      if (ext) {
+        const extPv = Array.isArray(ext.pv) && ext.pv.length > 0
+          ? ext.pv
+          : ext.bestMove
+            ? [ext.bestMove]
+            : [];
+        for (const uci of extPv) {
+          if (cleanPv.length >= maxPlies || sim.isGameOver()) break;
+          const m = sim.moveUci(uci);
+          if (!m) break;
+          cleanPv.push(m.uci);
+        }
       }
-      if (added === 0) break;
     }
 
     if (myGen !== this._generation) return null;

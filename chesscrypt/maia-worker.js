@@ -605,6 +605,52 @@ async function runInit() {
   }
 }
 
+const PREDICT_CACHE_MAX = 16;
+const predictLruCache = new Map();
+let reusableBoardBuf = null;
+let reusableHistBuf = null;
+let reusableSelfEloF32 = new Float32Array(1);
+let reusableOppoEloF32 = new Float32Array(1);
+let reusableSelfEloI32 = new Int32Array(1);
+let reusableOppoEloI32 = new Int32Array(1);
+let reusableSelfEloI64 = typeof BigInt64Array === 'function' ? new BigInt64Array(1) : null;
+let reusableOppoEloI64 = typeof BigInt64Array === 'function' ? new BigInt64Array(1) : null;
+
+function buildPredictCacheKey(recentFens, turn, selfElo, oppoElo, slots) {
+  const count = Math.max(slots, 8);
+  const start = Math.max(0, recentFens.length - count);
+  let key = `${selfElo}|${oppoElo}|${turn}`;
+  for (let i = start; i < recentFens.length; i++) {
+    key += `|${recentFens[i]}`;
+  }
+  return key;
+}
+
+function getCachedInference(key) {
+  if (!predictLruCache.has(key)) return null;
+  const hit = predictLruCache.get(key);
+  predictLruCache.delete(key);
+  predictLruCache.set(key, hit);
+  return hit;
+}
+
+function setCachedInference(key, value) {
+  if (predictLruCache.has(key)) predictLruCache.delete(key);
+  predictLruCache.set(key, value);
+  if (predictLruCache.size > PREDICT_CACHE_MAX) {
+    const oldest = predictLruCache.keys().next().value;
+    predictLruCache.delete(oldest);
+  }
+}
+
+function getReusableFloat32(current, len) {
+  if (current && current.length === len && current.buffer.byteLength >= len * 4) {
+    current.fill(0);
+    return current;
+  }
+  return new Float32Array(len);
+}
+
 async function runPredict(msg) {
   const {
     id,
@@ -666,231 +712,274 @@ async function runPredict(msg) {
   const outputNames = session.outputNames;
   const squareOrder = meta?.squareOrder || 'a1_to_h8';
 
-  const feeds = {};
-  let results = null;
+  const cacheKey = buildPredictCacheKey(recentFens, turn, selfElo, oppoElo, historySlots);
+  const cached = getCachedInference(cacheKey);
 
-  try {
-    const boardInputName =
-      meta?.inputs?.tokens ||
-      inputNames.find((n) => /token|board|history/i.test(n)) ||
-      inputNames[0];
+  let candidates = null;
+  let wdl = null;
 
-    const channelsPerSlot = 12;
-    const totalChannels = historySlots * channelsPerSlot;
-    const boardData = new Float32Array(64 * totalChannels);
+  if (cached) {
+    candidates = legalUcis.map((uci) => ({
+      uci,
+      logit: cached.logitByUci.has(uci) ? cached.logitByUci.get(uci) : -1e9
+    }));
+    wdl = cached.wdl ? { ...cached.wdl } : null;
+  } else {
+    const feeds = {};
+    let results = null;
 
-    // Match CSSLab/maia3 uci.py + dataset.py bit-for-bit:
-    // oldest -> newest, padding early plies with earliest position,
-    // each slot mirrored by its OWN side-to-move.
-    for (let slot = 0; slot < historySlots; slot++) {
-      const fenIdx = Math.max(0, recentFens.length - historySlots + slot);
-      const fen = recentFens[fenIdx] || recentFens[0];
-      const slotTurn = fen.split(' ')[1] || turn;
-      encodeFenPlane(
-        fen,
-        slotTurn,
-        channelIndexMap,
-        squareOrder,
-        boardData,
-        totalChannels,
-        slot * channelsPerSlot
-      );
-    }
-    feeds[boardInputName] = new ort.Tensor('float32', boardData, [1, 64, totalChannels]);
+    try {
+      const boardInputName =
+        meta?.inputs?.tokens ||
+        inputNames.find((n) => /token|board|history/i.test(n)) ||
+        inputNames[0];
 
-    const historyInputName = inputNames.find((n) => n !== boardInputName && /history/i.test(n));
-    if (historyInputName) {
-      const histData = new Float32Array(64 * 96);
-      const fens8 = recentFens.slice(-8);
-      for (let slot = 0; slot < 8; slot++) {
-        const fenIdx = Math.max(0, fens8.length - 8 + slot);
-        const fen = fens8[fenIdx] || fens8[0];
+      const channelsPerSlot = 12;
+      const totalChannels = historySlots * channelsPerSlot;
+      reusableBoardBuf = getReusableFloat32(reusableBoardBuf, 64 * totalChannels);
+      const boardData = reusableBoardBuf;
+
+      // Match CSSLab/maia3 uci.py + dataset.py bit-for-bit:
+      // oldest -> newest, padding early plies with earliest position,
+      // each slot mirrored by its OWN side-to-move.
+      for (let slot = 0; slot < historySlots; slot++) {
+        const fenIdx = Math.max(0, recentFens.length - historySlots + slot);
+        const fen = recentFens[fenIdx] || recentFens[0];
         const slotTurn = fen.split(' ')[1] || turn;
-        encodeFenPlane(fen, slotTurn, channelIndexMap, squareOrder, histData, 96, slot * 12);
-      }
-      feeds[historyInputName] = new ort.Tensor('float32', histData, [1, 64, 96]);
-    }
-
-    const eloDtype = meta?.eloDtype || 'float32';
-    const eloScale = typeof meta?.eloScale === 'number' ? meta.eloScale : 1;
-    const eloOffset = typeof meta?.eloOffset === 'number' ? meta.eloOffset : 0;
-
-    const makeEloTensor = (val) => {
-      const scaled = (val + eloOffset) * eloScale;
-      if (eloDtype === 'int32') return new ort.Tensor('int32', new Int32Array([Math.round(scaled)]), [1]);
-      if (eloDtype === 'int64') return new ort.Tensor('int64', BigInt64Array.from([BigInt(Math.round(scaled))]), [1]);
-      return new ort.Tensor('float32', new Float32Array([scaled]), [1]);
-    };
-
-    const selfName = meta?.inputs?.eloSelf || inputNames.find((n) => /self/i.test(n));
-    const oppoName = meta?.inputs?.eloOppo || inputNames.find((n) => /opp/i.test(n));
-    if (selfName) feeds[selfName] = makeEloTensor(selfElo);
-    if (oppoName) feeds[oppoName] = makeEloTensor(oppoElo);
-
-    results = await session.run(feeds);
-
-    if (id < minActivePredictId) {
-      return { cancelled: true };
-    }
-
-    const policyName =
-      meta?.outputs?.policy ||
-      outputNames.find((n) => /move|policy/i.test(n)) ||
-      outputNames[0];
-    const valueName =
-      meta?.outputs?.value ||
-      outputNames.find((n) => /value|wdl/i.test(n));
-
-    const logits = results[policyName].data;
-
-    const candidates = [];
-    for (const uci of legalUcis) {
-      const canonicalUci = turn === 'b' ? mirrorUci(uci) : uci;
-      let idx = moveToIndex.get(canonicalUci);
-      if (idx === undefined && canonicalUci.length === 5 && canonicalUci[4] === 'q') {
-        idx = moveToIndex.get(canonicalUci.slice(0, 4));
-      }
-      const score = idx !== undefined && idx < logits.length ? logits[idx] : -1e9;
-      candidates.push({ uci, logit: score });
-    }
-
-    const resolvedPly = typeof ply === 'number' && Number.isFinite(ply)
-      ? Math.max(0, Math.floor(ply))
-      : (Array.isArray(recentFens) && recentFens.length < 8 ? Math.max(0, recentFens.length - 1) : 10);
-    const isOpening = resolvedPly < 10;
-
-    const styleProfile = typeof style === 'string' && Object.prototype.hasOwnProperty.call(STYLE_PROFILES, style)
-      ? STYLE_PROFILES[style]
-      : null;
-
-    const baseTemp = Number.isFinite(temperature) ? temperature : 1.0;
-    const rawTemp = styleProfile
-      ? baseTemp * (isOpening ? styleProfile.openTemp : styleProfile.midTemp)
-      : baseTemp;
-    const temp = Math.max(0.05, rawTemp);
-    const topP = styleProfile
-      ? (isOpening ? styleProfile.openTopP : styleProfile.midTopP)
-      : (isOpening ? 0.98 : 0.97);
-
-    let maxLogit = -Infinity;
-    for (const c of candidates) {
-      if (c.logit > maxLogit) maxLogit = c.logit;
-    }
-
-    let sumExp = 0;
-    for (const c of candidates) {
-      c.weight = Math.exp((c.logit - maxLogit) / temp);
-      sumExp += c.weight;
-    }
-    for (const c of candidates) {
-      const p = sumExp > 0 ? c.weight / sumExp : 1 / candidates.length;
-      c.baseProb = p;
-      c.prob = p;
-      c.mult = 1.0;
-      c.mask = returnDistribution ? readMoveTagMask(moveTags, c.uci) : 0;
-    }
-    candidates.sort((a, b) => b.baseProb - a.baseProb);
-
-    // Apply top-P nucleus filtering BEFORE style biasing so personas only reweight
-    // human-plausible Maia-3 candidates and never resurrect pruned tail blunders.
-    const pool = [];
-    let cum = 0;
-    for (const c of candidates) {
-      pool.push(c);
-      cum += c.baseProb;
-      if (cum >= topP) break;
-    }
-
-    if (styleProfile) {
-      let biasedSum = 0;
-      for (let i = 0; i < pool.length; i++) {
-        const c = pool[i];
-        const mask = readMoveTagMask(moveTags, c.uci);
-        const mult = computeStyleMultiplier(
-          style,
-          mask,
-          i,
-          c.baseProb,
-          pool.length,
-          styleProfile.maxMult
+        encodeFenPlane(
+          fen,
+          slotTurn,
+          channelIndexMap,
+          squareOrder,
+          boardData,
+          totalChannels,
+          slot * channelsPerSlot
         );
-        c.mask = mask;
-        c.mult = mult;
-        c.prob = c.baseProb * mult;
-        biasedSum += c.prob;
       }
-      if (biasedSum > 0) {
-        for (const c of pool) {
-          c.prob /= biasedSum;
+      feeds[boardInputName] = new ort.Tensor('float32', boardData, [1, 64, totalChannels]);
+
+      const historyInputName = inputNames.find((n) => n !== boardInputName && /history/i.test(n));
+      if (historyInputName) {
+        reusableHistBuf = getReusableFloat32(reusableHistBuf, 64 * 96);
+        const histData = reusableHistBuf;
+        const fens8 = recentFens.slice(-8);
+        for (let slot = 0; slot < 8; slot++) {
+          const fenIdx = Math.max(0, fens8.length - 8 + slot);
+          const fen = fens8[fenIdx] || fens8[0];
+          const slotTurn = fen.split(' ')[1] || turn;
+          encodeFenPlane(fen, slotTurn, channelIndexMap, squareOrder, histData, 96, slot * 12);
         }
+        feeds[historyInputName] = new ort.Tensor('float32', histData, [1, 64, 96]);
       }
-      pool.sort((a, b) => b.prob - a.prob);
-    } else {
-      const basePoolSum = pool.reduce((acc, c) => acc + c.baseProb, 0);
-      if (basePoolSum > 0) {
-        for (const c of pool) {
-          c.prob = c.baseProb / basePoolSum;
+
+      const eloDtype = meta?.eloDtype || 'float32';
+      const eloScale = typeof meta?.eloScale === 'number' ? meta.eloScale : 1;
+      const eloOffset = typeof meta?.eloOffset === 'number' ? meta.eloOffset : 0;
+
+      const makeEloTensor = (val, isSelf) => {
+        const scaled = (val + eloOffset) * eloScale;
+        if (eloDtype === 'int32') {
+          let buf = isSelf ? reusableSelfEloI32 : reusableOppoEloI32;
+          if (!buf || buf.buffer.byteLength < 4) {
+            buf = new Int32Array(1);
+            if (isSelf) reusableSelfEloI32 = buf; else reusableOppoEloI32 = buf;
+          }
+          buf[0] = Math.round(scaled);
+          return new ort.Tensor('int32', buf, [1]);
         }
-      }
-    }
-
-    const poolSum = pool.reduce((acc, c) => acc + c.prob, 0);
-    let r = Math.random() * poolSum;
-    let chosen = pool[0];
-    for (const c of pool) {
-      r -= c.prob;
-      if (r <= 0) {
-        chosen = c;
-        break;
-      }
-    }
-
-    let wdl = null;
-    if (valueName && results[valueName]) {
-      const vd = results[valueName].data;
-      if (vd.length >= 3) {
-        const mx = Math.max(vd[0], vd[1], vd[2]);
-        const e0 = Math.exp(vd[0] - mx);
-        const e1 = Math.exp(vd[1] - mx);
-        const e2 = Math.exp(vd[2] - mx);
-        const s = e0 + e1 + e2;
-        wdl = { loss: e0 / s, draw: e1 / s, win: e2 / s };
-      }
-    }
-
-    const out = {
-      uci: chosen.uci,
-      prob: chosen.prob,
-      wdl,
-      topMoves: pool.slice(0, 3).map(({ uci, prob }) => ({ uci, prob }))
-    };
-    if (returnDistribution) {
-      out.distribution = pool.map((c) => ({
-        uci: c.uci,
-        prob: poolSum > 0 ? c.prob / poolSum : 1 / pool.length,
-        baseProb: c.baseProb,
-        mult: c.mult,
-        mask: c.mask
-      }));
-      out.samplingMeta = {
-        style: styleProfile ? style : 'neutral',
-        isOpening,
-        temp,
-        topP,
-        maxMult: styleProfile ? styleProfile.maxMult : 1.0
+        if (eloDtype === 'int64') {
+          let buf = isSelf ? reusableSelfEloI64 : reusableOppoEloI64;
+          if (!buf || buf.buffer.byteLength < 8) {
+            buf = new BigInt64Array(1);
+            if (isSelf) reusableSelfEloI64 = buf; else reusableOppoEloI64 = buf;
+          }
+          buf[0] = BigInt(Math.round(scaled));
+          return new ort.Tensor('int64', buf, [1]);
+        }
+        let buf = isSelf ? reusableSelfEloF32 : reusableOppoEloF32;
+        if (!buf || buf.buffer.byteLength < 4) {
+          buf = new Float32Array(1);
+          if (isSelf) reusableSelfEloF32 = buf; else reusableOppoEloF32 = buf;
+        }
+        buf[0] = scaled;
+        return new ort.Tensor('float32', buf, [1]);
       };
-    }
-    return out;
-  } finally {
-    for (const t of Object.values(feeds)) {
-      try { t?.dispose?.(); } catch { /* ignore */ }
-    }
-    if (results) {
-      for (const t of Object.values(results)) {
+
+      const selfName = meta?.inputs?.eloSelf || inputNames.find((n) => /self/i.test(n));
+      const oppoName = meta?.inputs?.eloOppo || inputNames.find((n) => /opp/i.test(n));
+      if (selfName) feeds[selfName] = makeEloTensor(selfElo, true);
+      if (oppoName) feeds[oppoName] = makeEloTensor(oppoElo, false);
+
+      results = await session.run(feeds);
+
+      if (id < minActivePredictId) {
+        return { cancelled: true };
+      }
+
+      const policyName =
+        meta?.outputs?.policy ||
+        outputNames.find((n) => /move|policy/i.test(n)) ||
+        outputNames[0];
+      const valueName =
+        meta?.outputs?.value ||
+        outputNames.find((n) => /value|wdl/i.test(n));
+
+      const logits = results[policyName].data;
+      const logitByUci = new Map();
+      candidates = [];
+      for (const uci of legalUcis) {
+        const canonicalUci = turn === 'b' ? mirrorUci(uci) : uci;
+        let idx = moveToIndex.get(canonicalUci);
+        if (idx === undefined && canonicalUci.length === 5 && canonicalUci[4] === 'q') {
+          idx = moveToIndex.get(canonicalUci.slice(0, 4));
+        }
+        const score = idx !== undefined && idx < logits.length ? logits[idx] : -1e9;
+        logitByUci.set(uci, score);
+        candidates.push({ uci, logit: score });
+      }
+
+      if (valueName && results[valueName]) {
+        const vd = results[valueName].data;
+        if (vd.length >= 3) {
+          const mx = Math.max(vd[0], vd[1], vd[2]);
+          const e0 = Math.exp(vd[0] - mx);
+          const e1 = Math.exp(vd[1] - mx);
+          const e2 = Math.exp(vd[2] - mx);
+          const s = e0 + e1 + e2;
+          wdl = { loss: e0 / s, draw: e1 / s, win: e2 / s };
+        }
+      }
+
+      setCachedInference(cacheKey, {
+        logitByUci,
+        wdl: wdl ? { ...wdl } : null
+      });
+    } finally {
+      for (const t of Object.values(feeds)) {
         try { t?.dispose?.(); } catch { /* ignore */ }
+      }
+      if (results) {
+        for (const t of Object.values(results)) {
+          try { t?.dispose?.(); } catch { /* ignore */ }
+        }
       }
     }
   }
+
+  const resolvedPly = typeof ply === 'number' && Number.isFinite(ply)
+    ? Math.max(0, Math.floor(ply))
+    : (Array.isArray(recentFens) && recentFens.length < 8 ? Math.max(0, recentFens.length - 1) : 10);
+  const isOpening = resolvedPly < 10;
+
+  const styleProfile = typeof style === 'string' && Object.prototype.hasOwnProperty.call(STYLE_PROFILES, style)
+    ? STYLE_PROFILES[style]
+    : null;
+
+  const baseTemp = Number.isFinite(temperature) ? temperature : 1.0;
+  const rawTemp = styleProfile
+    ? baseTemp * (isOpening ? styleProfile.openTemp : styleProfile.midTemp)
+    : baseTemp;
+  const temp = Math.max(0.05, rawTemp);
+  const topP = styleProfile
+    ? (isOpening ? styleProfile.openTopP : styleProfile.midTopP)
+    : (isOpening ? 0.98 : 0.97);
+
+  let maxLogit = -Infinity;
+  for (const c of candidates) {
+    if (c.logit > maxLogit) maxLogit = c.logit;
+  }
+
+  let sumExp = 0;
+  for (const c of candidates) {
+    c.weight = Math.exp((c.logit - maxLogit) / temp);
+    sumExp += c.weight;
+  }
+  for (const c of candidates) {
+    const p = sumExp > 0 ? c.weight / sumExp : 1 / candidates.length;
+    c.baseProb = p;
+    c.prob = p;
+    c.mult = 1.0;
+    c.mask = returnDistribution ? readMoveTagMask(moveTags, c.uci) : 0;
+  }
+  candidates.sort((a, b) => b.baseProb - a.baseProb);
+
+  // Apply top-P nucleus filtering BEFORE style biasing so personas only reweight
+  // human-plausible Maia-3 candidates and never resurrect pruned tail blunders.
+  const pool = [];
+  let cum = 0;
+  for (const c of candidates) {
+    pool.push(c);
+    cum += c.baseProb;
+    if (cum >= topP) break;
+  }
+
+  if (styleProfile) {
+    let biasedSum = 0;
+    for (let i = 0; i < pool.length; i++) {
+      const c = pool[i];
+      const mask = readMoveTagMask(moveTags, c.uci);
+      const mult = computeStyleMultiplier(
+        style,
+        mask,
+        i,
+        c.baseProb,
+        pool.length,
+        styleProfile.maxMult
+      );
+      c.mask = mask;
+      c.mult = mult;
+      c.prob = c.baseProb * mult;
+      biasedSum += c.prob;
+    }
+    if (biasedSum > 0) {
+      for (const c of pool) {
+        c.prob /= biasedSum;
+      }
+    }
+    pool.sort((a, b) => b.prob - a.prob);
+  } else {
+    const basePoolSum = pool.reduce((acc, c) => acc + c.baseProb, 0);
+    if (basePoolSum > 0) {
+      for (const c of pool) {
+        c.prob = c.baseProb / basePoolSum;
+      }
+    }
+  }
+
+  const poolSum = pool.reduce((acc, c) => acc + c.prob, 0);
+  let r = Math.random() * poolSum;
+  let chosen = pool[0];
+  for (const c of pool) {
+    r -= c.prob;
+    if (r <= 0) {
+      chosen = c;
+      break;
+    }
+  }
+
+  const out = {
+    uci: chosen.uci,
+    prob: chosen.prob,
+    wdl,
+    topMoves: pool.slice(0, 3).map(({ uci, prob }) => ({ uci, prob }))
+  };
+  if (returnDistribution) {
+    out.distribution = pool.map((c) => ({
+      uci: c.uci,
+      prob: poolSum > 0 ? c.prob / poolSum : 1 / pool.length,
+      baseProb: c.baseProb,
+      mult: c.mult,
+      mask: c.mask
+    }));
+    out.samplingMeta = {
+      style: styleProfile ? style : 'neutral',
+      isOpening,
+      temp,
+      topP,
+      maxMult: styleProfile ? styleProfile.maxMult : 1.0
+    };
+  }
+  return out;
 }
 
 self.onmessage = (e) => {
