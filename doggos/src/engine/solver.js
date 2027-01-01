@@ -10,9 +10,9 @@ import {
   createGameState,
   dispatchDog,
   getLegalMoves,
-} from './sim.js?v=10';
-import { createRng } from './rng.js?v=10';
-import { MAX_COLORS, SOLVER_BUDGET, isCatColor } from './config.js?v=10';
+} from './sim.js?v=11';
+import { createRng } from './rng.js?v=11';
+import { MAX_COLORS, SOLVER_BUDGET, isCatColor } from './config.js?v=11';
 
 const _ringCountsScratch = new Uint8Array(MAX_COLORS * 2);
 

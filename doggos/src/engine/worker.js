@@ -3,7 +3,7 @@
  * Generates and verifies Level N+1 in the background while the player plays Level N.
  */
 
-import { generateCampaignLevel } from './generator.js?v=10';
+import { generateCampaignLevel } from './generator.js?v=11';
 
 const cache = new Map();
 const MAX_CACHE = 4;
@@ -39,7 +39,12 @@ self.onmessage = (event) => {
       const result = produce(data);
       self.postMessage({ type: 'LEVEL_READY', requestId, result });
     } else if (type === 'PREFETCH') {
-      produce(data);
+      const result = produce(data);
+      self.postMessage({
+        type: 'PREFETCH_READY',
+        key: cacheKey(data),
+        result,
+      });
     }
   } catch (err) {
     self.postMessage({

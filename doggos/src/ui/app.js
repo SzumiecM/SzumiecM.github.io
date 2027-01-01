@@ -8,11 +8,11 @@ import {
   MAX_COLORS,
   SOLVER_BUDGET,
   getCampaignStageSpec,
-} from '../engine/config.js?v=10';
+} from '../engine/config.js?v=11';
 import {
   formatSeedCode,
   parseSeedCode,
-} from '../engine/rng.js?v=10';
+} from '../engine/rng.js?v=11';
 import {
   createGameState,
   dispatchDog,
@@ -20,19 +20,24 @@ import {
   findFreeVisualBaySlot,
   settleSnapshot,
   getLegalMoves,
-} from '../engine/sim.js?v=10';
-import { solveFromState } from '../engine/solver.js?v=10';
+} from '../engine/sim.js?v=11';
+import { solveFromState } from '../engine/solver.js?v=11';
 import {
   getBreedStyle,
   SoundEngine,
-} from './svgTheme.js?v=10';
-import { DoggosRenderer } from './render.js?v=10';
+} from './svgTheme.js?v=11';
+import { DoggosRenderer } from './render.js?v=11';
 
 const STORAGE_KEY = 'doggos_save_v1';
-const ACTIVE_SESSION_KEY = 'doggos_active_session_v1';
+const ACTIVE_LEVEL_KEY = 'doggos_active_level_v1';
+const ACTIVE_STATE_KEY = 'doggos_active_state_v1';
+const LEGACY_SESSION_KEY = 'doggos_active_session_v1';
 const SESSION_SCHEMA_VERSION = 2;
+const SESSION_SAVE_DEBOUNCE_MS = 750;
+const WORKER_IDLE_TERMINATE_MS = 10000;
 const MAX_LEVEL = 999999;
 const MAX_LOCAL_CACHE = 8;
+const SUPPORTS_HAPTICS = typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function';
 
 function clampLevelNumber(raw) {
   const n = parseInt(raw, 10);
@@ -47,6 +52,7 @@ const DEFAULT_SAVE = {
   speedMultiplier: 1, // 1 = relaxed, 2 = fast
   batterySaver: false,
   reducedMotion: false,
+  hapticsEnabled: true,
   totalWins: 0,
 };
 
@@ -68,6 +74,7 @@ function loadSave() {
       speedMultiplier: parsed.speedMultiplier === 2 ? 2 : 1,
       batterySaver: Boolean(parsed.batterySaver),
       reducedMotion: typeof parsed.reducedMotion === 'boolean' ? parsed.reducedMotion : prefersReduced,
+      hapticsEnabled: typeof parsed.hapticsEnabled === 'boolean' ? parsed.hapticsEnabled : true,
       totalWins: Number.isInteger(parsed.totalWins) && parsed.totalWins >= 0 ? parsed.totalWins : 0,
     };
   } catch (_) {
@@ -84,20 +91,48 @@ function persistSave(save) {
 }
 
 /**
- * Serialize active level + live mid-game progress (~4-8 KB JSON) so reloading
- * restores exact progress synchronously in <2ms with zero regeneration or flash!
+ * Store immutable level geometry ONCE per mounted stage (~13 KB on Mega Packs) so mid-game
+ * progress saves never re-serialize static queues or kennel layouts.
  */
-function saveActiveSession(level, state, customSeed) {
+function saveActiveLevel(level, customSeed) {
+  if (!level) return;
+  try {
+    const payload = {
+      v: SESSION_SCHEMA_VERSION,
+      levelNumber: level.levelNumber,
+      customSeed: customSeed ?? null,
+      seed: level.seed,
+      level,
+    };
+    window.localStorage.setItem(ACTIVE_LEVEL_KEY, JSON.stringify(payload));
+  } catch (_) {
+    // Fail silently if storage is restricted
+  }
+}
+
+/**
+ * Serialize ONLY the tiny (~1 KB) mutable mid-game progress for instant reload hydration.
+ */
+function saveActiveState(level, state, customSeed) {
   if (!level || !state || state.status !== 'PLAYING') return;
   try {
     const payload = {
       v: SESSION_SCHEMA_VERSION,
       levelNumber: level.levelNumber,
       customSeed: customSeed ?? null,
-      level,
+      seed: level.seed,
       state: {
         dispatched: Array.from(state.dispatched),
-        bays: state.bays,
+        bays: state.bays.map((b) => ({
+          dogId: b.dogId,
+          color: b.color,
+          capacity: b.capacity,
+          filled: b.filled,
+          dockOrder: b.dockOrder,
+          slotIndex: b.slotIndex,
+          isBoss: Boolean(b.isBoss),
+          isKey: Boolean(b.isKey),
+        })),
         ring: state.ring,
         ringOccupancy: state.ringOccupancy,
         leftIdx: state.leftIdx,
@@ -111,7 +146,7 @@ function saveActiveSession(level, state, customSeed) {
         status: state.status,
       },
     };
-    window.localStorage.setItem(ACTIVE_SESSION_KEY, JSON.stringify(payload));
+    window.localStorage.setItem(ACTIVE_STATE_KEY, JSON.stringify(payload));
   } catch (_) {
     // Fail silently if storage is restricted
   }
@@ -119,113 +154,192 @@ function saveActiveSession(level, state, customSeed) {
 
 function clearActiveSession() {
   try {
-    window.localStorage.removeItem(ACTIVE_SESSION_KEY);
+    window.localStorage.removeItem(ACTIVE_STATE_KEY);
+    window.localStorage.removeItem(ACTIVE_LEVEL_KEY);
+    window.localStorage.removeItem(LEGACY_SESSION_KEY);
   } catch (_) {}
+}
+
+function validateAndHydrateSession(lv, st) {
+  if (
+    !lv ||
+    !st ||
+    st.status !== 'PLAYING' ||
+    !Number.isInteger(lv.rows) || lv.rows < 1 || lv.rows > 12 ||
+    !Number.isInteger(lv.cols) || lv.cols < 1 || lv.cols > 12 ||
+    !Number.isInteger(lv.maxBays) || lv.maxBays < 1 || lv.maxBays > 8 ||
+    !Number.isInteger(lv.ringCapacity) || lv.ringCapacity < 1 || lv.ringCapacity > 64 ||
+    !Array.isArray(lv.dogs) || lv.dogs.length === 0 ||
+    !Array.isArray(lv.leftQueue) ||
+    !Array.isArray(lv.rightQueue) ||
+    !Array.isArray(st.dispatched) ||
+    st.dispatched.length !== lv.dogs.length ||
+    !Array.isArray(st.ring) ||
+    st.ring.length !== lv.ringCapacity ||
+    !Array.isArray(st.bays) ||
+    st.bays.length > lv.maxBays ||
+    !Number.isInteger(st.leftIdx) || st.leftIdx < 0 || st.leftIdx > lv.leftQueue.length ||
+    !Number.isInteger(st.rightIdx) || st.rightIdx < 0 || st.rightIdx > lv.rightQueue.length ||
+    !Number.isInteger(st.ringOccupancy) || st.ringOccupancy < 0 || st.ringOccupancy > lv.ringCapacity
+  ) {
+    return null;
+  }
+
+  for (let i = 0; i < lv.dogs.length; i++) {
+    const d = lv.dogs[i];
+    if (
+      !d ||
+      !Number.isInteger(d.id) ||
+      !Number.isInteger(d.color) ||
+      !Number.isInteger(d.capacity) || d.capacity <= 0 ||
+      !Array.isArray(d.cells) || d.cells.length === 0
+    ) {
+      return null;
+    }
+  }
+
+  for (let i = 0; i < st.bays.length; i++) {
+    const b = st.bays[i];
+    if (
+      !b ||
+      !Number.isInteger(b.dogId) ||
+      !Number.isInteger(b.color) ||
+      !Number.isInteger(b.capacity) || b.capacity <= 0 ||
+      !Number.isInteger(b.filled) || b.filled < 0 || b.filled > b.capacity ||
+      !Number.isInteger(b.slotIndex) || b.slotIndex < 0 || b.slotIndex >= lv.maxBays
+    ) {
+      return null;
+    }
+  }
+
+  const hydratedState = {
+    level: lv,
+    dispatched: Uint8Array.from(st.dispatched),
+    bays: st.bays,
+    ring: st.ring,
+    ringOccupancy: st.ringOccupancy,
+    leftIdx: st.leftIdx,
+    rightIdx: st.rightIdx,
+    nextQueueTurn: st.nextQueueTurn,
+    nextDockOrder: st.nextDockOrder,
+    unlockedKeyIds: new Set(Array.isArray(st.unlockedKeyIds) ? st.unlockedKeyIds : []),
+    completedDogs: st.completedDogs || 0,
+    movesMade: st.movesMade || 0,
+    peakBayUsage: st.peakBayUsage || 0,
+    status: 'PLAYING',
+  };
+
+  return { level: lv, state: hydratedState };
 }
 
 /**
  * Hydrate active mid-game session synchronously if it matches `req` and passes schema validation.
+ * Supports split static-level/mutable-state keys with automatic migration from legacy single key.
  */
 function loadActiveSession(req) {
+  const reqLevel = clampLevelNumber(req.levelNumber);
+  const reqSeed = req.customSeed ?? null;
+
   try {
-    const raw = window.localStorage.getItem(ACTIVE_SESSION_KEY);
-    if (!raw) return null;
-    const data = JSON.parse(raw);
+    const rawLevel = window.localStorage.getItem(ACTIVE_LEVEL_KEY);
+    const rawState = window.localStorage.getItem(ACTIVE_STATE_KEY);
+    if (rawLevel && rawState) {
+      const lvData = JSON.parse(rawLevel);
+      const stData = JSON.parse(rawState);
+      if (
+        lvData && stData &&
+        lvData.v === SESSION_SCHEMA_VERSION &&
+        stData.v === SESSION_SCHEMA_VERSION &&
+        lvData.levelNumber === reqLevel &&
+        stData.levelNumber === reqLevel &&
+        (lvData.customSeed ?? null) === reqSeed &&
+        (stData.customSeed ?? null) === reqSeed &&
+        lvData.level &&
+        lvData.level.seed === stData.seed
+      ) {
+        const hydrated = validateAndHydrateSession(lvData.level, stData.state);
+        if (hydrated) return hydrated;
+      }
+    }
+  } catch (_) {}
+
+  // Seamless one-time migration from legacy single-key session cache
+  try {
+    const rawLegacy = window.localStorage.getItem(LEGACY_SESSION_KEY);
+    if (!rawLegacy) return null;
+    const data = JSON.parse(rawLegacy);
     if (!data || data.v !== SESSION_SCHEMA_VERSION) return null;
+    if (data.levelNumber !== reqLevel || (data.customSeed ?? null) !== reqSeed) return null;
 
-    const reqLevel = clampLevelNumber(req.levelNumber);
-    const reqSeed = req.customSeed ?? null;
-    if (data.levelNumber !== reqLevel || (data.customSeed ?? null) !== reqSeed) {
-      return null;
-    }
+    const hydrated = validateAndHydrateSession(data.level, data.state);
+    if (!hydrated) return null;
 
-    const lv = data.level;
-    const st = data.state;
-    if (
-      !lv ||
-      !st ||
-      st.status !== 'PLAYING' ||
-      !Number.isInteger(lv.rows) || lv.rows < 1 || lv.rows > 12 ||
-      !Number.isInteger(lv.cols) || lv.cols < 1 || lv.cols > 12 ||
-      !Number.isInteger(lv.maxBays) || lv.maxBays < 1 || lv.maxBays > 8 ||
-      !Number.isInteger(lv.ringCapacity) || lv.ringCapacity < 1 || lv.ringCapacity > 64 ||
-      !Array.isArray(lv.dogs) || lv.dogs.length === 0 ||
-      !Array.isArray(lv.leftQueue) ||
-      !Array.isArray(lv.rightQueue) ||
-      !Array.isArray(st.dispatched) ||
-      st.dispatched.length !== lv.dogs.length ||
-      !Array.isArray(st.ring) ||
-      st.ring.length !== lv.ringCapacity ||
-      !Array.isArray(st.bays) ||
-      st.bays.length > lv.maxBays ||
-      !Number.isInteger(st.leftIdx) || st.leftIdx < 0 || st.leftIdx > lv.leftQueue.length ||
-      !Number.isInteger(st.rightIdx) || st.rightIdx < 0 || st.rightIdx > lv.rightQueue.length ||
-      !Number.isInteger(st.ringOccupancy) || st.ringOccupancy < 0 || st.ringOccupancy > lv.ringCapacity
-    ) {
-      return null;
-    }
-
-    for (let i = 0; i < lv.dogs.length; i++) {
-      const d = lv.dogs[i];
-      if (
-        !d ||
-        !Number.isInteger(d.id) ||
-        !Number.isInteger(d.color) ||
-        !Number.isInteger(d.capacity) || d.capacity <= 0 ||
-        !Array.isArray(d.cells) || d.cells.length === 0
-      ) {
-        return null;
-      }
-    }
-
-    for (let i = 0; i < st.bays.length; i++) {
-      const b = st.bays[i];
-      if (
-        !b ||
-        !Number.isInteger(b.dogId) ||
-        !Number.isInteger(b.color) ||
-        !Number.isInteger(b.capacity) || b.capacity <= 0 ||
-        !Number.isInteger(b.filled) || b.filled < 0 || b.filled > b.capacity ||
-        !Number.isInteger(b.slotIndex) || b.slotIndex < 0 || b.slotIndex >= lv.maxBays
-      ) {
-        return null;
-      }
-    }
-
-    const hydratedState = {
-      level: lv,
-      dispatched: Uint8Array.from(st.dispatched),
-      bays: st.bays,
-      ring: st.ring,
-      ringOccupancy: st.ringOccupancy,
-      leftIdx: st.leftIdx,
-      rightIdx: st.rightIdx,
-      nextQueueTurn: st.nextQueueTurn,
-      nextDockOrder: st.nextDockOrder,
-      unlockedKeyIds: new Set(Array.isArray(st.unlockedKeyIds) ? st.unlockedKeyIds : []),
-      completedDogs: st.completedDogs || 0,
-      movesMade: st.movesMade || 0,
-      peakBayUsage: st.peakBayUsage || 0,
-      status: 'PLAYING',
-    };
-
-    return { level: lv, state: hydratedState };
+    saveActiveLevel(hydrated.level, reqSeed);
+    saveActiveState(hydrated.level, hydrated.state, reqSeed);
+    window.localStorage.removeItem(LEGACY_SESSION_KEY);
+    return hydrated;
   } catch (_) {
     return null;
   }
 }
 
+const HAPTIC_PRESETS = {
+  tap: { priority: 1, pattern: 7, reducedPattern: 7, cooldownMs: 75 },
+  unlock: { priority: 2, pattern: [9, 28, 11], reducedPattern: 8, cooldownMs: 120 },
+  toggleOn: { priority: 2, pattern: 8, reducedPattern: 8, cooldownMs: 60 },
+  win: { priority: 3, pattern: [12, 34, 18], reducedPattern: 8, cooldownMs: 0 },
+};
+
 /**
- * Safe subtle mobile haptic feedback (Android Chrome; silent no-op on iOS/desktop).
+ * Priority-gated, cooldown-coalesced mobile haptics engine (Android Chrome; no-op on iOS/desktop).
+ * Prevents overlapping motor buzz and never lets rapid taps clobber unlock/win patterns.
  */
-function haptic(pattern) {
-  try {
-    if (navigator.vibrate) navigator.vibrate(pattern);
-  } catch (_) {}
+class HapticEngine {
+  constructor() {
+    this.lastAtMs = 0;
+    this.activeUntilMs = 0;
+    this.activePriority = 0;
+  }
+
+  trigger(kind, { enabled, batterySaver, reducedMotion }) {
+    if (!SUPPORTS_HAPTICS || !enabled || batterySaver) return;
+    const preset = HAPTIC_PRESETS[kind];
+    if (!preset) return;
+
+    const now = performance.now();
+    if (preset.priority < this.activePriority && now < this.activeUntilMs) {
+      return;
+    }
+    if (preset.priority <= this.activePriority && preset.cooldownMs > 0 && (now - this.lastAtMs) < preset.cooldownMs) {
+      return;
+    }
+
+    const pat = reducedMotion ? preset.reducedPattern : preset.pattern;
+    const durMs = Array.isArray(pat)
+      ? pat.reduce((acc, n) => acc + n, 0)
+      : pat;
+
+    try {
+      navigator.vibrate(pat);
+      this.lastAtMs = now;
+      this.activePriority = preset.priority;
+      this.activeUntilMs = now + durMs;
+    } catch (_) {}
+  }
+
+  cancel() {
+    this.activeUntilMs = 0;
+    this.activePriority = 0;
+    if (!SUPPORTS_HAPTICS) return;
+    try {
+      navigator.vibrate(0);
+    } catch (_) {}
+  }
 }
 
 /**
- * Lazy Worker bridge with on-demand dynamic-import fallback (zero main-thread generator parse on boot!).
+ * Lazy Worker bridge with auto-termination & on-demand dynamic-import fallback
+ * (zero main-thread generator parse on boot, zero idle worker RAM residency!).
  */
 class LevelLoader {
   constructor() {
@@ -235,25 +349,78 @@ class LevelLoader {
     this.nextId = 1;
     this.localCache = new Map();
     this.prefetchTimer = null;
+    this.pendingPrefetchKey = null;
+    this.inFlightPrefetchKey = null;
+    this.idleTerminateTimer = null;
+  }
+
+  _clearIdleTerminateTimer() {
+    if (this.idleTerminateTimer !== null) {
+      clearTimeout(this.idleTerminateTimer);
+      this.idleTerminateTimer = null;
+    }
+  }
+
+  _scheduleWorkerTerminate() {
+    this._clearIdleTerminateTimer();
+    if (!this.worker || this.pending.size > 0 || this.inFlightPrefetchKey !== null) return;
+    this.idleTerminateTimer = setTimeout(() => {
+      this.idleTerminateTimer = null;
+      this.terminateIfIdle();
+    }, WORKER_IDLE_TERMINATE_MS);
+  }
+
+  terminateIfIdle(forceCancelPrefetch = false) {
+    this._clearIdleTerminateTimer();
+    if (!this.worker) return;
+    if (this.pending.size > 0) return;
+    if (!forceCancelPrefetch && this.inFlightPrefetchKey !== null) return;
+    try {
+      this.worker.terminate();
+    } catch (_) {}
+    this.worker = null;
+    this.inFlightPrefetchKey = null;
   }
 
   _ensureWorker() {
     if (this.worker || this.workerFailed) return this.worker;
     try {
       if (typeof Worker !== 'undefined' && window.location.protocol !== 'file:') {
-        this.worker = new Worker('./src/engine/worker.js?v=10', { type: 'module' });
+        this.worker = new Worker('./src/engine/worker.js?v=11', { type: 'module' });
         this.worker.onmessage = (e) => {
           const msg = e.data || {};
+          if (msg.type === 'PREFETCH_READY') {
+            if (msg.key && msg.result) {
+              this._setCache(msg.key, msg.result);
+            }
+            if (this.inFlightPrefetchKey === msg.key) {
+              this.inFlightPrefetchKey = null;
+            }
+            this._scheduleWorkerTerminate();
+            return;
+          }
           const entry = this.pending.get(msg.requestId);
-          if (!entry) return;
+          if (!entry) {
+            if (msg.type === 'ERROR') {
+              this.inFlightPrefetchKey = null;
+              this._scheduleWorkerTerminate();
+            }
+            return;
+          }
           this.pending.delete(msg.requestId);
           if (msg.type === 'LEVEL_READY') {
             entry.resolve(msg.result);
           } else {
             entry.reject(new Error(msg.message || 'Worker error'));
           }
+          this._scheduleWorkerTerminate();
         };
         this.worker.onerror = () => {
+          this._clearIdleTerminateTimer();
+          this.inFlightPrefetchKey = null;
+          if (this.worker) {
+            try { this.worker.terminate(); } catch (_) {}
+          }
           this.worker = null;
           this.workerFailed = true;
           for (const [, entry] of this.pending.entries()) {
@@ -289,7 +456,7 @@ class LevelLoader {
       return Promise.resolve(this.localCache.get(key));
     }
 
-    const runMainThread = () => import('../engine/generator.js?v=10').then((mod) => {
+    const runMainThread = () => import('../engine/generator.js?v=11').then((mod) => {
       const res = mod.generateCampaignLevel(req.levelNumber, req.customSeed);
       this._setCache(key, res);
       return res;
@@ -300,6 +467,7 @@ class LevelLoader {
       return runMainThread();
     }
 
+    this._clearIdleTerminateTimer();
     return new Promise((resolve, reject) => {
       const requestId = this.nextId++;
       this.pending.set(requestId, {
@@ -316,18 +484,32 @@ class LevelLoader {
     });
   }
 
+  cancelPrefetch() {
+    if (this.prefetchTimer !== null) {
+      clearTimeout(this.prefetchTimer);
+      this.prefetchTimer = null;
+    }
+    this.pendingPrefetchKey = null;
+  }
+
   /**
-   * Schedule off-thread prefetch of Level N+1 AFTER initial paint settles so boot stays uncontended.
+   * Schedule off-thread prefetch of Level N+1 once player has actively engaged with Level N.
+   * Worker sends result back to localCache and auto-terminates after idle timeout.
    */
-  schedulePrefetch(req, delayMs = 450) {
+  schedulePrefetch(req, delayMs = 500) {
+    if (document.hidden) return;
     const key = this._key(req);
-    if (this.localCache.has(key)) return;
-    if (this.prefetchTimer) clearTimeout(this.prefetchTimer);
+    if (this.localCache.has(key) || this.inFlightPrefetchKey === key || this.pendingPrefetchKey === key) return;
+    this.cancelPrefetch();
+    this.pendingPrefetchKey = key;
     this.prefetchTimer = setTimeout(() => {
       this.prefetchTimer = null;
-      if (document.hidden) return;
+      this.pendingPrefetchKey = null;
+      if (document.hidden || this.localCache.has(key) || this.inFlightPrefetchKey === key) return;
       const worker = this._ensureWorker();
       if (worker) {
+        this._clearIdleTerminateTimer();
+        this.inFlightPrefetchKey = key;
         worker.postMessage({ type: 'PREFETCH', ...req });
       }
     }, delayMs);
@@ -335,12 +517,12 @@ class LevelLoader {
 }
 
 /**
- * Hydrate iOS Safari 180x180 PNG apple-touch-icon ONLY on iOS devices (zero waste on Android/desktop!).
+ * Hydrate iOS Safari 180x180 PNG apple-touch-icon ONLY on non-standalone iOS browser tabs.
  */
 function hydrateIosTouchIcon() {
   try {
     const isIos = /iPad|iPhone|iPod/.test(navigator.userAgent) && !window.MSStream;
-    if (!isIos) return;
+    if (!isIos || window.navigator.standalone) return;
     const link = document.getElementById('appleTouchIcon');
     if (!link) return;
     setTimeout(() => {
@@ -381,6 +563,7 @@ class DoggosApp {
     this.save = loadSave();
     this.sound = new SoundEngine();
     this.sound.setEnabled(this.save.soundEnabled);
+    this.haptics = new HapticEngine();
     this.loader = new LevelLoader();
 
     // Runtime play state
@@ -394,6 +577,8 @@ class DoggosApp {
     this.loadSeq = 0;
     this.toastTimer = null;
     this.resultModalTimer = null;
+    this.sessionSaveTimer = null;
+    this.persistedLevelKey = null;
     this.lastFocusedBeforeModal = null;
     this.deferredInstallPrompt = null;
 
@@ -418,11 +603,12 @@ class DoggosApp {
           } else if (status === 'LOST') {
             this._handleLoss();
           } else if (status === 'PLAYING' && this.level && this.state && this.state.status === 'PLAYING') {
-            saveActiveSession(this.level, this.state, this.currentReq ? this.currentReq.customSeed : null);
+            this._scheduleSessionSave();
+            this._maybePrefetchNext();
           }
         },
         onUnlockGate: () => {
-          haptic([10, 20, 12]);
+          this._haptic('unlock');
           this._showToast('Gate unlocked! 🔑', 1500);
         },
       }
@@ -490,11 +676,22 @@ class DoggosApp {
       btnResetSeed: q('btnResetSeed'),
       toggleBattery: q('toggleBattery'),
       toggleReduced: q('toggleReduced'),
+      hapticsRow: q('hapticsRow'),
+      hapticsHint: q('hapticsHint'),
+      toggleHaptics: q('toggleHaptics'),
       jumpLevelInput: q('jumpLevelInput'),
       btnJumpLevel: q('btnJumpLevel'),
       iosInstallBox: q('iosInstallBox'),
       btnInstallPwa: q('btnInstallPwa'),
     };
+  }
+
+  _haptic(kind) {
+    this.haptics.trigger(kind, {
+      enabled: this.save.hapticsEnabled,
+      batterySaver: this.save.batterySaver,
+      reducedMotion: this.save.reducedMotion,
+    });
   }
 
   _applyBodyPrefs() {
@@ -507,6 +704,11 @@ class DoggosApp {
     this.el.btnSpeed.classList.toggle('fast', isFast);
     this.el.toggleBattery.checked = this.save.batterySaver;
     this.el.toggleReduced.checked = this.save.reducedMotion;
+    this.el.hapticsRow.classList.toggle('hidden', !SUPPORTS_HAPTICS);
+    this.el.toggleHaptics.checked = this.save.hapticsEnabled;
+    this.el.toggleHaptics.disabled = !SUPPORTS_HAPTICS || this.save.batterySaver;
+    this.el.hapticsRow.classList.toggle('is-disabled', this.save.batterySaver);
+    this.el.hapticsHint.classList.toggle('hidden', !this.save.batterySaver);
   }
 
   _updateProgressBar(done, total) {
@@ -553,7 +755,63 @@ class DoggosApp {
     }
   }
 
+  _levelPersistKey(level, customSeed) {
+    return `${level.levelNumber}:${customSeed ?? 'default'}:${level.seed}`;
+  }
+
+  _ensureActiveLevelPersisted() {
+    if (!this.level) return;
+    const customSeed = this.currentReq ? this.currentReq.customSeed : null;
+    const key = this._levelPersistKey(this.level, customSeed);
+    if (this.persistedLevelKey !== key) {
+      saveActiveLevel(this.level, customSeed);
+      this.persistedLevelKey = key;
+    }
+  }
+
+  _cancelPendingSessionSave() {
+    if (this.sessionSaveTimer !== null) {
+      clearTimeout(this.sessionSaveTimer);
+      this.sessionSaveTimer = null;
+    }
+  }
+
+  _scheduleSessionSave(delayMs = SESSION_SAVE_DEBOUNCE_MS) {
+    if (!this.level || !this.state || this.state.status !== 'PLAYING') return;
+    this._cancelPendingSessionSave();
+    this.sessionSaveTimer = setTimeout(() => {
+      this.sessionSaveTimer = null;
+      if (!this.level || !this.state || this.state.status !== 'PLAYING') return;
+      this._ensureActiveLevelPersisted();
+      const targetState = this.renderer.liveSimActive
+        ? settleSnapshot(this.state, this.renderer.pendingFeedSides)
+        : this.state;
+      if (targetState.status === 'PLAYING') {
+        saveActiveState(this.level, targetState, this.currentReq ? this.currentReq.customSeed : null);
+      }
+    }, delayMs);
+  }
+
+  _clearPersistedSession() {
+    this._cancelPendingSessionSave();
+    this.persistedLevelKey = null;
+    clearActiveSession();
+  }
+
+  _maybePrefetchNext() {
+    if (!this.level || !this.state || this.state.status !== 'PLAYING') return;
+    const dogsTotal = this.level.dogs.length;
+    const threshold = Math.max(1, Math.ceil(dogsTotal * 0.25));
+    if (this.state.movesMade >= 3 || this.state.completedDogs >= threshold) {
+      this.loader.schedulePrefetch({
+        levelNumber: Math.min(MAX_LEVEL, this.level.levelNumber + 1),
+        customSeed: null,
+      }, 500);
+    }
+  }
+
   _mountHydratedSession(req, cached) {
+    this._cancelPendingSessionSave();
     this.currentReq = {
       levelNumber: Math.max(1, Math.floor(req.levelNumber || 1)),
       customSeed: req.customSeed ?? null,
@@ -563,6 +821,7 @@ class DoggosApp {
     this.state = cached.state;
     this.activeHintDogId = null;
     this.hintsUsed = 0;
+    this.persistedLevelKey = this._levelPersistKey(this.level, this.currentReq.customSeed);
 
     this.save.currentLevel = this.level.levelNumber;
     persistSave(this.save);
@@ -572,18 +831,14 @@ class DoggosApp {
     this._updateDockControls();
     this.renderer.mountLevel(this.level, this.state);
     this._syncUrl();
-
-    // Gently prefetch next level off-thread after first paint completes
-    this.loader.schedulePrefetch({
-      levelNumber: this.level.levelNumber + 1,
-      customSeed: null,
-    }, 550);
   }
 
   async startRequest(req) {
     const seq = ++this.loadSeq;
     this.isBusy = true;
     this._clearResultTimer();
+    this._cancelPendingSessionSave();
+    this.loader.cancelPrefetch();
     this.currentReq = {
       levelNumber: clampLevelNumber(req.levelNumber),
       customSeed: req.customSeed ?? null,
@@ -603,19 +858,15 @@ class DoggosApp {
 
       this.save.currentLevel = this.level.levelNumber;
       persistSave(this.save);
-      saveActiveSession(this.level, this.state, this.currentReq.customSeed);
+      this.persistedLevelKey = null;
+      this._ensureActiveLevelPersisted();
+      saveActiveState(this.level, this.state, this.currentReq.customSeed);
 
       this._updateStageHeader();
       this._updateSeedControls();
       this._updateDockControls();
       this.renderer.mountLevel(this.level, this.state);
       this._syncUrl();
-
-      // Prefetch next incremental level off-thread after initial paint settles
-      this.loader.schedulePrefetch({
-        levelNumber: Math.min(MAX_LEVEL, this.level.levelNumber + 1),
-        customSeed: null,
-      }, 450);
     } catch (err) {
       if (seq !== this.loadSeq) return;
       this._showToast('Could not load stage — tap Restart', 2500);
@@ -681,16 +932,17 @@ class DoggosApp {
         this._announceBlocked(res.blockedInfo);
         return;
       }
-      haptic(8);
+      this._haptic('tap');
       this.state = res.state;
       this.activeHintDogId = null;
       this.renderer.clearHint();
       this.renderer.syncState(this.state, { yard: true, bays: true, counts: true });
       this._updateDockControls();
       if (this.state.status === 'PLAYING') {
-        saveActiveSession(this.level, this.state, this.currentReq ? this.currentReq.customSeed : null);
+        this._scheduleSessionSave();
+        this._maybePrefetchNext();
       } else {
-        clearActiveSession();
+        this._clearPersistedSession();
         if (this.state.status === 'WON') this._handleWin();
         else if (this.state.status === 'LOST') this._handleLoss();
       }
@@ -707,7 +959,7 @@ class DoggosApp {
       return;
     }
 
-    haptic(8);
+    this._haptic('tap');
     const group = info.buddyId !== null && !this.state.dispatched[info.buddyId]
       ? [dogId, info.buddyId]
       : [dogId];
@@ -744,12 +996,14 @@ class DoggosApp {
   }
 
   _flushSessionSnapshot() {
+    this._cancelPendingSessionSave();
     if (!this.level || !this.state || this.state.status !== 'PLAYING') return;
     const snap = settleSnapshot(this.state, this.renderer.pendingFeedSides);
     if (snap.status === 'PLAYING') {
-      saveActiveSession(this.level, snap, this.currentReq ? this.currentReq.customSeed : null);
+      this._ensureActiveLevelPersisted();
+      saveActiveState(this.level, snap, this.currentReq ? this.currentReq.customSeed : null);
     } else {
-      clearActiveSession();
+      this._clearPersistedSession();
     }
   }
 
@@ -773,6 +1027,7 @@ class DoggosApp {
 
   handleHint() {
     if (this.isBusy || !this.state || this.state.status !== 'PLAYING') return;
+    this.renderer.noteActivity();
     this.sound.unlock();
 
     if (this.activeHintDogId !== null && !this.state.dispatched[this.activeHintDogId]) {
@@ -782,6 +1037,26 @@ class DoggosApp {
       this._showToast(`Hint: tap the ${dog.isBoss ? 'Boss ' : ''}${st.name}!`, 2200);
       this.sound.board(0.8);
       return;
+    }
+
+    // Move-0 instant 0ms hint directly from verified generator hintPath!
+    if (
+      this.state.movesMade === 0 &&
+      this.levelMeta &&
+      Array.isArray(this.levelMeta.hintPath) &&
+      this.levelMeta.hintPath.length > 0
+    ) {
+      const firstId = this.levelMeta.hintPath[0];
+      if (!this.state.dispatched[firstId] && inspectDogAction(this.state, firstId).canTap) {
+        const dog = this.level.dogs[firstId];
+        const st = getBreedStyle(dog.color);
+        this.activeHintDogId = firstId;
+        this.hintsUsed++;
+        this.renderer.showHint(firstId);
+        this._showToast(`Hint: tap the ${dog.isBoss ? 'Boss ' : ''}${st.name}!`, 2400);
+        this.sound.board(0.8);
+        return;
+      }
     }
 
     // Evaluate solver on a clean settled snapshot without disturbing live flights!
@@ -827,11 +1102,13 @@ class DoggosApp {
       return;
     }
     this._clearResultTimer();
+    this._cancelPendingSessionSave();
     this._closeModals();
     this.state = createGameState(this.level);
     this.activeHintDogId = null;
     this.hintsUsed = 0;
-    saveActiveSession(this.level, this.state, this.currentReq ? this.currentReq.customSeed : null);
+    this._ensureActiveLevelPersisted();
+    saveActiveState(this.level, this.state, this.currentReq ? this.currentReq.customSeed : null);
     this.renderer.mountLevel(this.level, this.state);
     this._updateDockControls();
     this._showToast('Level restarted', 1200);
@@ -846,7 +1123,7 @@ class DoggosApp {
     }
     this.save.lockedSeed = parsed;
     persistSave(this.save);
-    clearActiveSession();
+    this._clearPersistedSession();
     this.startRequest({
       levelNumber: this.level.levelNumber,
       customSeed: parsed,
@@ -859,7 +1136,7 @@ class DoggosApp {
     const freshSeed = ((Date.now() ^ (Math.random() * 0xffffffff)) >>> 0) || 42;
     this.save.lockedSeed = freshSeed;
     persistSave(this.save);
-    clearActiveSession();
+    this._clearPersistedSession();
     this.startRequest({
       levelNumber: this.level.levelNumber,
       customSeed: freshSeed,
@@ -870,7 +1147,7 @@ class DoggosApp {
     if (this.isBusy || !this.level) return;
     this.save.lockedSeed = null;
     persistSave(this.save);
-    clearActiveSession();
+    this._clearPersistedSession();
     this.startRequest({
       levelNumber: this.level.levelNumber,
       customSeed: null,
@@ -888,9 +1165,9 @@ class DoggosApp {
   _handleWin() {
     this._clearResultTimer();
     this.sound.win();
-    haptic([14, 30, 22]);
+    this._haptic('win');
     this.renderer.celebrateWin();
-    clearActiveSession();
+    this._clearPersistedSession();
     this.save.totalWins = (this.save.totalWins || 0) + 1;
     this.save.lockedSeed = null;
     this.save.currentLevel = Math.min(MAX_LEVEL, this.level.levelNumber + 1);
@@ -925,7 +1202,7 @@ class DoggosApp {
   _handleLoss() {
     this._clearResultTimer();
     this.sound.lose();
-    clearActiveSession();
+    this._clearPersistedSession();
     // Let the player clearly see the full bowls & spinning belt before sliding up the sheet
     this.renderer.showJammedBowls(750);
     const lossLevel = this.level ? this.level.levelNumber : null;
@@ -952,6 +1229,7 @@ class DoggosApp {
   }
 
   _openSettings() {
+    this.haptics.cancel();
     this.lastFocusedBeforeModal = document.activeElement;
     this._updateSeedControls();
     this._updateInstallUi();
@@ -1087,7 +1365,7 @@ class DoggosApp {
         const clamped = clampLevelNumber(n);
         this.save.lockedSeed = null;
         persistSave(this.save);
-        clearActiveSession();
+        this._clearPersistedSession();
         this.startRequest({ levelNumber: clamped, customSeed: null });
       }
     };
@@ -1102,7 +1380,7 @@ class DoggosApp {
         if (n >= 1) {
           this.save.lockedSeed = null;
           persistSave(this.save);
-          clearActiveSession();
+          this._clearPersistedSession();
           this.startRequest({ levelNumber: clampLevelNumber(n), customSeed: null });
         }
       });
@@ -1110,6 +1388,7 @@ class DoggosApp {
 
     this.el.toggleBattery.addEventListener('change', (e) => {
       this.save.batterySaver = e.target.checked;
+      if (this.save.batterySaver) this.haptics.cancel();
       persistSave(this.save);
       this._applyBodyPrefs();
       this.renderer.setPreferences({ batterySaver: this.save.batterySaver });
@@ -1120,6 +1399,17 @@ class DoggosApp {
       persistSave(this.save);
       this._applyBodyPrefs();
       this.renderer.setPreferences({ reducedMotion: this.save.reducedMotion });
+    });
+
+    this.el.toggleHaptics.addEventListener('change', (e) => {
+      this.save.hapticsEnabled = e.target.checked;
+      persistSave(this.save);
+      this._applyBodyPrefs();
+      if (this.save.hapticsEnabled) {
+        this._haptic('toggleOn');
+      } else {
+        this.haptics.cancel();
+      }
     });
 
     this.el.btnInstallPwa.addEventListener('click', async () => {
@@ -1167,8 +1457,10 @@ class DoggosApp {
         this.handleHint();
       } else if (k === 'r') {
         e.preventDefault();
+        this.renderer.noteActivity();
         this.handleRestartSameSeed();
       } else if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) {
+        this.renderer.noteActivity();
         this._moveKeyboardFocus(k);
         e.preventDefault();
       }
@@ -1178,6 +1470,9 @@ class DoggosApp {
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) {
         this._flushSessionSnapshot();
+        this.haptics.cancel();
+        this.loader.cancelPrefetch();
+        this.loader.terminateIfIdle(true);
         this.renderer.pause();
         this.sound.suspend();
       } else {
@@ -1186,6 +1481,9 @@ class DoggosApp {
     });
     window.addEventListener('pagehide', () => {
       this._flushSessionSnapshot();
+      this.haptics.cancel();
+      this.loader.cancelPrefetch();
+      this.loader.terminateIfIdle(true);
       this.renderer.pause();
       this.sound.suspend();
     });

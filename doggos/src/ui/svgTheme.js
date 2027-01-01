@@ -376,6 +376,8 @@ export class SoundEngine {
     this.enabled = false;
     this._suspendTimer = null;
     this._suspendDeadlineMs = 0;
+    this._wantSuspended = false;
+    this._resumeSeq = 0;
   }
 
   setEnabled(flag) {
@@ -387,8 +389,9 @@ export class SoundEngine {
     }
   }
 
-  unlock() {
+  unlock(scheduleAutoSuspend = true) {
     if (!this.enabled) return;
+    this._wantSuspended = false;
     if (this._suspendTimer !== null) {
       clearTimeout(this._suspendTimer);
       this._suspendTimer = null;
@@ -397,14 +400,28 @@ export class SoundEngine {
       const AC = window.AudioContext || window.webkitAudioContext;
       if (!AC) return;
       if (!this.ctx) this.ctx = new AC();
-      if (this.ctx.state === 'suspended') {
-        this.ctx.resume().catch(() => {});
+      if (this.ctx.state !== 'running' && this.ctx.state !== 'closed') {
+        const seq = ++this._resumeSeq;
+        const p = this.ctx.resume();
+        if (p && typeof p.then === 'function') {
+          p.then(() => {
+            if ((this._wantSuspended || !this.enabled) && this.ctx && this.ctx.state === 'running') {
+              this.ctx.suspend().catch(() => {});
+            } else if (seq === this._resumeSeq && this._suspendTimer === null && this.enabled && !this._wantSuspended) {
+              this._scheduleAutoSuspend(0, 0);
+            }
+          }).catch(() => {});
+        }
       }
-      this._scheduleAutoSuspend(0, 0);
+      if (scheduleAutoSuspend) {
+        this._scheduleAutoSuspend(0, 0);
+      }
     } catch (_) {}
   }
 
   suspend() {
+    this._wantSuspended = true;
+    this._resumeSeq++;
     if (this._suspendTimer !== null) {
       clearTimeout(this._suspendTimer);
       this._suspendTimer = null;
@@ -419,7 +436,7 @@ export class SoundEngine {
 
   _scheduleAutoSuspend(delaySec, durSec) {
     const nowMs = performance.now();
-    const targetMs = nowMs + (delaySec + durSec) * 1000 + 1500;
+    const targetMs = nowMs + (delaySec + durSec) * 1000 + 1000;
     if (targetMs > this._suspendDeadlineMs) {
       this._suspendDeadlineMs = targetMs;
     }
@@ -437,7 +454,7 @@ export class SoundEngine {
 
   _tone(freq, endFreq, dur, type = 'sine', gainPeak = 0.08, delay = 0) {
     if (!this.enabled) return;
-    this.unlock();
+    this.unlock(false);
     if (!this.ctx) return;
     try {
       const now = this.ctx.currentTime + delay;

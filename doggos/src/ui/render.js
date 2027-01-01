@@ -9,8 +9,8 @@
  *      * Pre-baked static oval + counter offscreen; 512-entry `(x, y, tx, ty)` LUT drives
  *        32 batched tangent conveyor treads (zero `setLineDash` tessellation, zero trig) +
  *        ≤20 GPU SpriteAtlas blits.
- *      * Sleeps between idle belt frames via `setTimeout` -> single vsync `rAF` (~27fps) so
- *        120Hz LTPO displays drop refresh rate & CPU sleeps; ramps instantly to 60/120fps on tap.
+ *      * Sleeps between idle belt frames via `setTimeout` -> single vsync `rAF` (~30fps),
+ *        then smoothly decelerates to 0 FPS after ~15s of inactivity until next input.
  *  - Layer 3 (`#svgBoard`, viewBox 0 158 380 426): Event-driven Bowls & Kennel Yard.
  *      * ZERO overlap with animated belt, ZERO per-frame DOM reads/writes!
  *  - Layer 4 (`#fxCanvas`, 380x584): On-demand 60fps Juicy FX & Particle Canvas.
@@ -25,16 +25,16 @@ import {
   createKeyBadge,
   createDogPortrait,
   createBoldArrow,
-} from './svgTheme.js?v=10';
-import { SpriteAtlas } from './spriteAtlas.js?v=10';
+} from './svgTheme.js?v=11';
+import { SpriteAtlas } from './spriteAtlas.js?v=11';
 import {
   getNextFeedSide,
   pickBoardingBayIndex,
   pullOneTreatToRing,
   settleState,
   updateGameStatus,
-} from '../engine/sim.js?v=10';
-import { isCatColor } from '../engine/config.js?v=10';
+} from '../engine/sim.js?v=11';
+import { isCatColor } from '../engine/config.js?v=11';
 
 const VB_W = 380;
 const VB_H = 584;
@@ -83,9 +83,11 @@ const YARD_Y = 248;
 const YARD_W = VB_W - 20;
 const YARD_H = 328;
 
-// Idle belt sleep gap: ~20ms sleep + next vsync rAF lands cleanly on 30fps (60Hz) / 35-40fps (120Hz)
-// while still letting the CPU sleep & LTPO displays downclock between frames!
-const IDLE_FRAME_MS = 20;
+// Steady ~30fps idle belt cadence (24ms sleep -> clean 33.3ms vsync lock on 60/120Hz)
+// for 15s after last input, then smooth 1.5s deceleration to 0 FPS
+const IDLE_FRAME_MS = 24;
+const IDLE_COAST_START_MS = 15000;
+const IDLE_COAST_DECEL_MS = 1500;
 // Keep #fxCanvas mounted briefly during rapid tapping to avoid WebKit GPU texture reallocation
 const FX_HIDE_DEBOUNCE_MS = 1200;
 
@@ -299,6 +301,13 @@ export class DoggosRenderer {
     this.rafId = null;
     this.idleTimer = null;
     this.lastFrameTime = 0;
+    this.lastActivityMs = performance.now();
+    this.beltSleeping = false;
+    this.inTick = false;
+    this.beltDirty = false;
+    this.beltTransformSx = 1;
+    this.beltTransformSy = 1;
+    this.activePointers = new Map();
     this.activeFx = [];
     this.particles = [];
     this.fxCanvasDirty = false;
@@ -339,6 +348,7 @@ export class DoggosRenderer {
     this._onResize = this._onResize.bind(this);
 
     this._setupBaseLayers();
+    this._initInteractionDelegation();
     this._initResizeHandling();
   }
 
@@ -352,6 +362,54 @@ export class DoggosRenderer {
     this.svg.appendChild(this.layers.bays);
     this.svg.appendChild(this.layers.yard);
     this.svg.appendChild(this.layers.dogs);
+  }
+
+  _initInteractionDelegation() {
+    // Any touch on the board stage smoothly wakes a coasted belt
+    this.stageEl.addEventListener('pointerdown', () => {
+      this.noteActivity();
+    }, { passive: true });
+
+    // Delegated tap-without-drag & keyboard handlers (4 listeners total vs 4 × N tiles!)
+    const dogsLayer = this.layers.dogs;
+    dogsLayer.addEventListener('pointerdown', (ev) => {
+      if (ev.button !== undefined && ev.button !== 0) return;
+      const tile = ev.target && ev.target.closest ? ev.target.closest('.dog-tile') : null;
+      if (!tile) return;
+      const dogId = Number(tile.getAttribute('data-dog-id'));
+      if (!Number.isInteger(dogId)) return;
+      this.noteActivity();
+      this.activePointers.set(ev.pointerId, {
+        dogId,
+        x: ev.clientX,
+        y: ev.clientY,
+      });
+    });
+    window.addEventListener('pointerup', (ev) => {
+      const rec = this.activePointers.get(ev.pointerId);
+      if (!rec) return;
+      this.activePointers.delete(ev.pointerId);
+      const dx = ev.clientX - rec.x;
+      const dy = ev.clientY - rec.y;
+      if (dx * dx + dy * dy <= 196) { // 14px tap slop
+        this.wake();
+        this.onDogTap(rec.dogId);
+      }
+    });
+    window.addEventListener('pointercancel', (ev) => {
+      if (!this.activePointers.has(ev.pointerId)) return;
+      this.activePointers.delete(ev.pointerId);
+    });
+    dogsLayer.addEventListener('keydown', (ev) => {
+      if (ev.key !== 'Enter' && ev.key !== ' ') return;
+      const tile = ev.target && ev.target.closest ? ev.target.closest('.dog-tile') : null;
+      if (!tile) return;
+      const dogId = Number(tile.getAttribute('data-dog-id'));
+      if (!Number.isInteger(dogId)) return;
+      ev.preventDefault();
+      this.wake();
+      this.onDogTap(dogId);
+    });
   }
 
   _ensureFxCanvasVisible() {
@@ -458,14 +516,16 @@ export class DoggosRenderer {
       this.fxCanvas.height = fH;
     }
 
+    this.beltTransformSx = bW / VB_W;
+    this.beltTransformSy = bH / BELT_H;
     if (this.pipeCtx) {
       this.pipeCtx.setTransform(pW / VB_W, 0, 0, pH / PIPE_H, 0, 0);
     }
     if (this.beltCtx) {
-      this.beltCtx.setTransform(bW / VB_W, 0, 0, bH / BELT_H, 0, 0);
+      this.beltCtx.setTransform(this.beltTransformSx, 0, 0, this.beltTransformSy, 0, 0);
     }
     if (this.beltBgCtx) {
-      this.beltBgCtx.setTransform(bW / VB_W, 0, 0, bH / BELT_H, 0, 0);
+      this.beltBgCtx.setTransform(this.beltTransformSx, 0, 0, this.beltTransformSy, 0, 0);
     }
     if (this.fxCtx) {
       this.fxCtx.setTransform(fW / VB_W, 0, 0, fH / VB_H, 0, 0);
@@ -579,17 +639,28 @@ export class DoggosRenderer {
     return this.reducedMotion || this.batterySaver;
   }
 
+  noteActivity(now = performance.now()) {
+    this.lastActivityMs = now;
+    if (this.beltSleeping) {
+      this.beltSleeping = false;
+      this.wake();
+    }
+  }
+
   wake() {
     if (document.hidden || !this.level) return;
+    const now = performance.now();
+    this.lastActivityMs = now;
+    this.beltSleeping = false;
     const hasFx = this._hasActiveLiveWork();
     if (this.isMotionMinimal() && !hasFx) return;
     if (this.modalPaused && !hasFx) return;
-    if (this.rafId !== null) return;
+    if (this.inTick || this.rafId !== null) return;
     if (this.idleTimer !== null) {
       clearTimeout(this.idleTimer);
       this.idleTimer = null;
     }
-    this.lastFrameTime = performance.now();
+    this.lastFrameTime = now;
     this.rafId = requestAnimationFrame(this._onTick);
   }
 
@@ -619,6 +690,7 @@ export class DoggosRenderer {
     this.state = state;
     this.hintDogId = null;
     this._clearAllTimers();
+    this.activePointers.clear();
     this.hiddenRingSlots.clear();
     this.ringSlideUntil = 0;
     this.ringSlideStart.fill(0);
@@ -632,6 +704,9 @@ export class DoggosRenderer {
     this.leftPipeGlowExpire = 0;
     this.rightPipeGlowExpire = 0;
     this.pipeDirty = true;
+    this.beltDirty = true;
+    this.lastActivityMs = performance.now();
+    this.beltSleeping = false;
     this.beltBgTotalLeft = -1;
     this.liveSimActive = state.status === 'PLAYING' && this._canLiveStepNow(0);
     this.didLiveStepSinceSettle = false;
@@ -641,11 +716,14 @@ export class DoggosRenderer {
     this._hideFxCanvasImmediate();
     this.beltPhase = 0;
 
-    // Initialize displayFilled on any already-docked bays (e.g. hydrated mid-game cache)
+    // Initialize displayFilled & clear stale runtime timestamps on any hydrated docked bays
     for (let i = 0; i < state.bays.length; i++) {
-      if (state.bays[i].displayFilled === undefined) {
-        state.bays[i].displayFilled = state.bays[i].filled;
+      const b = state.bays[i];
+      if (b.displayFilled === undefined) {
+        b.displayFilled = b.filled;
       }
+      b.arrivingUntil = 0;
+      b.nextBoardAt = 0;
     }
 
     this._buildBays(level);
@@ -1055,6 +1133,8 @@ export class DoggosRenderer {
         popToggle: false,
         lastDogId: -1,
         lastFilled: -1,
+        pipNodes: [],
+        lastPipCapacity: 0,
       });
     }
   }
@@ -1275,37 +1355,6 @@ export class DoggosRenderer {
       arrowWrap.appendChild(arrowNode);
       shakeG.appendChild(arrowWrap);
 
-      // Tap-without-drag handler: snappy tap response, never blocks mobile pull-to-refresh swipes!
-      let downX = 0;
-      let downY = 0;
-      let downId = -1;
-      tileG.addEventListener('pointerdown', (ev) => {
-        if (ev.button !== undefined && ev.button !== 0) return;
-        downId = ev.pointerId;
-        downX = ev.clientX;
-        downY = ev.clientY;
-      });
-      tileG.addEventListener('pointerup', (ev) => {
-        if (ev.pointerId !== downId) return;
-        downId = -1;
-        const dx = ev.clientX - downX;
-        const dy = ev.clientY - downY;
-        if (dx * dx + dy * dy <= 196) { // 14px tap slop
-          this.wake();
-          this.onDogTap(dog.id);
-        }
-      });
-      tileG.addEventListener('pointercancel', () => {
-        downId = -1;
-      });
-      tileG.addEventListener('keydown', (ev) => {
-        if (ev.key === 'Enter' || ev.key === ' ') {
-          ev.preventDefault();
-          this.wake();
-          this.onDogTap(dog.id);
-        }
-      });
-
       dogsG.appendChild(tileG);
       this.dogNodes.set(dog.id, {
         dog,
@@ -1366,7 +1415,9 @@ export class DoggosRenderer {
       }
       this._ensureBeltBackground();
       this.pipeDirty = true;
-      this._drawPipeCanvas(now);
+      if (!this.inTick) {
+        this._drawPipeCanvas(now);
+      }
     }
 
     if (dirty.bays !== false) {
@@ -1377,8 +1428,11 @@ export class DoggosRenderer {
       this._syncYard(state);
     }
 
-    // Immediately reflect belt changes on the compact opaque belt strip
-    this._drawBeltCanvas(now);
+    // Defer belt redraw until the single end-of-tick flush when called inside _onTick
+    this.beltDirty = true;
+    if (!this.inTick) {
+      this._drawBeltCanvas(now);
+    }
   }
 
   _syncBays(state, now) {
@@ -1396,6 +1450,8 @@ export class DoggosRenderer {
         if (ui.lastDogId !== -1) {
           ui.dogHolder.textContent = '';
           ui.pipsG.textContent = '';
+          ui.pipNodes.length = 0;
+          ui.lastPipCapacity = 0;
           ui.countText.textContent = '';
           ui.bowlRim.setAttribute('opacity', '0');
           ui.keyBadge.setAttribute('opacity', '0');
@@ -1423,7 +1479,7 @@ export class DoggosRenderer {
         if (ui.lastFilled !== shownFilled) {
           ui.countText.textContent = `${shownFilled}/${bay.capacity}`;
           ui.countText.setAttribute('fill', st.ink);
-          this._renderBayPips(ui.pipsG, shownFilled, bay.capacity, st.fill, ui.w);
+          this._renderBayPips(ui, shownFilled, bay.capacity, st.fill);
           ui.lastFilled = shownFilled;
         }
       }
@@ -1454,27 +1510,38 @@ export class DoggosRenderer {
     }
   }
 
-  _renderBayPips(container, filled, capacity, fillColor, bayW) {
-    container.textContent = '';
+  _renderBayPips(ui, filled, capacity, fillColor) {
     const maxDots = Math.min(capacity, 8);
-    const maxSpan = bayW - 16;
-    const step = maxDots > 1 ? Math.min(9, maxSpan / (maxDots - 1)) : 0;
-    const startX = -((maxDots - 1) * step) / 2;
-    const filledDots = Math.round((filled / capacity) * maxDots);
+    if (ui.lastPipCapacity !== capacity || ui.pipNodes.length !== maxDots) {
+      ui.pipsG.textContent = '';
+      ui.pipNodes.length = 0;
+      const maxSpan = ui.w - 16;
+      const step = maxDots > 1 ? Math.min(9, maxSpan / (maxDots - 1)) : 0;
+      const startX = -((maxDots - 1) * step) / 2;
+      const r = maxDots <= 4 ? 3.1 : 2.1;
 
+      for (let i = 0; i < maxDots; i++) {
+        const circle = svgEl('circle', {
+          cx: startX + i * step,
+          cy: 0,
+          r,
+          fill: 'rgba(255,255,255,0.16)',
+        });
+        ui.pipsG.appendChild(circle);
+        ui.pipNodes.push(circle);
+      }
+      ui.lastPipCapacity = capacity;
+    }
+
+    const filledDots = Math.round((filled / capacity) * maxDots);
     for (let i = 0; i < maxDots; i++) {
-      container.appendChild(svgEl('circle', {
-        cx: startX + i * step,
-        cy: 0,
-        r: maxDots <= 4 ? 3.1 : 2.1,
-        fill: i < filledDots ? fillColor : 'rgba(255,255,255,0.16)',
-      }));
+      ui.pipNodes[i].setAttribute('fill', i < filledDots ? fillColor : 'rgba(255,255,255,0.16)');
     }
   }
 
   /**
    * Layer 2 Render: Compact Opaque Oval Strip (380x105, y: 53..158) — ONLY 18% of board area!
-   * Per idle tick: 1 opaque 1:1 GPU blit + 1 batched 32-segment tangent stroke + <=20 atlas blits.
+   * Per idle tick: 1 exact 1:1 GPU pixel blit + 1 batched 32-segment tangent stroke + <=20 atlas blits.
    * Zero clearRect, zero save/restore, zero clip, zero setLineDash tessellation, zero trig!
    */
   _drawBeltCanvas(now) {
@@ -1484,12 +1551,10 @@ export class DoggosRenderer {
     const st = this.state;
     this._ensureBeltBackground();
 
-    // 1. Opaque 1:1 pixel blit of pre-baked belt oval shell & SNACKS LEFT counter
-    ctx.drawImage(
-      this.beltBgCanvas,
-      0, 0, this.beltBgCanvas.width, this.beltBgCanvas.height,
-      0, 0, VB_W, BELT_H
-    );
+    // 1. Exact 1:1 identity-transform pixel blit of pre-baked belt oval shell & SNACKS LEFT counter
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.drawImage(this.beltBgCanvas, 0, 0);
+    ctx.setTransform(this.beltTransformSx, 0, 0, this.beltTransformSy, 0, 0);
 
     // 2. 32 tangent-aligned conveyor dashes in ONE batched stroke (zero setLineDash tessellation!)
     ctx.strokeStyle = 'rgba(255,255,255,0.16)';
@@ -1519,6 +1584,8 @@ export class DoggosRenderer {
       sampleBeltLut(i / R + this.beltPhase + slideOff, _pt);
       this.atlas.drawTreat(ctx, treat.color, _pt.x, _pt.y - BELT_Y0, ringScale, 1);
     }
+
+    this.beltDirty = false;
   }
 
   _getRingSlideOffset(slot, now) {
@@ -2219,92 +2286,141 @@ export class DoggosRenderer {
       return;
     }
 
-    let needBaySync = false;
-    for (const [baySlot, exp] of this.pendingBayPets.entries()) {
-      if (now >= exp) {
-        this.pendingBayPets.delete(baySlot);
-        needBaySync = true;
-      }
-    }
-    for (const [ringIdx, exp] of this.hiddenRingSlots.entries()) {
-      if (now >= exp) {
-        this.hiddenRingSlots.delete(ringIdx);
-      }
-    }
-    if (needBaySync && this.state) {
-      this._syncBays(this.state, now);
-    }
-
-    // Advance concurrent multi-bowl live simulation ONLY when active work is pending (0 idle CPU/GC!)
-    if (this.liveSimActive && (!this.isMotionMinimal() || this.inFlightBoardCount > 0 || this.pendingBayPets.size > 0)) {
-      this._stepLiveSim(now);
-    }
-
-    // Event-driven pipe animation & glow expiry (0 FPS when idle!)
-    if (this.leftPipeSlideActive) {
-      this.pipeDirty = true;
-      if (now - this.leftPipeSlide.startMs >= this.leftPipeSlide.durMs) {
-        this.leftPipeSlideActive = false;
-      }
-    }
-    if (this.rightPipeSlideActive) {
-      this.pipeDirty = true;
-      if (now - this.rightPipeSlide.startMs >= this.rightPipeSlide.durMs) {
-        this.rightPipeSlideActive = false;
-      }
-    }
-    if (this.leftPipeGlowExpire > 0 && now >= this.leftPipeGlowExpire) {
-      this.leftPipeGlowExpire = 0;
-      this.pipeDirty = true;
-    }
-    if (this.rightPipeGlowExpire > 0 && now >= this.rightPipeGlowExpire) {
-      this.rightPipeGlowExpire = 0;
-      this.pipeDirty = true;
-    }
-    if (this.pipeDirty) {
-      this._drawPipeCanvas(now);
-    }
-
-    const hasActiveMotion =
-      this.liveSimActive ||
-      this.activeFx.length > 0 ||
-      this.particles.length > 0 ||
-      this.pendingBayPets.size > 0 ||
-      this.hiddenRingSlots.size > 0 ||
-      this.inFlightBoardCount > 0 ||
-      this.leftPipeSlideActive ||
-      this.rightPipeSlideActive ||
-      now < this.ringSlideUntil;
-
-    // If modal is open or motion is minimal, finish active FX/confetti then sleep at 0% CPU!
-    if ((this.isMotionMinimal() || this.modalPaused) && !hasActiveMotion) {
-      this._hideFxCanvasImmediate();
-      return;
-    }
-
     const dt = now - this.lastFrameTime;
     this.lastFrameTime = now;
     const clampedDt = Math.min(Math.max(dt, 0), 80);
 
-    // Layer 2: Compact opaque spinning oval strip (zero overlap with SVG!)
-    if (!this.isMotionMinimal()) {
-      const beltSpeed = 0.000068 * (this.speedMultiplier === 2 ? 1.4 : 1);
-      this.beltPhase = (this.beltPhase + clampedDt * beltSpeed) % 1;
-      this._drawBeltCanvas(now);
-    }
+    this.inTick = true;
+    let hasActiveMotion = false;
+    let coastFinished = false;
+    try {
+      let needBaySync = false;
+      for (const [baySlot, exp] of this.pendingBayPets.entries()) {
+        if (now >= exp) {
+          this.pendingBayPets.delete(baySlot);
+          needBaySync = true;
+        }
+      }
+      for (const [ringIdx, exp] of this.hiddenRingSlots.entries()) {
+        if (now >= exp) {
+          this.hiddenRingSlots.delete(ringIdx);
+          this.beltDirty = true;
+        }
+      }
+      if (needBaySync && this.state) {
+        this._syncBays(this.state, now);
+      }
 
-    // Layer 4: On-demand FX Canvas (sleeps at display:none when idle!)
-    this._drawFxCanvas(now, clampedDt);
+      // Advance concurrent multi-bowl live simulation ONLY when active work is pending (0 idle CPU/GC!)
+      if (this.liveSimActive && (!this.isMotionMinimal() || this.inFlightBoardCount > 0 || this.pendingBayPets.size > 0)) {
+        this._stepLiveSim(now);
+      }
+
+      const preFxActive =
+        this.liveSimActive ||
+        this.activeFx.length > 0 ||
+        this.particles.length > 0 ||
+        this.pendingBayPets.size > 0 ||
+        this.hiddenRingSlots.size > 0 ||
+        this.inFlightBoardCount > 0 ||
+        this.leftPipeSlideActive ||
+        this.rightPipeSlideActive ||
+        now < this.ringSlideUntil;
+
+      if (preFxActive) {
+        this.lastActivityMs = now;
+        this.beltSleeping = false;
+      }
+
+      // Advance Layer 2 belt phase (~30fps for 15s after input, then smooth 1.5s deceleration to 0 FPS!)
+      if (!this.isMotionMinimal() && (!this.modalPaused || preFxActive)) {
+        let speedFactor = 1;
+        if (!preFxActive) {
+          const idleMs = Math.max(0, now - this.lastActivityMs);
+          if (idleMs >= IDLE_COAST_START_MS + IDLE_COAST_DECEL_MS) {
+            speedFactor = 0;
+            coastFinished = true;
+          } else if (idleMs > IDLE_COAST_START_MS) {
+            const u = (idleMs - IDLE_COAST_START_MS) / IDLE_COAST_DECEL_MS;
+            speedFactor = (1 - u) * (1 - u);
+          }
+        }
+        if (speedFactor > 0) {
+          const beltSpeed = 0.000068 * (this.speedMultiplier === 2 ? 1.4 : 1) * speedFactor;
+          this.beltPhase = (this.beltPhase + clampedDt * beltSpeed) % 1;
+          this.beltDirty = true;
+        }
+      }
+
+      // Layer 4: On-demand FX Canvas (runs before Layer 1/2 flush so onEnd callbacks like _departBay
+      // coalesce into the single Layer 1/2 paint for this exact vsync!)
+      this._drawFxCanvas(now, clampedDt);
+
+      // Event-driven pipe animation & glow expiry (0 FPS when idle, max 1 draw per vsync!)
+      if (this.leftPipeSlideActive) {
+        this.pipeDirty = true;
+        if (now - this.leftPipeSlide.startMs >= this.leftPipeSlide.durMs) {
+          this.leftPipeSlideActive = false;
+        }
+      }
+      if (this.rightPipeSlideActive) {
+        this.pipeDirty = true;
+        if (now - this.rightPipeSlide.startMs >= this.rightPipeSlide.durMs) {
+          this.rightPipeSlideActive = false;
+        }
+      }
+      if (this.leftPipeGlowExpire > 0 && now >= this.leftPipeGlowExpire) {
+        this.leftPipeGlowExpire = 0;
+        this.pipeDirty = true;
+      }
+      if (this.rightPipeGlowExpire > 0 && now >= this.rightPipeGlowExpire) {
+        this.rightPipeGlowExpire = 0;
+        this.pipeDirty = true;
+      }
+      if (this.pipeDirty) {
+        this._drawPipeCanvas(now);
+      }
+
+      // Layer 2: Compact opaque spinning oval strip (at most 1 draw per vsync!)
+      if (this.beltDirty) {
+        this._drawBeltCanvas(now);
+      }
+
+      hasActiveMotion =
+        this.liveSimActive ||
+        this.activeFx.length > 0 ||
+        this.particles.length > 0 ||
+        this.pendingBayPets.size > 0 ||
+        this.hiddenRingSlots.size > 0 ||
+        this.inFlightBoardCount > 0 ||
+        this.leftPipeSlideActive ||
+        this.rightPipeSlideActive ||
+        now < this.ringSlideUntil;
+
+      // If modal is open or motion is minimal, finish active FX/confetti then sleep at 0% CPU!
+      if ((this.isMotionMinimal() || this.modalPaused) && !hasActiveMotion) {
+        this._hideFxCanvasImmediate();
+        return;
+      }
+    } finally {
+      this.inTick = false;
+    }
 
     if (hasActiveMotion) {
       // Full silky 60/120fps during hops, flights, slides, and particles!
-      this.rafId = requestAnimationFrame(this._onTick);
+      this.beltSleeping = false;
+      if (this.rafId === null) {
+        this.rafId = requestAnimationFrame(this._onTick);
+      }
+    } else if (coastFinished) {
+      // Clean 0 FPS sleep after 15s steady + 1.5s deceleration until next user input!
+      this.beltSleeping = true;
     } else if (!this.isMotionMinimal() && !this.modalPaused) {
-      // True idle sleep between belt ticks so 120Hz LTPO displays & mobile CPU can downclock!
+      // Steady ~30fps idle cadence during thinking so LTPO displays & mobile CPU can downclock!
       if (this.idleTimer !== null) clearTimeout(this.idleTimer);
       this.idleTimer = setTimeout(() => {
         this.idleTimer = null;
-        if (!document.hidden && this.rafId === null && this.level && !this.isMotionMinimal() && !this.modalPaused) {
+        if (!document.hidden && this.rafId === null && this.level && !this.isMotionMinimal() && !this.modalPaused && !this.beltSleeping) {
           this.rafId = requestAnimationFrame(this._onTick);
         }
       }, IDLE_FRAME_MS);

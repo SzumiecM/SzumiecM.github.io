@@ -17,7 +17,7 @@
  *     and Leashed Best Buddies (paired dispatch requiring 2 open bowls).
  */
 
-import { isCatColor } from './config.js?v=10';
+import { isCatColor } from './config.js?v=11';
 
 export const DIR_VECTORS = {
   N: [-1, 0],

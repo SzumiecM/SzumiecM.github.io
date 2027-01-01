@@ -6,22 +6,22 @@
  *  - Topological Burial Bias & Appetite Chunk Splitting for genuine tactical planning!
  */
 
-import { createRng, deriveLevelSeed } from './rng.js?v=10';
+import { createRng, deriveLevelSeed } from './rng.js?v=11';
 import {
   BREEDS,
   STANDARD_CAPACITY,
   isCatColor,
   getCampaignStageSpec,
   SOLVER_BUDGET,
-} from './config.js?v=10';
+} from './config.js?v=11';
 import {
   DIR_VECTORS,
   buildGridMap,
   getRayBlockers,
   verifyConservation,
   verifyAcyclicity,
-} from './sim.js?v=10';
-import { solveLevel, evaluateBotWinRates } from './solver.js?v=10';
+} from './sim.js?v=11';
+import { solveLevel, evaluateBotWinRates } from './solver.js?v=11';
 
 const ALL_DIRS = ['N', 'S', 'E', 'W'];
 

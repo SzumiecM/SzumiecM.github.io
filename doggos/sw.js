@@ -6,25 +6,26 @@
 
 'use strict';
 
-const CACHE_NAME = 'doggos-shell-v10';
+const ASSET_VERSION = '11';
+const CACHE_NAME = `doggos-shell-v${ASSET_VERSION}`;
 const CACHE_PREFIX = 'doggos-shell-';
 
 const SHELL_ASSETS = [
   './',
   './index.html',
-  './style.css',
   './logo.svg',
   './manifest.webmanifest',
-  './src/engine/rng.js',
-  './src/engine/config.js',
-  './src/engine/sim.js',
-  './src/engine/solver.js',
-  './src/engine/generator.js',
-  './src/engine/worker.js',
-  './src/ui/svgTheme.js',
-  './src/ui/spriteAtlas.js',
-  './src/ui/render.js',
-  './src/ui/app.js',
+  `./style.css?v=${ASSET_VERSION}`,
+  `./src/engine/rng.js?v=${ASSET_VERSION}`,
+  `./src/engine/config.js?v=${ASSET_VERSION}`,
+  `./src/engine/sim.js?v=${ASSET_VERSION}`,
+  `./src/engine/solver.js?v=${ASSET_VERSION}`,
+  `./src/engine/generator.js?v=${ASSET_VERSION}`,
+  `./src/engine/worker.js?v=${ASSET_VERSION}`,
+  `./src/ui/svgTheme.js?v=${ASSET_VERSION}`,
+  `./src/ui/spriteAtlas.js?v=${ASSET_VERSION}`,
+  `./src/ui/render.js?v=${ASSET_VERSION}`,
+  `./src/ui/app.js?v=${ASSET_VERSION}`,
 ];
 
 self.addEventListener('install', (event) => {
@@ -63,22 +64,21 @@ self.addEventListener('fetch', (event) => {
           }
           return res;
         })
-        .catch(() => caches.match('./index.html').then((cached) => cached || caches.match('./')))
+        .catch(() => caches.open(CACHE_NAME).then((c) => c.match('./index.html').then((cached) => cached || c.match('./'))))
     );
     return;
   }
 
-  // Static app assets: network-first (prevents stale mixed ES modules on update) with instant offline cache fallback
+  // Static app assets: cache-first by exact URL (versioned ?v=N prevents stale module shadowing!)
   event.respondWith(
-    fetch(req)
-      .then((res) => {
+    caches.open(CACHE_NAME).then((cache) => cache.match(req).then((cached) => {
+      if (cached) return cached;
+      return fetch(req).then((res) => {
         if (res && res.ok && res.type === 'basic') {
-          const copy = res.clone();
-          const cacheKey = url.origin + url.pathname;
-          caches.open(CACHE_NAME).then((c) => c.put(cacheKey, copy)).catch(() => {});
+          cache.put(req, res.clone()).catch(() => {});
         }
         return res;
-      })
-      .catch(() => caches.match(req, { ignoreSearch: true }))
+      });
+    }))
   );
 });
