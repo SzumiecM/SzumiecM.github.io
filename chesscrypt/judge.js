@@ -306,7 +306,7 @@ export function detectBlunder(prevEvalPlayer, currEvalPlayer, opts = {}) {
           playerColor
         });
       if (isQuietStandardSlip) {
-        if (!hadWinningPos) {
+        if (!hadWinningPos || missedWinMode === 'off') {
           return {
             ...base,
             isBlunder: false,

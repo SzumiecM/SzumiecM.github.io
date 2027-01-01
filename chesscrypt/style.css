@@ -125,6 +125,14 @@ body {
   overflow-x: hidden;
 }
 
+button,
+a,
+[role="button"],
+.app-shell,
+.modal-card {
+  touch-action: manipulation;
+}
+
 button {
   appearance: none;
   -webkit-appearance: none;
@@ -219,10 +227,15 @@ html[data-hydrating="true"][data-locale="pl"] .mode-tab,
    Top HUD Header
    ========================================================= */
 .hud-header {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 6px;
   transition: opacity 0.2s ease;
+}
+
+.hud-header.popover-open {
+  z-index: 36;
 }
 
 .hud-top-row {
@@ -263,6 +276,8 @@ html[data-hydrating="true"][data-locale="pl"] .mode-tab,
 .engine-inline-btn {
   display: inline-flex;
   align-items: center;
+  width: fit-content;
+  align-self: flex-start;
   gap: 6px;
   padding: 0;
   border: none;
@@ -424,12 +439,86 @@ html[data-mode="crypt"] #modeTabCrypt {
   transition: transform 0.28s cubic-bezier(0.34, 1.4, 0.64, 1);
 }
 
-#btnRestart:hover svg {
-  transform: rotate(-38deg);
-}
-
 #btnSettings:hover svg {
   transform: rotate(36deg);
+}
+
+/* Inline Engine Status & Trainer Hourglass Info Popovers */
+.boss-style-popover.engine-status-popover {
+  top: calc(100% + 6px);
+  left: 0;
+  right: auto;
+  width: min(360px, 100%);
+  max-width: 360px;
+}
+
+.esp-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.esp-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 9px;
+  border-radius: 8px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-inset);
+}
+
+.esp-name {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--text-main);
+  min-width: 0;
+}
+
+.esp-status {
+  font-family: var(--font-mono);
+  font-size: 0.67rem;
+  font-weight: 600;
+  color: var(--text-sub);
+  text-align: right;
+  flex-shrink: 0;
+}
+
+.esp-status.ok {
+  color: var(--emerald-bright);
+}
+
+.esp-status.missing {
+  color: var(--crimson-pale);
+}
+
+.esp-sub {
+  margin: 0;
+  font-size: 0.71rem;
+  line-height: 1.38;
+  color: var(--text-dim);
+}
+
+.popover-foot {
+  display: flex;
+  justify-content: flex-end;
+  padding-top: 2px;
+}
+
+.popover-link-btn {
+  padding: 5px 10px;
+  font-size: 0.71rem;
+  color: var(--gold-pale);
+  border-color: var(--gold-border);
+  background: var(--gold-soft);
+}
+
+.popover-link-btn:hover,
+.popover-link-btn:focus-visible {
+  color: var(--text-main);
+  border-color: var(--gold-border-strong);
+  background: var(--gold-soft-strong);
 }
 
 /* Engine Status Dot */
@@ -962,21 +1051,22 @@ html[data-mode="crypt"] #modeTabCrypt {
   font-size: 0.64rem;
   font-weight: 700;
   letter-spacing: 0.08em;
-  padding: 4px 7px;
-  border-radius: 7px;
-  color: var(--gold-pale);
-  background: var(--gold-soft);
-  border: 1px solid var(--gold-border);
-  box-shadow: inset 0 1px 0 rgba(237, 233, 223, 0.08);
+  padding: 2px 4px;
+  border-radius: 0;
+  color: var(--gold-bright);
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  cursor: default;
   white-space: nowrap;
 }
 
 .nohit-badge.broken {
-  opacity: 0.38;
+  opacity: 0.42;
   text-decoration: line-through;
   color: var(--text-dim);
-  background: var(--bg-surface);
-  border-color: var(--border-subtle);
+  background: transparent;
+  border: none;
   box-shadow: none;
 }
 
@@ -987,37 +1077,25 @@ html[data-mode="crypt"] #modeTabCrypt {
   font-family: var(--font-mono);
   font-size: 0.7rem;
   font-weight: 700;
-  letter-spacing: 0.03em;
-  padding: 4px 9px;
-  border-radius: 7px;
-  background: linear-gradient(180deg, rgba(198, 156, 78, 0.16), rgba(198, 156, 78, 0.08));
-  border: 1px solid var(--gold-border);
-  box-shadow: 0 0 12px rgba(198, 156, 78, 0.12), inset 0 1px 0 rgba(237, 233, 223, 0.1);
-  color: var(--text-main);
+  letter-spacing: 0.04em;
+  padding: 2px 4px;
+  border-radius: 0;
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  color: var(--gold-pale);
+  cursor: default;
   white-space: nowrap;
   text-align: center;
-  min-width: 84px;
-  animation: turnBreathe 0.65s ease-out 1;
-  transition: background 0.18s ease, border-color 0.18s ease, color 0.18s ease, box-shadow 0.18s ease;
-}
-
-@keyframes turnBreathe {
-  0%, 100% {
-    border-color: rgba(198, 156, 78, 0.38);
-    box-shadow: 0 0 10px rgba(198, 156, 78, 0.09), inset 0 1px 0 rgba(237, 233, 223, 0.08);
-  }
-  50% {
-    border-color: rgba(223, 192, 122, 0.62);
-    box-shadow: 0 0 16px rgba(198, 156, 78, 0.2), inset 0 1px 0 rgba(237, 233, 223, 0.14);
-  }
+  min-width: auto;
+  transition: color 0.18s ease;
 }
 
 .turn-pill.thinking {
   color: var(--crimson-pale);
-  background: var(--crimson-soft);
-  border-color: var(--crimson-border);
+  background: transparent;
+  border: none;
   box-shadow: none;
-  animation: none;
 }
 
 /* =========================================================
@@ -1178,12 +1256,19 @@ html[data-mode="crypt"] #modeTabCrypt {
   background: rgba(237, 233, 223, 0.035);
 }
 
-.app-shell.simple-mode .vitality-hud {
+.app-shell.simple-mode .vitality-hud,
+.vitality-hud.is-static {
   cursor: default;
 }
 
-.app-shell.simple-mode .vitality-hud:hover {
+.app-shell.simple-mode .vitality-hud:hover,
+.vitality-hud.is-static:hover {
   background: transparent;
+}
+
+.vitality-hud.is-static:focus-visible {
+  background: transparent;
+  box-shadow: none;
 }
 
 .vitality-hud:focus-visible {
@@ -2658,6 +2743,25 @@ html[data-mode="crypt"] #modeTabCrypt {
   opacity: 0.5;
 }
 
+/* Restart Fight Action Button in Battle Footer */
+.btn-restart {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+}
+
+.restart-btn-icon {
+  width: 13px;
+  height: 13px;
+  flex-shrink: 0;
+  transition: transform 0.28s cubic-bezier(0.34, 1.4, 0.64, 1);
+}
+
+#btnRestart:hover .restart-btn-icon {
+  transform: rotate(-38deg);
+}
+
 /* Foresight Principle Hint Action Button (Spectral Moonlit-Blue — distinct from gold Hourglasses) */
 .btn-foresight {
   display: inline-flex;
@@ -3039,7 +3143,8 @@ html[data-mode="crypt"] #modeTabCrypt {
 #settingsModal::backdrop,
 #helpModal::backdrop,
 #bossModal::backdrop,
-#grimoireModal::backdrop {
+#grimoireModal::backdrop,
+#loadoutModal::backdrop {
   background: rgba(7, 7, 10, 0.84);
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
@@ -3057,6 +3162,15 @@ html[data-mode="crypt"] #modeTabCrypt {
   display: flex;
   flex-direction: column;
   max-height: calc(100dvh - 28px - env(safe-area-inset-bottom, 0px));
+}
+
+/* Lock #settingsModal height across all tabs so header/tabs never shift vertically */
+#settingsModal .modal-card {
+  height: min(680px, calc(100dvh - 28px - env(safe-area-inset-bottom, 0px)));
+}
+
+#settingsModal .modal-body {
+  max-height: none;
 }
 
 .modal-card::before {
@@ -4489,9 +4603,9 @@ html[data-mode="crypt"] #modeTabCrypt {
   .turn-pill {
     order: -1;
     flex: 1 1 auto;
-    padding: 7px 12px;
+    text-align: left;
+    padding: 2px 2px;
     font-size: 0.78rem;
-    border-radius: 8px;
     min-width: 0;
   }
 
@@ -4510,9 +4624,8 @@ html[data-mode="crypt"] #modeTabCrypt {
 
   .nohit-badge {
     flex: 0 0 auto;
-    padding: 7px 11px;
-    font-size: 0.72rem;
-    border-radius: 8px;
+    padding: 2px 5px;
+    font-size: 0.7rem;
   }
 
   /* Resource & Run Telemetry Row (Streak / Best Stat Card) */
@@ -4790,7 +4903,7 @@ html[data-mode="crypt"] #modeTabCrypt {
     grid-area: actions;
     z-index: 1;
     display: grid;
-    grid-template-columns: repeat(3, 1fr);
+    grid-template-columns: repeat(2, 1fr);
     gap: 8px;
     padding: 14px 18px 18px;
     border-top: 1px solid var(--border-hairline);
@@ -5222,18 +5335,32 @@ html[data-mode="crypt"] #modeTabCrypt {
   }
 
   .header-icons {
-    gap: 3px;
+    gap: 5px;
   }
 
   .icon-btn {
-    width: 30px;
-    height: 30px;
+    width: 34px;
+    height: 34px;
     border-radius: 8px;
   }
 
   .icon-btn svg {
-    width: 15px;
-    height: 15px;
+    width: 16px;
+    height: 16px;
+  }
+
+  .boss-style-popover.engine-status-popover {
+    right: 0;
+    width: auto;
+    max-width: none;
+  }
+
+  .btn-restart-label {
+    display: none;
+  }
+
+  .btn-restart {
+    padding: 5px 8px;
   }
 
   .boss-bar {
@@ -5295,12 +5422,12 @@ html[data-mode="crypt"] #modeTabCrypt {
 
   .turn-pill {
     min-width: auto;
-    padding: 3px 7px;
+    padding: 2px 3px;
     font-size: 0.64rem;
   }
 
   .nohit-badge {
-    padding: 3px 5px;
+    padding: 2px 3px;
     font-size: 0.58rem;
     letter-spacing: 0.04em;
   }
@@ -5648,7 +5775,7 @@ html[data-mode="crypt"] #modeTabCrypt {
 
 @media (max-width: 420px) {
   .hud-top-row {
-    column-gap: 4px;
+    column-gap: 5px;
   }
 
   .brand-text h1 {
@@ -5656,19 +5783,23 @@ html[data-mode="crypt"] #modeTabCrypt {
     letter-spacing: 0.045em;
   }
 
+  #btnMute {
+    display: none;
+  }
+
   .header-icons {
-    gap: 2px;
+    gap: 5px;
   }
 
   .icon-btn {
-    width: 26px;
-    height: 26px;
-    border-radius: 6px;
+    width: 34px;
+    height: 34px;
+    border-radius: 8px;
   }
 
   .icon-btn svg {
-    width: 13px;
-    height: 13px;
+    width: 16px;
+    height: 16px;
   }
 
   .boss-bar {
@@ -5693,13 +5824,13 @@ html[data-mode="crypt"] #modeTabCrypt {
   }
 
   .nohit-badge {
-    padding: 3px 4px;
+    padding: 2px 3px;
     font-size: 0.56rem;
     letter-spacing: 0.02em;
   }
 
   .turn-pill {
-    padding: 3px 6px;
+    padding: 2px 3px;
     font-size: 0.62rem;
   }
 }
@@ -5738,6 +5869,7 @@ html[data-mode="crypt"] #modeTabCrypt {
   .pm-replay-collapse,
   .pm-steps-chevron,
   .icon-btn svg,
+  .restart-btn-icon,
   .undo-hourglass-icon,
   .boss-dd-chevron,
   .boss-card,

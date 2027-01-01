@@ -7,13 +7,13 @@
  */
 
 import { Chess, START_FEN } from './chess.js?v=2';
-import { SoulsBoard } from './board.js?v=62';
+import { SoulsBoard } from './board.js?v=70';
 import { SoulsAudio } from './audio.js?v=9';
 import { computeBossMoveTags } from './maia.js?v=8';
-import { evalForColor, evalWinProb, detectBlunder } from './judge.js?v=11';
+import { evalForColor, evalWinProb, detectBlunder } from './judge.js?v=12';
 import { SaveStore, STORAGE_KEYS, MAX_IMPORT_BYTES } from './adapters/save-store.js?v=8';
 import { AchievementBus } from './adapters/achievement-bus.js?v=9';
-import { EngineAdapter } from './adapters/engine-adapter.js?v=20';
+import { EngineAdapter } from './adapters/engine-adapter.js?v=21';
 import { loc } from './data/loc.js?v=1';
 import { isNodeUnlocked, isSectorUnlocked, resolveActiveSectorId } from './data/sectors.js?v=5';
 import { getBoss } from './data/bosses.js?v=5';
@@ -23,7 +23,7 @@ import {
   CryptMapView,
   buildCryptEncounterConfig,
   applyCryptVictoryProgression
-} from './campaign/map-view.js?v=42';
+} from './campaign/map-view.js?v=50';
 import {
   hasEquippedRelic,
   normalizeEquippedRelics,
@@ -39,7 +39,7 @@ import {
   generateThreeOmensCandidates,
   isPureCryptVictory,
   createRelicIconSvg
-} from './campaign/loadout-ui.js?v=27';
+} from './campaign/loadout-ui.js?v=35';
 import {
   recordCompletedGame,
   buildMimicCounterPlan
@@ -52,7 +52,7 @@ import {
   renderAppearanceSection,
   renderAppearancePickerPopup,
   renderAchievementsSection
-} from './campaign/trophies-ui.js?v=19';
+} from './campaign/trophies-ui.js?v=27';
 import {
   BOSS_ROSTER,
   BOSS_STYLE_IDS,
@@ -67,7 +67,7 @@ import {
   pluralPl,
   pluralEn,
   applyDomTranslations
-} from './i18n.js?v=56';
+} from './i18n.js?v=64';
 import {
   createStyleIconSvg,
   createBossIconSvg,
@@ -129,6 +129,8 @@ class ChesscryptApp {
     this.activeBossStyle = null;
     this.stylePopoverOpen = false;
     this.relicPopoverId = null;
+    this.enginePopoverOpen = false;
+    this.flaskPopoverOpen = false;
     this.runFlaskCap = this.prefs.flaskCap;
     this.flasksSpent = 0;
     this.flasksLeft = this.prefs.flaskCap;
@@ -289,7 +291,7 @@ class ChesscryptApp {
   _loadExplainer() {
     if (this._explainerMod) return Promise.resolve(this._explainerMod);
     if (!this._explainerPromise) {
-      this._explainerPromise = import('./explainer.js?v=59')
+      this._explainerPromise = import('./explainer.js?v=67')
         .then((mod) => {
           this._explainerMod = mod;
           return mod;
@@ -321,7 +323,7 @@ class ChesscryptApp {
   _ensureGrimoireModal() {
     if (this.grimoireModal) return Promise.resolve(this.grimoireModal);
     if (!this._grimoireModalPromise) {
-      this._grimoireModalPromise = import('./campaign/grimoire-ui.js?v=10')
+      this._grimoireModalPromise = import('./campaign/grimoire-ui.js?v=18')
         .then(({ GrimoireModal }) => {
           if (!this.grimoireModal) {
             this.grimoireModal = new GrimoireModal(this.dom.grimoireModal, {
@@ -343,7 +345,7 @@ class ChesscryptApp {
   _ensureTutorialModal() {
     if (this.tutorialModal) return Promise.resolve(this.tutorialModal);
     if (!this._tutorialModalPromise) {
-      this._tutorialModalPromise = import('./campaign/tutorial-ui.js?v=20')
+      this._tutorialModalPromise = import('./campaign/tutorial-ui.js?v=28')
         .then(({ TutorialModal }) => {
           if (!this.tutorialModal) {
             this.tutorialModal = new TutorialModal(this.dom.tutorialModal, {
@@ -411,7 +413,7 @@ class ChesscryptApp {
 
   _openTutorialReplay({ afterOpen = null } = {}) {
     this._stopPostMortemAutoplay();
-    this._closeStylePopover();
+    this._closeAllInfoPopovers();
     if (
       this._isInPlayableArena() &&
       !this.overlayActive &&
@@ -535,6 +537,11 @@ class ChesscryptApp {
       engineStatusPill: id('engineStatusPill'),
       engineDot: id('engineDot'),
       enginePillText: id('enginePillText'),
+      engineStatusPopover: id('engineStatusPopover'),
+      btnCloseEnginePopover: id('btnCloseEnginePopover'),
+      enginePopMaia: id('enginePopMaia'),
+      enginePopJudge: id('enginePopJudge'),
+      btnEngineOpenSettings: id('btnEngineOpenSettings'),
       loadProgressWrap: id('loadProgressWrap'),
       loadProgressLabel: id('loadProgressLabel'),
       loadProgressPct: id('loadProgressPct'),
@@ -556,7 +563,12 @@ class ChesscryptApp {
       battleRelicPopoverName: id('battleRelicPopoverName'),
       battleRelicPopoverDesc: id('battleRelicPopoverDesc'),
       battleRelicPopoverStatus: id('battleRelicPopoverStatus'),
+      battleRelicPopoverNote: id('battleRelicPopoverNote'),
       btnCloseRelicPopover: id('btnCloseRelicPopover'),
+      flaskInfoPopover: id('flaskInfoPopover'),
+      btnCloseFlaskPopover: id('btnCloseFlaskPopover'),
+      flaskPopCharges: id('flaskPopCharges'),
+      btnFlaskOpenSettings: id('btnFlaskOpenSettings'),
       flaskBadge: id('flaskBadge'),
       flaskCount: id('flaskCount'),
       noHitBadge: id('noHitBadge'),
@@ -690,6 +702,7 @@ class ChesscryptApp {
       helpModal: id('helpModal'),
       grimoireModal: id('grimoireModal'),
       tutorialModal: id('tutorialModal'),
+      loadoutModal: id('loadoutModal'),
       btnCloseHelpX: id('btnCloseHelpX'),
       btnCloseHelp: id('btnCloseHelp'),
       btnHelpOpenSettings: id('btnHelpOpenSettings'),
@@ -1017,6 +1030,10 @@ class ChesscryptApp {
       return false;
     }
     return true;
+  }
+
+  _isVitalityEvalLocked(isPostMortem = Boolean(this.postMortem)) {
+    return this._isSimpleMode() || (!isPostMortem && this._isInCryptBattle());
   }
 
   _handleCryptLoadoutChange(nextEquipped) {
@@ -1892,6 +1909,8 @@ class ChesscryptApp {
   _openStylePopover() {
     if (!this.dom.bossStylePopover || !this._getEffectiveBossStyle()) return;
     this._closeRelicPopover();
+    this._closeFlaskPopover();
+    this._closeEnginePopover();
     this.stylePopoverOpen = true;
     this._renderStylePopoverContent();
     this.dom.bossStylePopover.classList.remove('hidden');
@@ -1903,7 +1922,9 @@ class ChesscryptApp {
     if (!this.stylePopoverOpen && this.dom.bossStylePopover?.classList.contains('hidden')) return;
     this.stylePopoverOpen = false;
     this.dom.bossStylePopover?.classList.add('hidden');
-    this.dom.bossStylePopover?.parentElement?.classList.remove('style-popover-open');
+    if (!this.relicPopoverId && !this.flaskPopoverOpen) {
+      this.dom.bossStylePopover?.parentElement?.classList.remove('style-popover-open');
+    }
     this.dom.bossStyleBadge?.setAttribute('aria-expanded', 'false');
   }
 
@@ -1913,6 +1934,94 @@ class ChesscryptApp {
     } else {
       this._openStylePopover();
     }
+  }
+
+  _openEnginePopover() {
+    if (!this.dom.engineStatusPopover) return;
+    this._closeStylePopover();
+    this._closeRelicPopover();
+    this._closeFlaskPopover();
+    this.cryptMapView?.closeDockPopover?.();
+    this._updateEngineDiagnostics();
+    this.enginePopoverOpen = true;
+    this.dom.engineStatusPopover.classList.remove('hidden');
+    this.dom.engineStatusPopover.parentElement?.classList.add('popover-open');
+    this.dom.engineStatusPill?.setAttribute('aria-expanded', 'true');
+  }
+
+  _closeEnginePopover() {
+    if (!this.enginePopoverOpen && this.dom.engineStatusPopover?.classList.contains('hidden')) return;
+    this.enginePopoverOpen = false;
+    this.dom.engineStatusPopover?.classList.add('hidden');
+    this.dom.engineStatusPopover?.parentElement?.classList.remove('popover-open');
+    this.dom.engineStatusPill?.setAttribute('aria-expanded', 'false');
+  }
+
+  _toggleEnginePopover() {
+    if (this.enginePopoverOpen) {
+      this._closeEnginePopover();
+    } else {
+      this._openEnginePopover();
+    }
+  }
+
+  _renderFlaskPopoverContent() {
+    if (!this.dom.flaskPopCharges) return;
+    const cap = this._getActiveFlaskCap();
+    const unlimited = cap === -1;
+    let text;
+    let isEmpty = false;
+    if (unlimited) {
+      text = t('stage.flaskPopoverUnlimited');
+    } else if (cap === 0) {
+      text = t('stage.flaskPopoverIronman');
+      isEmpty = true;
+    } else {
+      text = t('stage.flaskPopoverCount', { left: this.flasksLeft, cap: this.runFlaskCap });
+      isEmpty = this.flasksLeft <= 0;
+    }
+    this.dom.flaskPopCharges.textContent = text;
+    this.dom.flaskPopCharges.classList.toggle('is-spent', isEmpty);
+  }
+
+  _openFlaskPopover() {
+    if (this._isInCryptBattle() || !this.dom.flaskInfoPopover) return;
+    this._closeStylePopover();
+    this._closeRelicPopover();
+    this._closeEnginePopover();
+    this.flaskPopoverOpen = true;
+    this._renderFlaskPopoverContent();
+    this.dom.flaskInfoPopover.classList.remove('hidden');
+    this.dom.flaskInfoPopover.parentElement?.classList.add('style-popover-open');
+    this.dom.flaskBadge?.setAttribute('aria-expanded', 'true');
+  }
+
+  _closeFlaskPopover() {
+    if (!this.flaskPopoverOpen && this.dom.flaskInfoPopover?.classList.contains('hidden')) return;
+    this.flaskPopoverOpen = false;
+    this.dom.flaskInfoPopover?.classList.add('hidden');
+    if (!this.stylePopoverOpen && !this.relicPopoverId) {
+      this.dom.flaskInfoPopover?.parentElement?.classList.remove('style-popover-open');
+    }
+    if (this.dom.flaskBadge && !this._isInCryptBattle()) {
+      this.dom.flaskBadge.setAttribute('aria-expanded', 'false');
+    }
+  }
+
+  _toggleFlaskPopover() {
+    if (this.flaskPopoverOpen) {
+      this._closeFlaskPopover();
+    } else {
+      this._openFlaskPopover();
+    }
+  }
+
+  _closeAllInfoPopovers() {
+    this._closeStylePopover();
+    this._closeRelicPopover();
+    this._closeFlaskPopover();
+    this._closeEnginePopover();
+    this.cryptMapView?.closeDockPopover?.();
   }
 
   _renderBattleRelics() {
@@ -2060,12 +2169,19 @@ class ChesscryptApp {
       this.dom.battleRelicPopoverStatus.classList.toggle('is-spent', isSpent);
       this.dom.battleRelicPopoverStatus.classList.toggle('hidden', !statusText);
     }
+    if (this.dom.battleRelicPopoverNote) {
+      const noteText = relic.id === 'hourglass' ? t('crypt.battleRelicHourglassNote') : '';
+      this.dom.battleRelicPopoverNote.textContent = noteText;
+      this.dom.battleRelicPopoverNote.classList.toggle('hidden', !noteText);
+    }
   }
 
   _openRelicPopover(relicId) {
     if (!this._isInCryptBattle() || !this.dom.battleRelicPopover) return;
     if (!this._hasActiveCryptRelic(relicId)) return;
     this._closeStylePopover();
+    this._closeFlaskPopover();
+    this._closeEnginePopover();
     this.relicPopoverId = relicId;
     this._renderRelicPopoverContent(relicId);
     this.dom.battleRelicPopover.classList.remove('hidden');
@@ -2077,7 +2193,7 @@ class ChesscryptApp {
     if (!this.relicPopoverId && this.dom.battleRelicPopover?.classList.contains('hidden')) return;
     this.relicPopoverId = null;
     this.dom.battleRelicPopover?.classList.add('hidden');
-    if (!this.stylePopoverOpen) {
+    if (!this.stylePopoverOpen && !this.flaskPopoverOpen) {
       this.dom.battleRelicPopover?.parentElement?.classList.remove('style-popover-open');
     }
     this._syncRelicPopoverAria();
@@ -2421,7 +2537,7 @@ class ChesscryptApp {
 
     if (this.dom.vitalityHud) {
       this.dom.vitalityHud.addEventListener('click', () => {
-        if (this._isSimpleMode() || !this._isVitalityBarVisible()) return;
+        if (this._isVitalityEvalLocked() || !this._isVitalityBarVisible()) return;
         this.prefs.showVitalityEval = !this.prefs.showVitalityEval;
         this._savePrefs();
         if (this.postMortem) {
@@ -2560,7 +2676,7 @@ class ChesscryptApp {
     });
 
     const openSettings = ({ tab = null, scrollTarget = null } = {}) => {
-      this._closeStylePopover();
+      this._closeAllInfoPopovers();
       this._setSaveBackupStatus('');
       this._settingsOpenSnapshot = {
         bossElo: this.prefs.bossElo,
@@ -2630,18 +2746,40 @@ class ChesscryptApp {
       });
     }
     this.dom.btnSettings.addEventListener('click', () => openSettings());
-    this.dom.engineStatusPill.addEventListener('click', () => openSettings({ tab: 'system', scrollTarget: 'settingsSecLedger' }));
-    this.dom.flaskBadge.addEventListener('click', () => {
+    this.dom.engineStatusPill.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this._toggleEnginePopover();
+    });
+    if (this.dom.btnCloseEnginePopover) {
+      this.dom.btnCloseEnginePopover.addEventListener('click', () => this._closeEnginePopover());
+    }
+    if (this.dom.btnEngineOpenSettings) {
+      this.dom.btnEngineOpenSettings.addEventListener('click', () => {
+        this._closeEnginePopover();
+        openSettings({ tab: 'system', scrollTarget: 'settingsSecLedger' });
+      });
+    }
+    this.dom.flaskBadge.addEventListener('click', (e) => {
+      e.stopPropagation();
       if (this._isInCryptBattle()) {
         this._toggleRelicPopover('hourglass');
         return;
       }
-      openSettings({ tab: 'match', scrollTarget: 'settingHourglasses' });
+      this._toggleFlaskPopover();
     });
+    if (this.dom.btnCloseFlaskPopover) {
+      this.dom.btnCloseFlaskPopover.addEventListener('click', () => this._closeFlaskPopover());
+    }
+    if (this.dom.btnFlaskOpenSettings) {
+      this.dom.btnFlaskOpenSettings.addEventListener('click', () => {
+        this._closeFlaskPopover();
+        openSettings({ tab: 'match', scrollTarget: 'settingHourglasses' });
+      });
+    }
     const openBossModal = () => {
       this._pauseBossDelayForModal();
       this._stopPostMortemAutoplay();
-      this._closeStylePopover();
+      this._closeAllInfoPopovers();
       this._closeBossDropdown();
       this._bossModalPending = {
         bossElo: Number(this.prefs.bossElo),
@@ -2797,6 +2935,22 @@ class ChesscryptApp {
           this._closeRelicPopover();
         }
       }
+      if (this.flaskPopoverOpen) {
+        if (
+          !this.dom.flaskInfoPopover?.contains(target) &&
+          !this.dom.flaskBadge?.contains(target)
+        ) {
+          this._closeFlaskPopover();
+        }
+      }
+      if (this.enginePopoverOpen) {
+        if (
+          !this.dom.engineStatusPopover?.contains(target) &&
+          !this.dom.engineStatusPill?.contains(target)
+        ) {
+          this._closeEnginePopover();
+        }
+      }
     });
 
     const closeSettings = () => {
@@ -2834,7 +2988,7 @@ class ChesscryptApp {
     const openHelp = () => {
       this._pauseBossDelayForModal();
       this._stopPostMortemAutoplay();
-      this._closeStylePopover();
+      this._closeAllInfoPopovers();
       if (this.dom.helpModal && !this.dom.helpModal.open) {
         this.dom.helpModal.showModal();
       }
@@ -3029,18 +3183,13 @@ class ChesscryptApp {
 
     // Keyboard shortcuts
     window.addEventListener('keydown', (e) => {
-      if (e.repeat || this.dom.settingsModal.open || this.dom.helpModal?.open || this.dom.bossModal?.open || this.dom.grimoireModal?.open || this.dom.tutorialModal?.open) return;
+      if (e.repeat || this.dom.settingsModal.open || this.dom.helpModal?.open || this.dom.bossModal?.open || this.dom.grimoireModal?.open || this.dom.tutorialModal?.open || this.dom.loadoutModal?.open) return;
       const tag = e.target?.tagName;
       if (tag === 'SELECT' || tag === 'INPUT' || tag === 'TEXTAREA') return;
 
-      if (e.code === 'Escape' && this.stylePopoverOpen) {
+      if (e.code === 'Escape' && (this.stylePopoverOpen || this.relicPopoverId || this.flaskPopoverOpen || this.enginePopoverOpen)) {
         e.preventDefault();
-        this._closeStylePopover();
-        return;
-      }
-      if (e.code === 'Escape' && this.relicPopoverId) {
-        e.preventDefault();
-        this._closeRelicPopover();
+        this._closeAllInfoPopovers();
         return;
       }
 
@@ -3254,6 +3403,7 @@ class ChesscryptApp {
       this.dom.settingsModal?.open ||
       this.dom.helpModal?.open ||
       this.dom.bossModal?.open ||
+      this.dom.loadoutModal?.open ||
       this._grimoireLoading ||
       this.dom.grimoireModal?.open ||
       this._isTutorialOpen()
@@ -3686,8 +3836,7 @@ class ChesscryptApp {
 
   async _openGrimoire(scrollId = null) {
     this._stopPostMortemAutoplay();
-    this._closeStylePopover();
-    this._closeRelicPopover();
+    this._closeAllInfoPopovers();
     this._pauseBossDelayForModal();
     const seq = ++this._grimoireOpenSeq;
     this._grimoireLoading = true;
@@ -3782,6 +3931,7 @@ class ChesscryptApp {
     });
     if (!config) return false;
 
+    this.cryptMapView?.closeLoadoutModal?.();
     this._pauseTrainerForModeSwitch();
     this._hideMissedWinPill();
     this._hidePositionalSlipPill();
@@ -3926,6 +4076,7 @@ class ChesscryptApp {
     }
 
     try {
+      this.cryptMapView?.closeLoadoutModal?.();
       this._pauseTrainerForModeSwitch();
       this._hideMissedWinPill();
       this._hidePositionalSlipPill();
@@ -4339,8 +4490,7 @@ class ChesscryptApp {
     this._grimoireLoading = false;
     this._judgeSeq++;
     this._bossThinkSeq++;
-    this._closeStylePopover();
-    this._closeRelicPopover();
+    this._closeAllInfoPopovers();
     this._stopPostMortemAutoplay();
     this._clearPendingBossDelay();
     this._hideRiposteCue();
@@ -4428,6 +4578,8 @@ class ChesscryptApp {
   _setActiveMode(nextMode, { cryptSectorId = null, cryptFocusNodeId = null } = {}) {
     const mode = nextMode === 'crypt' ? 'crypt' : 'trainer';
     if (mode === this.activeMode) return;
+    this._closeAllInfoPopovers();
+    this.cryptMapView?.closeLoadoutModal?.();
 
     if (mode === 'crypt') {
       this._pauseTrainerForModeSwitch();
@@ -4735,6 +4887,17 @@ class ChesscryptApp {
 
     const anyFailed = maiaState === 'unavailable' || judgeState === 'unavailable';
     this.dom.vendorSetupHint.classList.toggle('hidden', !anyFailed);
+
+    if (this.dom.enginePopMaia) {
+      this.dom.enginePopMaia.textContent = this.dom.diagMaia.textContent;
+      this.dom.enginePopMaia.title = this.dom.diagMaia.title;
+      this.dom.enginePopMaia.className = `esp-status${maiaOk ? ' ok' : maiaState === 'unavailable' ? ' missing' : ''}`;
+    }
+    if (this.dom.enginePopJudge) {
+      this.dom.enginePopJudge.textContent = this.dom.diagJudge.textContent;
+      this.dom.enginePopJudge.title = this.dom.diagJudge.title;
+      this.dom.enginePopJudge.className = `esp-status${judgeOk ? ' ok' : judgeState === 'unavailable' ? ' missing' : ''}`;
+    }
 
     if (maiaState === 'loading' || judgeState === 'loading') {
       this.dom.engineDot.className = 'status-dot loading';
@@ -5516,8 +5679,7 @@ class ChesscryptApp {
     this._pendingRunSave = false;
     this._pendingRunSaveOpts = null;
     this.turnToken++;
-    this._closeStylePopover();
-    this._closeRelicPopover();
+    this._closeAllInfoPopovers();
     this._clearPendingBossDelay();
     this.engine.cancelAll();
     this._hideMissedWinPill();
@@ -5637,6 +5799,7 @@ class ChesscryptApp {
     badge.classList.toggle('hidden', !show);
     if (!show) {
       if (this.relicPopoverId === 'hourglass') this._closeRelicPopover();
+      if (this.flaskPopoverOpen) this._closeFlaskPopover();
       this._renderBattleRelics();
       return;
     }
@@ -5646,6 +5809,7 @@ class ChesscryptApp {
     const empty = !unlimited && this.flasksLeft <= 0;
     badge.classList.toggle('empty', empty);
     if (inCrypt) {
+      if (this.flaskPopoverOpen) this._closeFlaskPopover();
       badge.title = empty
         ? t('stage.hourglassTitleCryptEmpty')
         : t('stage.hourglassTitleCryptLeft', { left: this.flasksLeft, cap: this.runFlaskCap });
@@ -5660,9 +5824,12 @@ class ChesscryptApp {
           ? t('stage.hourglassTitleEmpty')
           : t('stage.hourglassTitleLeft', { left: this.flasksLeft, cap: this.runFlaskCap });
       badge.removeAttribute('aria-disabled');
-      badge.removeAttribute('aria-controls');
-      badge.removeAttribute('aria-expanded');
+      badge.setAttribute('aria-controls', 'flaskInfoPopover');
+      badge.setAttribute('aria-expanded', String(this.flaskPopoverOpen));
       badge.tabIndex = 0;
+      if (this.flaskPopoverOpen) {
+        this._renderFlaskPopoverContent();
+      }
     }
 
     if (animateSpent) {
@@ -6258,7 +6425,7 @@ class ChesscryptApp {
     }
   }
 
-  _formatVitalityEval(evalPlayer) {
+  _formatVitalityEval(evalPlayer, { livePlay = !this.postMortem } = {}) {
     if (!evalPlayer) {
       return (this.chess.history.length === 0 || Boolean(this.postMortem)) ? '0.0' : '…';
     }
@@ -6266,9 +6433,16 @@ class ChesscryptApp {
     if (evalPlayer.checkmate === 'loss') return '-#';
     if (evalPlayer.mate !== null && evalPlayer.mate !== undefined) {
       if (evalPlayer.mate === 0) return (evalPlayer.cp ?? 0) >= 0 ? '#' : '-#';
+      if (livePlay) {
+        return evalPlayer.mate > 0 ? '>+9.9' : '<-9.9';
+      }
       return evalPlayer.mate > 0 ? `+M${evalPlayer.mate}` : `-M${Math.abs(evalPlayer.mate)}`;
     }
     const pawns = (evalPlayer.cp ?? 0) / 100;
+    if (livePlay) {
+      if (pawns >= 9.95) return '>+9.9';
+      if (pawns <= -9.95) return '<-9.9';
+    }
     if (Math.abs(pawns) < 0.05) return '0.0';
     return `${pawns > 0 ? '+' : ''}${pawns.toFixed(1)}`;
   }
@@ -6288,7 +6462,8 @@ class ChesscryptApp {
     hud.classList.toggle('hidden', !show);
     hud.classList.remove('state-strong', 'state-wounded', 'state-critical');
 
-    const isSimple = this._isSimpleMode();
+    const isPostMortem = Boolean(this.postMortem || isReplayPreview);
+    const isEvalLocked = this._isVitalityEvalLocked(isPostMortem);
     let pct = 100;
     let stateKey = 'healthy';
     if (evalPlayer) {
@@ -6321,8 +6496,8 @@ class ChesscryptApp {
     const stateLabel = t(`vitality.${stateKey}`);
     fill.style.transform = `scaleX(${Math.max(0, Math.min(1, pct / 100)).toFixed(4)})`;
 
-    const showEval = !isSimple && Boolean(this.prefs.showVitalityEval);
-    const evalText = this._formatVitalityEval(evalPlayer);
+    const showEval = !isEvalLocked && Boolean(this.prefs.showVitalityEval);
+    const evalText = this._formatVitalityEval(evalPlayer, { livePlay: !isPostMortem });
     if (this.dom.vitalityState) {
       this.dom.vitalityState.textContent = stateLabel;
     }
@@ -6331,11 +6506,12 @@ class ChesscryptApp {
       this.dom.vitalityEval.classList.toggle('hidden', !showEval);
     }
     hud.classList.toggle('eval-visible', showEval);
-    hud.tabIndex = isSimple ? -1 : 0;
+    hud.classList.toggle('is-static', isEvalLocked);
+    hud.tabIndex = isEvalLocked ? -1 : 0;
     const bleedNote = (stateKey === 'critical' && this._isSlowBleedEnabled() && !this.bleedOutContinued)
       ? t('vitality.bleedNote')
       : '';
-    if (isSimple) {
+    if (isEvalLocked) {
       hud.setAttribute('role', 'status');
       hud.removeAttribute('aria-pressed');
       hud.title = t('vitality.titleSimple', { state: stateLabel, bleed: bleedNote });
@@ -7424,8 +7600,7 @@ class ChesscryptApp {
 
     // Pause any in-flight Boss move cleanly until the user clicks Resume or Rollback
     this.turnToken++;
-    this._closeStylePopover();
-    this._closeRelicPopover();
+    this._closeAllInfoPopovers();
     this._clearPendingBossDelay();
     const myToken = this.turnToken;
     this.engine.cancelAll();
@@ -7520,8 +7695,7 @@ class ChesscryptApp {
     const heavyBlunderCtx = wasHeavyHit ? this.postMortem.blunderCtx : null;
 
     this.turnToken++;
-    this._closeStylePopover();
-    this._closeRelicPopover();
+    this._closeAllInfoPopovers();
     this._clearPendingBossDelay();
     this.engine.cancelAll();
     this.baselineFen = null;
@@ -8182,7 +8356,7 @@ class ChesscryptApp {
     this._activeJudgeContext = null;
     this._pausedMidJudge = null;
     this.turnToken++;
-    this._closeStylePopover();
+    this._closeAllInfoPopovers();
     this._clearPendingBossDelay();
     this.engine.cancelAll();
     this._hideMissedWinPill();
@@ -8352,8 +8526,7 @@ class ChesscryptApp {
     this._activeJudgeContext = null;
     this._pausedMidJudge = null;
     this.turnToken++;
-    this._closeStylePopover();
-    this._closeRelicPopover();
+    this._closeAllInfoPopovers();
     this._clearPendingBossDelay();
     this.engine.cancelAll();
     this._hideMissedWinPill();
@@ -8477,8 +8650,7 @@ class ChesscryptApp {
 
   _showSplashOverlay({ kind, title, diagnosis, tag = null, promptKey = 'splash.promptBoardHtml', prompt = '' }) {
     clearTimeout(this.splashDismissTimer);
-    this._closeStylePopover();
-    this._closeRelicPopover();
+    this._closeAllInfoPopovers();
     this.overlayActive = true;
     this.overlayPromptKey = promptKey || 'splash.promptBoardHtml';
     this.splashShownAt = performance.now();

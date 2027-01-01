@@ -603,7 +603,7 @@ suite.test('detectBlunder quiet-slip downgrade obeys strictness, catastrophe, ma
   assert.equal(legacyRes.isBlunder, true);
   assert.equal(legacyRes.outcome, 'blunder');
 
-  // Blowing a winning position (+2.9 -> -0.55, quiet PV) falls through to missed_win instead of positional_slip
+  // Blowing a winning position (+2.9 -> -0.55, quiet PV) falls through to missed_win when Missed-Win is enabled...
   const winningQuietCollapse = detectBlunder(
     { cp: 290, mate: null, bestMove: 'e1g1', pv: ['e1g1', 'd7d6'] },
     { ...currQuietDrop, cp: -55 },
@@ -620,6 +620,24 @@ suite.test('detectBlunder quiet-slip downgrade obeys strictness, catastrophe, ma
   assert.equal(winningQuietCollapse.isPositionalSlip, undefined);
   assert.equal(winningQuietCollapse.isMissedWin, true);
   assert.equal(winningQuietCollapse.outcome, 'missed_win');
+
+  // ...and surfaces positional_slip in the [-69, -50] sliver when Missed-Win is off (v3.3.2)
+  const winningQuietCollapseOff = detectBlunder(
+    { cp: 290, mate: null, bestMove: 'e1g1', pv: ['e1g1', 'd7d6'] },
+    { ...currQuietDrop, cp: -55 },
+    {
+      strictness: 'standard',
+      missedWinMode: 'off',
+      playedUci: 'a2a3',
+      fenBefore: quietBefore,
+      fenAfter: quietAfter,
+      playerColor: 'w'
+    }
+  );
+  assert.equal(winningQuietCollapseOff.isBlunder, false);
+  assert.equal(winningQuietCollapseOff.isPositionalSlip, true);
+  assert.equal(winningQuietCollapseOff.outcome, 'positional_slip');
+  assert.equal(winningQuietCollapseOff.reason, 'positional_slip');
 });
 
 suite.test('analyzeBlunder formats BLUNDER · <MOTIF> badges in EN & PL and omits filler for positional', async () => {

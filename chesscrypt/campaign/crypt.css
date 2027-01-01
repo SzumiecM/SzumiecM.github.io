@@ -14,11 +14,9 @@ html[data-mode="crypt"][data-crypt-view="battle"] .crypt-shell {
 html[data-mode="crypt"]:not([data-crypt-view="battle"]) .rail-surface,
 html[data-mode="crypt"]:not([data-crypt-view="battle"]) .fight-stage,
 html[data-mode="crypt"]:not([data-crypt-view="battle"]) .status-footer,
-html[data-mode="crypt"]:not([data-crypt-view="battle"]) #btnRestart,
 .app-shell.mode-crypt:not(.crypt-battle) .rail-surface,
 .app-shell.mode-crypt:not(.crypt-battle) .fight-stage,
-.app-shell.mode-crypt:not(.crypt-battle) .status-footer,
-.app-shell.mode-crypt:not(.crypt-battle) #btnRestart {
+.app-shell.mode-crypt:not(.crypt-battle) .status-footer {
   display: none !important;
 }
 
@@ -40,7 +38,6 @@ html[data-mode="crypt"]:not([data-crypt-view="battle"]) #btnCryptBackMap {
 
 /* Lock Trainer modal affordances when inside a Crypt Battle (preserving resting & Stagger styles) */
 html[data-mode="crypt"][data-crypt-view="battle"] .match-bar-btn,
-html[data-mode="crypt"][data-crypt-view="battle"] .flask-badge,
 .app-shell.crypt-battle .match-bar-btn {
   cursor: default;
 }
@@ -155,124 +152,145 @@ html[data-mode="crypt"] #settingsModal .modal-footer {
   display: inline-flex;
   align-items: baseline;
   gap: 6px;
-  padding: 5px 9px;
-  border-radius: 8px;
-  border: 1px solid var(--border-subtle);
-  background: var(--bg-inset);
+  padding: 2px 4px;
+  border-radius: 0;
+  border: none;
+  background: transparent;
+  box-shadow: none;
+  cursor: default;
 }
 
 .crypt-metric-chip-label {
   font-size: 0.64rem;
-  letter-spacing: 0.07em;
+  letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--text-dim);
 }
 
 .crypt-metric-chip-val {
   font-family: var(--font-mono);
-  font-size: 0.78rem;
-  font-weight: 600;
-  color: var(--text-main);
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--gold-pale);
   font-variant-numeric: tabular-nums;
 }
 
-/* Compact 3-Slot Relic Loadout Bar & Collapsible Relic Vault */
+/* Slim Single-Row Relic Loadout Dock + Inline Popover + Progressive <dialog> Modal */
 .crypt-loadout-bar {
+  position: relative;
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding: 10px 14px;
-  border-radius: 12px;
+  padding: 5px 10px;
+  min-height: 42px;
+  border-radius: 10px;
   border: 1px solid var(--border-subtle);
   background: linear-gradient(180deg, #14141a 0%, #0d0d12 100%);
-  box-shadow: inset 0 1px 0 var(--border-hairline), 0 10px 26px rgba(0, 0, 0, 0.35);
+  box-shadow: inset 0 1px 0 var(--border-hairline);
 }
 
-.crypt-loadout-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px 12px;
-}
-
-.crypt-loadout-head {
+.crypt-loadout-dock {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-  min-width: 0;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 32px;
 }
 
-.crypt-loadout-title {
-  font-family: var(--font-mono);
-  font-size: 0.7rem;
-  font-weight: 700;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: var(--gold-bright);
-}
-
-.crypt-loadout-slots {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
-  flex: 1 1 320px;
+.crypt-loadout-dock-slots {
+  display: flex;
+  align-items: center;
+  gap: 6px;
   min-width: 0;
 }
 
 .crypt-relic-slot {
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  gap: 7px;
-  min-height: 36px;
-  padding: 5px 9px;
-  border-radius: 9px;
+  justify-content: center;
+  gap: 4px;
+  min-width: 32px;
+  height: 32px;
+  padding: 0 7px;
+  border-radius: 8px;
   border: 1px dashed var(--border-subtle);
   background: rgba(12, 12, 16, 0.72);
   color: var(--text-dim);
   cursor: pointer;
-  text-align: left;
+  flex-shrink: 0;
   transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease, transform 0.15s ease;
-  min-width: 0;
 }
 
-.crypt-relic-slot:hover {
-  border-color: var(--gold-border);
+.crypt-relic-slot:not(.is-inert):hover,
+.crypt-relic-slot:not(.is-inert):focus-visible,
+.crypt-relic-slot[aria-expanded="true"] {
+  border-color: var(--gold-border-strong);
   color: var(--text-main);
   transform: translateY(-1px);
+  outline: none;
+}
+
+.crypt-relic-slot.is-empty.is-inert {
+  opacity: 0.4;
+  cursor: default;
+  pointer-events: none;
+  background: rgba(12, 12, 16, 0.45);
 }
 
 .crypt-relic-slot.is-filled {
   border-style: solid;
   border-color: var(--gold-border);
-  background: linear-gradient(180deg, rgba(198, 156, 78, 0.14) 0%, rgba(20, 18, 16, 0.9) 100%);
+  background: linear-gradient(180deg, rgba(198, 156, 78, 0.16) 0%, rgba(20, 18, 16, 0.92) 100%);
   color: var(--text-main);
+  box-shadow: inset 0 1px 0 rgba(240, 221, 176, 0.1);
 }
 
 .crypt-relic-slot.is-filled.relic-cat--omen,
 .crypt-relic-slot.is-filled.relic-id--focus_censor {
-  border-color: rgba(157, 188, 224, 0.52);
-  background: linear-gradient(180deg, rgba(157, 188, 224, 0.14) 0%, rgba(16, 19, 25, 0.92) 100%);
+  border-color: rgba(157, 188, 224, 0.54);
+  background: linear-gradient(180deg, rgba(157, 188, 224, 0.15) 0%, rgba(16, 19, 25, 0.92) 100%);
+}
+
+.crypt-relic-slot.crypt-cursed-dock-chip.is-active {
+  border-style: solid;
+  border-color: rgba(214, 96, 112, 0.72);
+  background: linear-gradient(180deg, rgba(159, 42, 58, 0.24) 0%, rgba(22, 12, 16, 0.94) 100%);
+  color: #f4d6da;
+}
+
+.crypt-relic-slot.crypt-cursed-dock-chip .crypt-relic-slot-icon {
+  color: #ea98a4;
 }
 
 .crypt-relic-slot-icon {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 18px;
-  height: 18px;
+  width: 17px;
+  height: 17px;
   flex-shrink: 0;
   color: var(--gold-bright);
 }
 
-.crypt-relic-slot.is-empty .crypt-relic-slot-icon {
+.crypt-relic-slot.is-empty .crypt-relic-slot-icon,
+.crypt-bench-notch.is-empty .crypt-bench-notch-icon {
   color: var(--text-dim);
   opacity: 0.72;
 }
 
 .crypt-relic-slot.relic-cat--omen .crypt-relic-slot-icon,
-.crypt-relic-slot.relic-id--focus_censor .crypt-relic-slot-icon {
+.crypt-relic-slot.relic-id--focus_censor .crypt-relic-slot-icon,
+.crypt-bench-notch.relic-cat--omen .crypt-bench-notch-icon,
+.crypt-bench-notch.relic-id--focus_censor .crypt-bench-notch-icon {
   color: #b4d0f0;
+}
+
+.crypt-relic-slot-badge {
+  font-family: var(--font-mono);
+  font-size: 0.65rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--gold-pale);
+  line-height: 1;
 }
 
 .relic-icon-svg {
@@ -281,170 +299,347 @@ html[data-mode="crypt"] #settingsModal .modal-footer {
   display: block;
 }
 
-.crypt-relic-slot-text {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-}
-
-.crypt-relic-slot-name {
-  display: block;
-  font-size: 0.74rem;
-  font-weight: 600;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.crypt-relic-slot-clear {
-  font-size: 0.92rem;
-  line-height: 1;
-  color: var(--text-dim);
-  padding: 0 2px;
-  flex-shrink: 0;
-}
-
-.crypt-relic-slot:hover .crypt-relic-slot-clear {
-  color: var(--crimson-bright);
-}
-
 .crypt-loadout-toggle {
-  padding: 6px 11px;
+  padding: 5px 11px;
   font-size: 0.74rem;
   min-height: 32px;
-  margin-left: auto;
   white-space: nowrap;
+  flex-shrink: 0;
+  color: var(--gold-pale);
+  border-color: var(--gold-border);
+  background: rgba(198, 156, 78, 0.11);
 }
 
-.crypt-loadout-toggle.is-open {
+.crypt-loadout-toggle:hover,
+.crypt-loadout-toggle:focus-visible {
   border-color: var(--gold-border-strong);
+  background: rgba(198, 156, 78, 0.22);
+  color: var(--text-main);
+}
+
+/* Inline Map Dock Relic Inspection Popover */
+.crypt-dock-popover {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  right: auto;
+  width: min(360px, 100%);
+  z-index: 30;
+}
+
+.crypt-dock-popover.is-cursed {
+  border-color: rgba(214, 96, 112, 0.62);
+}
+
+.crypt-dock-popover-foot {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  padding-top: 8px;
+  margin-top: 2px;
+  border-top: 1px solid var(--border-hairline);
+}
+
+.crypt-dock-pop-btn {
+  padding: 4px 10px;
+  font-size: 0.71rem;
+  min-height: 28px;
+}
+
+/* Relic Loadout Modal (<dialog id="loadoutModal">) — Single-Screen Hollow Knight Charm Bench */
+.loadout-dialog {
+  width: min(560px, calc(100vw - 24px));
+  max-width: 560px;
+}
+
+.loadout-modal-body {
+  display: flex;
+  flex-direction: column;
+  gap: 13px;
+}
+
+.loadout-modal-footer {
+  justify-content: flex-end;
+}
+
+.crypt-modal-section {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.crypt-modal-section-title {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
   color: var(--gold-bright);
 }
 
-.crypt-loadout-tray {
+/* Top Equipped Bench Bar (3 Left-Compacted Relic Notches + Optional Crimson Cursed Notch) */
+.crypt-bench-notches {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(225px, 1fr));
-  gap: 8px;
-  padding-top: 8px;
-  border-top: 1px solid var(--border-subtle);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 7px;
+  align-items: stretch;
 }
 
-.crypt-relic-card {
+.crypt-bench-notches.has-cursed-notch {
+  grid-template-columns: repeat(3, minmax(0, 1fr)) 1px minmax(0, 1fr);
+  gap: 6px;
+}
+
+.crypt-bench-divider {
+  align-self: stretch;
+  margin: 6px 0;
+  background: rgba(186, 86, 98, 0.36);
+}
+
+.crypt-bench-notch {
+  position: relative;
   display: flex;
   flex-direction: column;
-  gap: 5px;
-  padding: 9px 10px;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 64px;
+  padding: 8px 6px 7px;
   border-radius: 10px;
-  border: 1px solid var(--border-subtle);
-  background: rgba(15, 15, 20, 0.88);
-  color: var(--text-main);
-  text-align: left;
-  cursor: pointer;
-  transition: border-color 0.15s ease, background 0.15s ease, transform 0.15s ease;
+  border: 1px dashed var(--border-subtle);
+  background: rgba(12, 12, 16, 0.68);
+  color: var(--text-dim);
+  text-align: center;
+  min-width: 0;
+  transition: border-color 0.14s ease, background 0.14s ease, transform 0.12s ease;
 }
 
-.crypt-relic-card.is-unlocked:hover:not(:disabled) {
+.crypt-bench-notch.is-filled {
+  border-style: solid;
+  border-color: var(--gold-border);
+  background: linear-gradient(180deg, rgba(198, 156, 78, 0.16) 0%, rgba(19, 17, 15, 0.94) 100%);
+  color: var(--text-main);
+  cursor: pointer;
+}
+
+.crypt-bench-notch.is-filled:hover,
+.crypt-bench-notch.is-filled:focus-visible {
   border-color: var(--gold-border-strong);
   transform: translateY(-1px);
+  outline: none;
 }
 
-.crypt-relic-card.is-equipped {
-  border-color: var(--gold-border-strong);
-  background: linear-gradient(180deg, rgba(198, 156, 78, 0.16) 0%, rgba(18, 16, 14, 0.94) 100%);
+.crypt-bench-notch.is-filled:hover .crypt-bench-notch-x {
+  color: var(--crimson-bright);
+  opacity: 1;
 }
 
-.crypt-relic-card.is-equipped.relic-cat--omen,
-.crypt-relic-card.is-equipped.relic-id--focus_censor {
-  border-color: rgba(157, 188, 224, 0.62);
+.crypt-bench-notch.is-filled.relic-cat--omen,
+.crypt-bench-notch.is-filled.relic-id--focus_censor {
+  border-color: rgba(157, 188, 224, 0.56);
   background: linear-gradient(180deg, rgba(157, 188, 224, 0.16) 0%, rgba(16, 19, 25, 0.94) 100%);
 }
 
-.crypt-relic-card.is-unlocked.relic-cat--omen:hover:not(:disabled),
-.crypt-relic-card.is-unlocked.relic-id--focus_censor:hover:not(:disabled) {
-  border-color: rgba(157, 188, 224, 0.68);
+.crypt-bench-cursed-notch {
+  border-color: rgba(186, 86, 98, 0.42);
+  background: rgba(24, 12, 16, 0.62);
 }
 
-.crypt-relic-card.is-slots-full,
-.crypt-relic-card:disabled {
-  opacity: 0.68;
+.crypt-bench-cursed-notch.is-active {
+  border-style: solid;
+  border-color: rgba(218, 102, 118, 0.78);
+  background: linear-gradient(180deg, rgba(168, 44, 62, 0.26) 0%, rgba(22, 12, 16, 0.96) 100%);
+  color: #f4d6da;
+}
+
+.crypt-bench-cursed-notch.is-active:hover,
+.crypt-bench-cursed-notch.is-active:focus-visible {
+  border-color: rgba(232, 122, 138, 0.9);
+}
+
+.crypt-bench-cursed-notch .crypt-bench-notch-icon {
+  color: #ea98a4;
+}
+
+.crypt-bench-notch-x {
+  position: absolute;
+  top: 4px;
+  right: 6px;
+  font-size: 0.76rem;
+  line-height: 1;
+  color: var(--text-dim);
+  opacity: 0.72;
+}
+
+.crypt-bench-notch-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+  color: var(--gold-bright);
+}
+
+.crypt-bench-notch-name {
+  width: 100%;
+  max-width: 100%;
+  font-size: 0.66rem;
+  font-weight: 600;
+  line-height: 1.18;
+  color: var(--text-main);
+  overflow-wrap: anywhere;
+  word-break: normal;
+}
+
+.crypt-bench-notch.is-empty .crypt-bench-notch-name {
+  font-family: var(--font-mono);
+  font-size: 0.6rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #c8808b;
+  opacity: 0.8;
+}
+
+/* Remaining / Available Relics & Cursed Seals List */
+.crypt-bench-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.crypt-bench-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  width: 100%;
+  padding: 9px 11px;
+  border-radius: 10px;
+  border: 1px solid var(--border-subtle);
+  background: rgba(15, 15, 20, 0.9);
+  color: var(--text-main);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.14s ease, background 0.14s ease, opacity 0.14s ease;
+}
+
+.crypt-bench-item:hover:not(:disabled),
+.crypt-bench-item:focus-visible:not(:disabled) {
+  border-color: var(--gold-border-strong);
+  background: var(--bg-elevated);
+  outline: none;
+}
+
+.crypt-bench-item.is-slots-full,
+.crypt-bench-item:disabled {
+  opacity: 0.42;
   cursor: not-allowed;
 }
 
-.crypt-relic-card-top {
+.crypt-bench-item.is-omen-swap {
+  border-color: rgba(157, 188, 224, 0.36);
+}
+
+.crypt-bench-item.is-omen-swap:hover,
+.crypt-bench-item.is-omen-swap:focus-visible {
+  border-color: rgba(157, 188, 224, 0.68);
+}
+
+.crypt-bench-item.relic-cat--cursed {
+  border-color: rgba(186, 86, 98, 0.4);
+  background: linear-gradient(180deg, rgba(159, 42, 58, 0.12) 0%, rgba(16, 12, 15, 0.92) 100%);
+}
+
+.crypt-bench-item.relic-cat--cursed:hover,
+.crypt-bench-item.relic-cat--cursed:focus-visible {
+  border-color: rgba(218, 102, 118, 0.78);
+}
+
+.crypt-bench-item.relic-cat--cursed .crypt-relic-card-icon {
+  color: #ea98a4;
+}
+
+.crypt-bench-item-copy {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.crypt-bench-item-top {
   display: flex;
   align-items: center;
-  gap: 7px;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.crypt-bench-empty-note {
+  margin: 0;
+  padding: 9px 11px;
+  border-radius: 9px;
+  border: 1px dashed var(--border-subtle);
+  background: rgba(12, 12, 16, 0.52);
+  font-size: 0.74rem;
+  color: var(--text-sub);
+  text-align: center;
 }
 
 .crypt-relic-card-icon {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 18px;
-  height: 18px;
+  width: 19px;
+  height: 19px;
+  margin-top: 1px;
   flex-shrink: 0;
   color: var(--gold-bright);
 }
 
-.crypt-relic-card.relic-cat--omen .crypt-relic-card-icon,
-.crypt-relic-card.relic-id--focus_censor .crypt-relic-card-icon {
+.crypt-bench-item.relic-cat--omen .crypt-relic-card-icon,
+.crypt-bench-item.relic-id--focus_censor .crypt-relic-card-icon {
   color: #b4d0f0;
-}
-
-.crypt-relic-card-titles {
-  flex: 1;
-  min-width: 0;
 }
 
 .crypt-relic-card-name {
   display: block;
-  font-size: 0.78rem;
+  font-size: 0.79rem;
   font-weight: 600;
-  line-height: 1.25;
+  line-height: 1.24;
   color: var(--text-main);
 }
 
 .crypt-relic-card-state {
   font-family: var(--font-mono);
-  font-size: 0.62rem;
+  font-size: 0.61rem;
   font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.03em;
   padding: 2px 6px;
   border-radius: 999px;
   border: 1px solid var(--border-subtle);
   color: var(--text-sub);
   flex-shrink: 0;
+  white-space: nowrap;
 }
 
-.crypt-relic-card-state.is-equipped {
-  border-color: var(--gold-border-strong);
-  background: rgba(198, 156, 78, 0.18);
-  color: var(--gold-bright);
-}
-
-.crypt-relic-card.relic-cat--omen .crypt-relic-card-state.is-equipped,
-.crypt-relic-card.relic-id--focus_censor .crypt-relic-card-state.is-equipped {
-  border-color: rgba(157, 188, 224, 0.58);
-  background: rgba(157, 188, 224, 0.16);
+.crypt-relic-card-state.is-omen-replace {
+  border-color: rgba(157, 188, 224, 0.54);
+  background: rgba(157, 188, 224, 0.14);
   color: #c2dcf7;
 }
 
-.crypt-relic-card.relic-cat--cursed .crypt-relic-card-state.is-equipped {
-  border-color: rgba(218, 102, 118, 0.68);
-  background: rgba(168, 44, 62, 0.22);
+.crypt-relic-card-state.is-cursed-swap {
+  border-color: rgba(214, 96, 112, 0.52);
+  background: rgba(168, 44, 62, 0.18);
   color: #f4b6be;
-}
-
-.crypt-relic-card-state.is-ready {
-  border-color: rgba(235, 229, 217, 0.25);
-  color: var(--text-main);
 }
 
 .crypt-relic-card-desc {
   margin: 0;
-  font-size: 0.72rem;
-  line-height: 1.35;
+  font-size: 0.71rem;
+  line-height: 1.34;
   color: var(--text-sub);
 }
 
@@ -547,27 +742,46 @@ html[data-mode="crypt"] #settingsModal .modal-footer {
   color: var(--text-dim);
 }
 
+.brp-note {
+  margin: 0;
+  padding-top: 6px;
+  border-top: 1px solid var(--border-hairline);
+  font-size: 0.71rem;
+  line-height: 1.38;
+  color: var(--text-dim);
+}
+
 @media (max-width: 640px) {
   .crypt-loadout-bar {
-    padding: 9px 10px;
+    padding: 5px 8px;
   }
 
-  .crypt-loadout-slots {
-    flex-basis: 100%;
-    gap: 6px;
-  }
-
-  .crypt-relic-slot {
-    padding: 5px 7px;
-  }
-
-  .crypt-loadout-toggle {
-    margin-left: 0;
+  .crypt-dock-popover {
     width: 100%;
   }
 
-  .crypt-loadout-tray {
-    grid-template-columns: 1fr;
+  .loadout-modal-body {
+    padding: 12px 14px;
+    gap: 11px;
+  }
+
+  .crypt-bench-notch {
+    min-height: 58px;
+    padding: 7px 4px 6px;
+  }
+
+  .crypt-bench-notch-name {
+    font-size: 0.62rem;
+  }
+
+  .crypt-bench-item {
+    padding: 8px 10px;
+    gap: 8px;
+  }
+
+  .crypt-relic-card-desc {
+    font-size: 0.69rem;
+    line-height: 1.3;
   }
 }
 
@@ -781,6 +995,14 @@ html[data-mode="crypt"] #settingsModal .modal-footer {
   stroke: none;
 }
 
+.crypt-node-halo-outer {
+  fill: none;
+  stroke: transparent;
+  stroke-width: 1.4;
+  pointer-events: none;
+  transition: stroke 0.18s ease, stroke-width 0.18s ease;
+}
+
 .crypt-node-halo {
   fill: none;
   stroke: transparent;
@@ -789,14 +1011,23 @@ html[data-mode="crypt"] #settingsModal .modal-footer {
 }
 
 .crypt-node.is-selected .crypt-node-halo {
-  stroke: rgba(240, 221, 176, 0.88);
-  stroke-width: 2.5;
-  stroke-dasharray: 5 4;
+  stroke: #f5dfaa;
+  stroke-width: 3.5;
+  stroke-dasharray: none;
 }
 
-.crypt-node.is-active-run .crypt-node-halo {
+.crypt-node.is-selected .crypt-node-halo-outer {
+  stroke: rgba(245, 223, 170, 0.38);
+}
+
+.crypt-node.is-active-run:not(.is-selected) .crypt-node-halo {
   stroke: rgba(212, 74, 82, 0.92);
   stroke-width: 2.8;
+}
+
+.crypt-node.is-active-run.is-selected .crypt-node-halo-outer {
+  stroke: rgba(212, 74, 82, 0.88);
+  stroke-width: 2;
 }
 
 .crypt-node:focus-visible .crypt-node-halo {
@@ -834,9 +1065,12 @@ html[data-mode="crypt"] #settingsModal .modal-footer {
   opacity: 0.58;
 }
 
-.crypt-node.is-locked:hover,
+.crypt-node.is-locked:hover {
+  opacity: 0.82;
+}
+
 .crypt-node.is-locked.is-selected {
-  opacity: 0.86;
+  opacity: 0.92;
 }
 
 .crypt-node.is-open .crypt-node-outer {
@@ -943,7 +1177,9 @@ html[data-mode="crypt"] #settingsModal .modal-footer {
 }
 
 .crypt-node.is-selected .crypt-node-label-bg {
-  stroke: rgba(198, 156, 78, 0.62);
+  fill: rgba(24, 20, 14, 0.96);
+  stroke: #f5dfaa;
+  stroke-width: 1.6;
 }
 
 .crypt-node-label-text {
@@ -956,6 +1192,10 @@ html[data-mode="crypt"] #settingsModal .modal-footer {
 
 .crypt-node.is-locked .crypt-node-label-text {
   fill: #9a938a;
+}
+
+.crypt-node.is-selected .crypt-node-label-text {
+  fill: #faf0d4;
 }
 
 /* Map Bottom Pip Legend */
@@ -1411,11 +1651,47 @@ html[data-mode="crypt"] #settingsModal .modal-footer {
   color: #f0cfc4;
 }
 
+.cb-rules-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
 .cb-rules-strip {
   font-family: var(--font-mono);
   font-size: 0.69rem;
   color: var(--text-sub);
   text-align: center;
+}
+
+.cb-rules-row .cb-rules-strip {
+  text-align: left;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.cb-loadout-trigger {
+  padding: 4px 9px;
+  border-radius: 7px;
+  border: 1px solid var(--gold-border);
+  background: rgba(198, 156, 78, 0.11);
+  color: var(--gold-pale);
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
+}
+
+.cb-loadout-trigger:hover,
+.cb-loadout-trigger:focus-visible {
+  border-color: var(--gold-border-strong);
+  background: rgba(198, 156, 78, 0.24);
+  color: var(--text-main);
+  outline: none;
 }
 
 .cb-lock-note,
@@ -2439,11 +2715,6 @@ html[data-crest-tier="abyssal"] .board-frame:not(.replay-active) {
 
 /* Tight Map/Briefing Ergonomics on 360px–420px Mobile */
 @media (max-width: 420px) {
-  .crypt-relic-slot {
-    gap: 5px;
-    padding: 5px 6px;
-  }
-
   .crypt-briefing-card {
     padding: 14px 12px;
     gap: 11px;
@@ -2539,57 +2810,10 @@ html[data-crest-tier="abyssal"] .board-frame:not(.replay-active) {
   opacity: 0.8;
 }
 
-/* Dedicated 1-Slot Cursed Oath Toggle & Suppressed Incompatible Relics */
-.crypt-cursed-slot {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  min-height: 36px;
-  padding: 5px 10px;
-  border-radius: 9px;
-  border: 1px dashed rgba(186, 86, 98, 0.42);
-  background: rgba(24, 12, 16, 0.76);
-  color: var(--text-sub);
-  cursor: pointer;
-  text-align: left;
-  flex: 0 1 auto;
-  min-width: 0;
-  transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
-}
-
-.crypt-cursed-slot:hover {
-  border-color: rgba(214, 104, 118, 0.72);
-  color: var(--text-main);
-}
-
-.crypt-cursed-slot:hover .crypt-relic-slot-clear {
-  color: var(--crimson-bright);
-}
-
-.crypt-cursed-slot.is-active {
-  border-style: solid;
-  border-color: rgba(214, 96, 112, 0.72);
-  background: linear-gradient(180deg, rgba(159, 42, 58, 0.24) 0%, rgba(22, 12, 16, 0.94) 100%);
-  color: #f4d6da;
-}
-
-.crypt-cursed-slot .crypt-relic-slot-icon {
-  color: #e48e9a;
-}
-
-.crypt-cursed-slot-kicker {
-  display: block;
-  font-family: var(--font-mono);
-  font-size: 0.56rem;
-  font-weight: 700;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: #d9828e;
-  line-height: 1.05;
-}
-
+/* Dedicated Cursed Oath Tray & Suppressed Incompatible Relics */
 .crypt-relic-slot.is-cursed-suppressed,
-.crypt-relic-card.is-cursed-suppressed {
+.crypt-bench-notch.is-cursed-suppressed,
+.crypt-bench-item.is-cursed-suppressed {
   opacity: 0.44;
   filter: saturate(0.35);
 }
@@ -2617,34 +2841,9 @@ html[data-crest-tier="abyssal"] .board-frame:not(.replay-active) {
   color: #e4949f;
 }
 
-.crypt-cursed-tray-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(225px, 1fr));
-  gap: 8px;
-}
-
-.crypt-relic-card.relic-cat--cursed {
-  border-color: rgba(186, 86, 98, 0.36);
-  background: linear-gradient(180deg, rgba(159, 42, 58, 0.12) 0%, rgba(16, 12, 15, 0.92) 100%);
-}
-
-.crypt-relic-card.relic-cat--cursed.is-unlocked:hover:not(:disabled) {
-  border-color: rgba(218, 102, 118, 0.72);
-}
-
-.crypt-relic-card.relic-cat--cursed.is-equipped {
-  border-color: rgba(218, 102, 118, 0.78);
-  background: linear-gradient(180deg, rgba(168, 44, 62, 0.24) 0%, rgba(22, 12, 16, 0.96) 100%);
-}
-
-.crypt-relic-card.relic-cat--cursed .crypt-relic-card-icon,
 .battle-relic-btn.relic-cat--cursed,
 .brp-icon.relic-cat--cursed {
   color: #ea98a4;
-}
-
-.battle-relic-btn.relic-cat--cursed,
-.brp-icon.relic-cat--cursed {
   border-color: rgba(214, 96, 112, 0.6);
   background: rgba(159, 42, 58, 0.22);
 }
@@ -2716,10 +2915,6 @@ html[data-crest-tier="abyssal"] .board-frame:not(.replay-active) {
 
   .crypt-sector-pill.is-locked {
     padding: 6px 8px;
-  }
-
-  .crypt-cursed-slot {
-    flex: 1 1 140px;
   }
 }
 
@@ -3022,11 +3217,12 @@ html[data-crest-tier="abyssal"] .board-frame:not(.replay-active) {
   .appearance-slot-card,
   .appearance-picker-option,
   .crypt-sector-pill,
-  .crypt-cursed-slot,
   .crypt-relic-slot,
-  .crypt-relic-card,
+  .crypt-bench-notch,
+  .crypt-bench-item,
   .crypt-edge,
   .crypt-node-halo,
+  .crypt-node-halo-outer,
   .crypt-node-outer,
   .battle-relic-btn,
   .cb-grimoire-chip,

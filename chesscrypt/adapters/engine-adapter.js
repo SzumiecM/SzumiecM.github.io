@@ -17,7 +17,7 @@
 
 import { START_FEN } from '../chess.js?v=2';
 import { Maia3Engine, computeBossMoveTags, MOVE_TAG } from '../maia.js?v=8';
-import { StockfishJudge, evalForColor } from '../judge.js?v=11';
+import { StockfishJudge, evalForColor } from '../judge.js?v=12';
 import { normalizeSan } from '../ui-helpers.js?v=3';
 
 const DEFAULT_BOOK_MAX_PLIES = 12;

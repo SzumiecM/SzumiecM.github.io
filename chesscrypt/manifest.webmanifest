@@ -2,7 +2,7 @@
   "id": "./",
   "name": "Chess Crypt",
   "short_name": "Chess Crypt",
-  "description": "Soulslike chess against local Maia-3 neural bosses with a Stockfish WASM blunder judge, Hourglass rewinds, and no-hit runs.",
+  "description": "Real chess in a Souls-like setting. Practice at your own pace against human-like opponents, but beware of the ever-watching judge. Every mistake can be fatal.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

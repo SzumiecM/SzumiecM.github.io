@@ -147,29 +147,29 @@ async function playFirstLegalBoardMove(page, color, preferredUcis = []) {
 }
 
 async function bindCursedSealFromMap(page, sealId) {
-  const tray = page.locator('#cryptCursedTray');
-  if (!(await tray.isVisible())) {
+  const modal = page.locator('#loadoutModal');
+  if (!(await modal.isVisible())) {
     await page.locator('#btnCryptToggleRelics').click();
-    await expect(tray).toBeVisible();
+    await expect(modal).toBeVisible();
   }
-  const sealCard = page.locator(`#cryptCursedTray [data-cursed-seal-id="${sealId}"]`);
-  const alreadyBound = (await sealCard.getAttribute('aria-pressed')) === 'true';
-  if (!alreadyBound) {
-    await sealCard.click();
+  const sealOption = page.locator(`#cryptCursedTray [data-cursed-seal-id="${sealId}"]`);
+  if ((await sealOption.count()) > 0) {
+    await sealOption.click();
   }
   await expect(page.locator('#btnCryptCursedToggle')).toHaveAttribute('data-cursed-seal', sealId);
-  // Collapse tray cleanly if still open so mobile map view stays uncluttered
-  if (await tray.isVisible()) {
-    await page.locator('#btnCryptToggleRelics').click();
-  }
+  await page.locator('#btnCloseLoadout').click();
+  await expect(modal).toBeHidden();
+  await expect(page.locator('#cryptLoadoutBar .crypt-cursed-dock-chip')).toHaveAttribute('data-cursed-seal', sealId);
 }
 
 async function unbindCursedSealFromMap(page) {
-  const toggleBtn = page.locator('#btnCryptCursedToggle');
-  if ((await toggleBtn.getAttribute('aria-pressed')) === 'true') {
-    await toggleBtn.click();
-    await expect(toggleBtn).toHaveAttribute('aria-pressed', 'false');
-  }
+  const dockChip = page.locator('#cryptLoadoutBar .crypt-cursed-dock-chip');
+  if ((await dockChip.count()) === 0) return;
+  await dockChip.click();
+  await expect(page.locator('#cryptDockRelicPopover')).toBeVisible();
+  await page.locator('#cryptDockRelicPopover [data-dock-action="unbind-cursed"]').click();
+  await expect(page.locator('#cryptDockRelicPopover')).toHaveCount(0);
+  await expect(page.locator('#cryptLoadoutBar .crypt-cursed-dock-chip')).toHaveCount(0);
 }
 
 test.describe('All-27-Bosses Browser Smoke & High-Risk Edge Cases', () => {

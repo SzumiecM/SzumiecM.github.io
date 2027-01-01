@@ -9,7 +9,7 @@
  */
 
 import { Chess, START_FEN } from '../chess.js?v=2';
-import { SoulsBoard } from '../board.js?v=62';
+import { SoulsBoard } from '../board.js?v=70';
 import { loc } from '../data/loc.js?v=1';
 import { BOSSES } from '../data/bosses.js?v=5';
 import {
@@ -19,7 +19,7 @@ import {
   getGrimoireScroll,
   isScrollUnlocked
 } from '../data/grimoire.js?v=2';
-import { t, getLocale } from '../i18n.js?v=56';
+import { t, getLocale } from '../i18n.js?v=64';
 import { createLockSvg, normalizeSan, bindDialogDismiss } from '../ui-helpers.js?v=3';
 
 /**

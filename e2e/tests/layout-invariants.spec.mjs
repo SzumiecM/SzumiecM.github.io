@@ -57,11 +57,50 @@ test.describe('Global Layout & Runtime Invariants', () => {
     expect(trainerScroll.legalRect.bottom, `Legal/support strip pushed below viewport on ${testInfo.project.name}`).toBeLessThanOrEqual(viewport.height + 1);
     await expect(page.locator('#legalCoffeeLink')).toBeVisible();
 
+    // Verify inline Engine Status & Trainer Hourglass popovers (no Settings jump on first click)
+    await page.locator('#engineStatusPill').click();
+    await expect(page.locator('#engineStatusPopover')).toBeVisible();
+    await expect(page.locator('#settingsModal')).toBeHidden();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#engineStatusPopover')).toBeHidden();
+
+    await page.locator('#flaskBadge').click();
+    await expect(page.locator('#flaskInfoPopover')).toBeVisible();
+    await expect(page.locator('#settingsModal')).toBeHidden();
+    await page.locator('#btnCloseFlaskPopover').click();
+    await expect(page.locator('#flaskInfoPopover')).toBeHidden();
+
     if (isMobile) {
       await assertMobileHeaderSingleRow(page, {
         expectedMinIcons: 4,
         label: `Trainer (${testInfo.project.name})`
       });
+
+      // Verify every visible top-row header icon stays >= 34x34px with >= 5px gap on mobile
+      const headerIconMetrics = await page.evaluate(() => {
+        const btns = Array.from(document.querySelectorAll('.hud-top-row .header-icons .icon-btn'))
+          .filter((el) => {
+            const s = getComputedStyle(el);
+            const r = el.getBoundingClientRect();
+            return s.display !== 'none' && s.visibility !== 'hidden' && r.width > 0 && r.height > 0;
+          })
+          .map((el) => {
+            const r = el.getBoundingClientRect();
+            return { id: el.id, width: r.width, height: r.height, left: r.left, right: r.right };
+          });
+        const gaps = [];
+        for (let i = 1; i < btns.length; i++) {
+          gaps.push(btns[i].left - btns[i - 1].right);
+        }
+        return { btns, gaps };
+      });
+      for (const b of headerIconMetrics.btns) {
+        expect(b.width, `Header icon #${b.id} too small on ${testInfo.project.name}`).toBeGreaterThanOrEqual(33.5);
+        expect(b.height, `Header icon #${b.id} too small on ${testInfo.project.name}`).toBeGreaterThanOrEqual(33.5);
+      }
+      for (const g of headerIconMetrics.gaps) {
+        expect(g, `Header icon gap too tight on ${testInfo.project.name}`).toBeGreaterThanOrEqual(4.5);
+      }
 
       const boardRect = await page.locator('#boardFrame').evaluate((el) => {
         const r = el.getBoundingClientRect();
@@ -145,6 +184,18 @@ test.describe('Global Layout & Runtime Invariants', () => {
         desktopCoffeeMetrics.legalRect.bottom,
         `.legal-strip clipped below 720px viewport with #coffeeBanner visible`
       ).toBeLessThanOrEqual(720 + 1);
+      // Also check desktop 1366x768 and 1440x900 zero-overflow & board sizing
+      for (const deskSize of [{ width: 1366, height: 768 }, { width: 1440, height: 900 }]) {
+        await page.setViewportSize(deskSize);
+        await assertNoHorizontalOverflow(page, `Desktop ${deskSize.width}x${deskSize.height}`);
+        const dMetrics = await page.evaluate(() => ({
+          scrollHeight: document.documentElement.scrollHeight,
+          clientHeight: document.documentElement.clientHeight,
+          boardW: document.getElementById('boardFrame').getBoundingClientRect().width
+        }));
+        expect(dMetrics.scrollHeight).toBeLessThanOrEqual(dMetrics.clientHeight + 1);
+        expect(dMetrics.boardW, `Desktop board shrank unexpectedly at ${deskSize.width}x${deskSize.height}`).toBeGreaterThanOrEqual(480);
+      }
       await page.setViewportSize(viewport);
     }
 
@@ -221,10 +272,22 @@ test.describe('Global Layout & Runtime Invariants', () => {
     expect(battleScroll.legalRect.bottom, `Crypt Battle legal/support strip pushed below viewport on ${testInfo.project.name}`).toBeLessThanOrEqual(viewport.height + 1);
     await expect(page.locator('#legalCoffeeLink')).toBeVisible();
 
+    // Verify Crypt Battle Vitality bar is a pure non-clickable Souls HP bar (no live eval toggle)
+    await expect(page.locator('#vitalityHud')).not.toHaveAttribute('aria-pressed', /.+/);
+    await page.locator('#vitalityHud').click();
+    await expect(page.locator('#vitalityEval')).toBeHidden();
+
+    // Verify Crypt Battle Hourglass badge opens #battleRelicPopover with Crypt-specific note
+    await page.locator('#flaskBadge').click();
+    await expect(page.locator('#battleRelicPopover')).toBeVisible();
+    await expect(page.locator('#battleRelicPopoverNote')).toBeVisible();
+    await page.locator('#btnCloseRelicPopover').click();
+    await expect(page.locator('#battleRelicPopover')).toBeHidden();
+
     if (isMobile) {
-      // On Android 360x640 (Chromium with Fullscreen supported), verify all 7 header icons stay single-row
+      // On mobile <= 420px (#btnRestart in footer, #btnMute hidden -> 5 icons with Fullscreen, 4 without)
       const fsSupported = await page.evaluate(() => Boolean(document.fullscreenEnabled || document.webkitFullscreenEnabled));
-      const expectedMinIcons = fsSupported ? 7 : 6;
+      const expectedMinIcons = fsSupported ? 5 : 4;
       if (viewport.width === 360 && fsSupported) {
         await expect(page.locator('#btnFullscreen')).toBeVisible();
       }
@@ -233,6 +296,31 @@ test.describe('Global Layout & Runtime Invariants', () => {
         expectedMinIcons,
         label: `Crypt Battle (${testInfo.project.name})`
       });
+
+      const cryptHeaderMetrics = await page.evaluate(() => {
+        const btns = Array.from(document.querySelectorAll('.hud-top-row .header-icons .icon-btn'))
+          .filter((el) => {
+            const s = getComputedStyle(el);
+            const r = el.getBoundingClientRect();
+            return s.display !== 'none' && s.visibility !== 'hidden' && r.width > 0 && r.height > 0;
+          })
+          .map((el) => {
+            const r = el.getBoundingClientRect();
+            return { id: el.id, width: r.width, height: r.height, left: r.left, right: r.right };
+          });
+        const gaps = [];
+        for (let i = 1; i < btns.length; i++) {
+          gaps.push(btns[i].left - btns[i - 1].right);
+        }
+        return { btns, gaps };
+      });
+      for (const b of cryptHeaderMetrics.btns) {
+        expect(b.width, `Crypt Battle icon #${b.id} too small on ${testInfo.project.name}`).toBeGreaterThanOrEqual(33.5);
+        expect(b.height, `Crypt Battle icon #${b.id} too small on ${testInfo.project.name}`).toBeGreaterThanOrEqual(33.5);
+      }
+      for (const g of cryptHeaderMetrics.gaps) {
+        expect(g, `Crypt Battle icon gap too tight on ${testInfo.project.name}`).toBeGreaterThanOrEqual(4.5);
+      }
 
       const boardRectStaggered = await page.locator('#boardFrame').evaluate((el) => {
         const r = el.getBoundingClientRect();
@@ -288,15 +376,17 @@ test.describe('Global Layout & Runtime Invariants', () => {
       expect(cryptFooterRect.bottom, `Crypt Battle #statusFooter sat too close to bottom edge on ${testInfo.project.name}`).toBeLessThanOrEqual(viewport.height - 50);
     }
 
-    // Exit to Crypt Map and verify header stays at top & zero horizontal overflow on the Map too
+    // Exit to Crypt Map and verify header stays at top, slim Loadout Dock height & zero horizontal overflow
     await page.locator('#btnCryptBackMap').click();
     await expect(page.locator('html')).toHaveAttribute('data-crypt-view', 'map');
     await expect(page.locator('#cryptShell')).toBeVisible();
     const mapOrder = await page.evaluate(() => ({
       headerBottom: document.querySelector('.hud-header').getBoundingClientRect().bottom,
-      cryptTop: document.getElementById('cryptShell').getBoundingClientRect().top
+      cryptTop: document.getElementById('cryptShell').getBoundingClientRect().top,
+      dockHeight: document.getElementById('cryptLoadoutBar').getBoundingClientRect().height
     }));
     expect(mapOrder.headerBottom, 'Crypt Map .hud-header did not sit above #cryptShell').toBeLessThanOrEqual(mapOrder.cryptTop + 1);
+    expect(mapOrder.dockHeight, `Slim Loadout Dock too tall on ${testInfo.project.name}: ${mapOrder.dockHeight}px`).toBeLessThanOrEqual(52);
     await assertNoHorizontalOverflow(page, `Crypt Map (${testInfo.project.name})`);
 
     await monitors.assertClean();
@@ -338,6 +428,24 @@ test.describe('Global Layout & Runtime Invariants', () => {
 
     await expect(page.locator('#cryptSectorTeaser')).toHaveClass(/crypt-completion-crest/);
     await expect(page.locator('#cryptCampaignPips')).toHaveText('81 / 81');
+
+    // Verify #settingsModal stays exact same height across all visible tabs on every viewport
+    await page.locator('#btnSettings').click();
+    await expect(page.locator('#settingsModal')).toBeVisible();
+    const settingsTabRects = [];
+    for (const tabId of ['#settingsTabAppearance', '#settingsTabAchievements', '#settingsTabSystem']) {
+      await page.locator(tabId).click();
+      const r = await page.locator('#settingsModal .modal-card').evaluate((el) => {
+        const b = el.getBoundingClientRect();
+        return { top: b.top, height: b.height };
+      });
+      settingsTabRects.push(r);
+    }
+    for (let i = 1; i < settingsTabRects.length; i++) {
+      expect(Math.abs(settingsTabRects[i].height - settingsTabRects[0].height), `Settings modal height shifted on ${testInfo.project.name}`).toBeLessThanOrEqual(1);
+      expect(Math.abs(settingsTabRects[i].top - settingsTabRects[0].top), `Settings modal top shifted on ${testInfo.project.name}`).toBeLessThanOrEqual(1);
+    }
+    await page.locator('#btnCloseSettings').click();
 
     // Switch to Trainer so Abyssal Amethyst + Sovereign Gilt + Abyssal Backlight render on live board cleanly
     await page.locator('#modeTabTrainer').click();

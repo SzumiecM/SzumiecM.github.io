@@ -30,14 +30,14 @@ import { RELICS, getRelic, isCursedSeal } from '../data/relics.js?v=4';
 import { BADGES } from '../data/badges.js?v=3';
 import { getCosmetic } from '../data/cosmetics.js?v=5';
 import { evaluateCampaignBadges } from '../adapters/achievement-bus.js?v=9';
-import { t, getLocale, getBossStyleMeta, pluralEn } from '../i18n.js?v=56';
+import { t, getLocale, getBossStyleMeta, pluralEn } from '../i18n.js?v=64';
 import {
   CryptLoadoutBar,
   normalizeEquippedRelics,
   normalizeEquippedCursedSeal,
   hasEquippedRelic,
   isPureCryptVictory
-} from './loadout-ui.js?v=27';
+} from './loadout-ui.js?v=35';
 import { buildMimicCounterPlan } from './habit-profiler.js?v=9';
 import {
   svgEl,
@@ -1028,6 +1028,18 @@ export class CryptMapView {
     this.loadoutBar = null;
   }
 
+  openLoadoutModal() {
+    this.loadoutBar?.openModal();
+  }
+
+  closeLoadoutModal() {
+    this.loadoutBar?.closeModal();
+  }
+
+  closeDockPopover() {
+    this.loadoutBar?.closeDockPopover();
+  }
+
   _pickDefaultSelectedNode(sector, state) {
     if (state?.activeCryptRun?.nodeId && sector.nodes.some((n) => n.id === state.activeCryptRun.nodeId)) {
       return state.activeCryptRun.nodeId;
@@ -1552,9 +1564,12 @@ export class CryptMapView {
       // Invisible generous hit area for comfortable mobile touch targets
       g.append(svgEl('circle', { cx: 0, cy: 0, r: 44, class: 'crypt-node-hit' }));
 
-      // Selection halo ring
+      // Selection halo ring + subtle outer accent ring
       const haloR = node.tier === 'lord' ? 42 : node.tier === 'warden' ? 36 : 33;
-      g.append(svgEl('circle', { cx: 0, cy: 0, r: haloR, class: 'crypt-node-halo' }));
+      g.append(
+        svgEl('circle', { cx: 0, cy: 0, r: haloR + 5, class: 'crypt-node-halo-outer' }),
+        svgEl('circle', { cx: 0, cy: 0, r: haloR, class: 'crypt-node-halo' })
+      );
 
       // Tiered medallion body geometry
       if (node.tier === 'lord') {
@@ -2241,7 +2256,16 @@ export class CryptMapView {
       ? 0
       : Math.max(1, Math.min(MAX_CRYPT_FORESIGHT, Number(state.foresightMaxCharges) || 1));
     const rulesMeta = buildRulesStrip(equippedNow, activeFlasks, activeForesight, false, equippedCursedSeal);
-    actionSec.append(rulesMeta);
+    const rulesRow = document.createElement('div');
+    rulesRow.className = 'cb-rules-row';
+    const loadoutTrigger = document.createElement('button');
+    loadoutTrigger.type = 'button';
+    loadoutTrigger.className = 'cb-loadout-trigger';
+    loadoutTrigger.textContent = t('crypt.loadoutBriefingBtn');
+    loadoutTrigger.setAttribute('aria-label', t('crypt.loadoutBriefingAria'));
+    loadoutTrigger.addEventListener('click', () => this.openLoadoutModal());
+    rulesRow.append(rulesMeta, loadoutTrigger);
+    actionSec.append(rulesRow);
 
     if (otherActiveNode) {
       const warn = document.createElement('p');

@@ -163,8 +163,12 @@ test.describe('Chess Crypt Stateful Integration Flows', () => {
     await expect(page.locator('#cryptBriefingCard .cb-enter-btn')).toContainText(/Resume Fight/i);
     await expect(page.locator('#cryptBriefingCard .cb-rules-strip')).toContainText(/1 Hourglass/i);
 
-    // Unequip Hourglass on the map -> paused fight's cb-rules-strip must stay honest to locked loadout
+    // Click active Relic chip in dock -> opens inline info popover -> unequip via popover; paused fight's cb-rules-strip stays honest to locked loadout
     await page.locator('#cryptLoadoutBar .crypt-relic-slot.is-filled').first().click();
+    await expect(page.locator('#cryptDockRelicPopover')).toBeVisible();
+    await expect(page.locator('#cryptDockRelicPopover .brp-desc')).not.toBeEmpty();
+    await page.locator('#cryptDockRelicPopover [data-dock-action="unequip"]').click();
+    await expect(page.locator('#cryptDockRelicPopover')).toHaveCount(0);
     await expect(page.locator('#cryptBriefingCard .cb-rules-strip')).toContainText(/1 Hourglass/i);
 
     // Switch back to Trainer -> assert chesscrypt_prefs_v1 completely untouched
@@ -478,6 +482,174 @@ test.describe('Chess Crypt Stateful Integration Flows', () => {
     await waitForAppHydrated(page);
 
     await assertNoHorizontalOverflow(page, 'Endgame Campaign reload');
+    await monitors.assertClean();
+  });
+
+  test('6. v3.3.2 Ergonomics: iOS touch-action, header popovers, footer Restart, Loadout Modal & Cursed Oath, map selection & static readouts', async ({ page }) => {
+    const monitors = await attachRuntimeMonitors(page);
+    const endgameFixture = loadFixtureJson('campaign-endgame.json');
+
+    await seedStorageOnce(page, {
+      chesscrypt_campaign_v1: endgameFixture.keys.chesscrypt_campaign_v1,
+      chesscrypt_prefs_v1: { locale: 'en', bossElo: 1000, sideMode: 'w', playerColor: 'w', deathMode: 'blunder', flaskCap: 3 }
+    });
+
+    await page.goto(APP_URL);
+    await waitForAppHydrated(page);
+
+    // 1. Meta title, description & iOS viewport + touch-action invariants
+    await expect(page).toHaveTitle('Chess Crypt — Unforgiving Chess Practice');
+    const metaCheck = await page.evaluate(() => {
+      const vp = document.querySelector('meta[name="viewport"]')?.getAttribute('content') || '';
+      const desc = document.querySelector('meta[name="description"]')?.getAttribute('content') || '';
+      return {
+        vp,
+        desc,
+        shellTouch: getComputedStyle(document.getElementById('appShell')).touchAction,
+        btnTouch: getComputedStyle(document.getElementById('btnSettings')).touchAction,
+        mapTouch: getComputedStyle(document.querySelector('.crypt-map-svg')).touchAction,
+        pillWidth: document.getElementById('engineStatusPill').getBoundingClientRect().width,
+        headerWidth: document.querySelector('.hud-top-row').getBoundingClientRect().width,
+        metricCursor: getComputedStyle(document.querySelector('.crypt-metric-chip')).cursor,
+        metricBorder: getComputedStyle(document.querySelector('.crypt-metric-chip')).borderTopStyle
+      };
+    });
+    expect(metaCheck.vp).toBe('width=device-width, initial-scale=1.0, viewport-fit=cover');
+    expect(metaCheck.desc).toContain('Real chess in a Souls-like setting.');
+    expect(metaCheck.shellTouch).toBe('manipulation');
+    expect(metaCheck.btnTouch).toBe('manipulation');
+    expect(metaCheck.mapTouch).toBe('manipulation');
+    expect(metaCheck.pillWidth).toBeLessThan(metaCheck.headerWidth * 0.65);
+    expect(metaCheck.metricCursor).toBe('default');
+    expect(metaCheck.metricBorder).toBe('none');
+
+    // 2. Slim Loadout Dock inline popover + single-screen Hollow Knight bench Loadout Modal
+    const dockH = await page.locator('#cryptLoadoutBar').evaluate((el) => el.getBoundingClientRect().height);
+    expect(dockH).toBeLessThanOrEqual(52);
+    await expect(page.locator('#btnCryptToggleRelics')).toContainText(/Loadout \(\d+\)/);
+
+    // Clicking active Relic chip on Map Dock opens inline info popover (NOT modal) with description + Loadout/Unequip
+    await page.locator('#cryptLoadoutBar .crypt-relic-slot.is-filled').first().click();
+    await expect(page.locator('#cryptDockRelicPopover')).toBeVisible();
+    await expect(page.locator('#loadoutModal')).toBeHidden();
+    await expect(page.locator('#cryptDockRelicPopover .brp-desc')).not.toBeEmpty();
+    await page.locator('#cryptDockRelicPopover [data-dock-action="loadout"]').click();
+    await expect(page.locator('#loadoutModal')).toBeVisible();
+    await page.locator('#btnCloseLoadout').click();
+    await expect(page.locator('#loadoutModal')).toBeHidden();
+
+    // Open Loadout Modal from Briefing Card quick trigger -> verify single-screen bench behavior
+    await page.locator('#cryptBriefingCard .cb-loadout-trigger').click();
+    await expect(page.locator('#loadoutModal')).toBeVisible();
+    // Already-equipped Hourglass sits in top notch and is NOT duplicated in #cryptLoadoutTray
+    await expect(page.locator('#loadoutModal .crypt-bench-notch[data-slot-index="0"]')).toHaveAttribute('data-relic-id', 'hourglass');
+    await expect(page.locator('#cryptLoadoutTray [data-relic-id="hourglass"]')).toHaveCount(0);
+
+    // Tap top notch 0 (Hourglass) -> deselects it and shifts remaining equipped Relics left into slot 0
+    await page.locator('#loadoutModal .crypt-bench-notch[data-slot-index="0"]').click();
+    await expect(page.locator('#loadoutModal .crypt-bench-notch[data-slot-index="2"]')).toHaveClass(/is-empty/);
+    await expect(page.locator('#cryptLoadoutTray [data-relic-id="hourglass"]')).toBeVisible();
+
+    // Tap Three Omens in bottom available list -> jumps into leftmost free upper notch (slot 2)
+    await page.locator('#cryptLoadoutTray [data-relic-id="three_omens"]').click();
+    await expect(page.locator('#loadoutModal .crypt-bench-notch[data-slot-index="2"]')).toHaveAttribute('data-relic-id', 'three_omens');
+    await expect(page.locator('#cryptLoadoutTray [data-relic-id="three_omens"]')).toHaveCount(0);
+
+    // Piece Omen shows concise "⇄ Three Omens" swap pill and swaps in-place even when 3/3 notches are full
+    await expect(page.locator('#cryptLoadoutTray [data-relic-id="piece_omen"] .crypt-relic-card-state')).toHaveText(/⇄ Three Omens/);
+    await page.locator('#cryptLoadoutTray [data-relic-id="piece_omen"]').click();
+    await expect(page.locator('#loadoutModal .crypt-bench-notch[data-slot-index="2"]')).toHaveAttribute('data-relic-id', 'piece_omen');
+
+    // Bind veil_of_shadows Cursed Oath directly from bottom tray -> jumps into top crimson notch
+    await page.locator('#cryptCursedTray [data-cursed-seal-id="veil_of_shadows"]').click();
+    await expect(page.locator('#btnCryptCursedToggle')).toHaveAttribute('data-cursed-seal', 'veil_of_shadows');
+    await expect(page.locator('#cryptCursedTray [data-cursed-seal-id="veil_of_shadows"]')).toHaveCount(0);
+    await page.locator('#btnCloseLoadout').click();
+    await expect(page.locator('#loadoutModal')).toBeHidden();
+    await expect(page.locator('#cryptLoadoutBar .crypt-cursed-dock-chip')).toHaveAttribute('data-cursed-seal', 'veil_of_shadows');
+
+    // Click active Cursed Oath chip in dock -> opens inline info popover -> unbind cleanly in 1 tap
+    await page.locator('#cryptLoadoutBar .crypt-cursed-dock-chip').click();
+    await expect(page.locator('#cryptDockRelicPopover')).toBeVisible();
+    await page.locator('#cryptDockRelicPopover [data-dock-action="unbind-cursed"]').click();
+    await expect(page.locator('#cryptDockRelicPopover')).toHaveCount(0);
+    await expect(page.locator('#cryptLoadoutBar .crypt-cursed-dock-chip')).toHaveCount(0);
+
+    // Map selection clarity: solid bright-gold halo ring on selected node
+    const selectedHalo = await page.evaluate(() => {
+      const halo = document.querySelector('.crypt-node.is-selected .crypt-node-halo');
+      const s = halo ? getComputedStyle(halo) : null;
+      return s ? { stroke: s.stroke, strokeWidth: s.strokeWidth, strokeDasharray: s.strokeDasharray } : null;
+    });
+    expect(selectedHalo).not.toBeNull();
+    expect(selectedHalo.strokeDasharray).toBe('none');
+    expect(parseFloat(selectedHalo.strokeWidth)).toBeGreaterThanOrEqual(3.4);
+
+    // 3. Switch to Trainer: check board touch-action:none, static readouts, popovers -> Settings links, and footer #btnRestart
+    await page.locator('#modeTabTrainer').click();
+    await expect(page.locator('html')).toHaveAttribute('data-mode', 'trainer');
+    const trainerStyleCheck = await page.evaluate(() => ({
+      boardTouch: getComputedStyle(document.getElementById('boardMount')).touchAction,
+      noHitCursor: getComputedStyle(document.getElementById('noHitBadge')).cursor,
+      noHitBorder: getComputedStyle(document.getElementById('noHitBadge')).borderTopStyle,
+      turnCursor: getComputedStyle(document.getElementById('turnStatus')).cursor,
+      turnBorder: getComputedStyle(document.getElementById('turnStatus')).borderTopStyle,
+      restartInFooter: Boolean(document.querySelector('.footer-actions #btnRestart'))
+    }));
+    expect(trainerStyleCheck.boardTouch).toBe('none');
+    expect(trainerStyleCheck.noHitCursor).toBe('default');
+    expect(trainerStyleCheck.noHitBorder).toBe('none');
+    expect(trainerStyleCheck.turnCursor).toBe('default');
+    expect(trainerStyleCheck.turnBorder).toBe('none');
+    expect(trainerStyleCheck.restartInFooter).toBe(true);
+
+    // Engine status popover -> System Settings button opens Settings on System tab
+    await page.locator('#engineStatusPill').click();
+    await expect(page.locator('#engineStatusPopover')).toBeVisible();
+    await page.locator('#btnEngineOpenSettings').click();
+    await expect(page.locator('#engineStatusPopover')).toBeHidden();
+    await expect(page.locator('#settingsModal')).toBeVisible();
+    await expect(page.locator('#settingsTabSystem')).toHaveAttribute('aria-selected', 'true');
+
+    // Settings modal keeps identical height & top position across all 4 tabs (zero vertical jump)
+    const tabMetrics = [];
+    for (const tabId of ['#settingsTabMatch', '#settingsTabAppearance', '#settingsTabAchievements', '#settingsTabSystem']) {
+      await page.locator(tabId).click();
+      const box = await page.locator('#settingsModal .modal-card').evaluate((el) => {
+        const r = el.getBoundingClientRect();
+        return { top: r.top, height: r.height };
+      });
+      tabMetrics.push(box);
+    }
+    for (let i = 1; i < tabMetrics.length; i++) {
+      expect(Math.abs(tabMetrics[i].height - tabMetrics[0].height), 'Settings modal height shifted across tabs').toBeLessThanOrEqual(1);
+      expect(Math.abs(tabMetrics[i].top - tabMetrics[0].top), 'Settings modal top shifted across tabs').toBeLessThanOrEqual(1);
+    }
+
+    // Switch to Polish and verify Polish meta.title
+    await page.locator('#settingsTabAppearance').click();
+    await page.locator('#languageControl [data-locale="pl"]').click();
+    await expect(page).toHaveTitle('Chess Crypt — Bezlitosny Trening Szachowy');
+    await page.locator('#languageControl [data-locale="en"]').click();
+    await page.locator('#btnCloseSettings').click();
+
+    // Trainer Hourglass popover -> Configure in Settings button opens Settings on Match tab
+    await page.locator('#flaskBadge').click();
+    await expect(page.locator('#flaskInfoPopover')).toBeVisible();
+    await page.locator('#btnFlaskOpenSettings').click();
+    await expect(page.locator('#flaskInfoPopover')).toBeHidden();
+    await expect(page.locator('#settingsModal')).toBeVisible();
+    await expect(page.locator('#settingsTabMatch')).toHaveAttribute('aria-selected', 'true');
+    await page.locator('#btnCloseSettings').click();
+
+    // Play 1. e4 then click footer #btnRestart -> board cleanly resets to start
+    await waitForJudgeReady(page);
+    await playBoardMove(page, 'e2', 'e4');
+    await expect(page.locator(`#boardMount .sb-sq[data-sq="${algToSq('e4')}"] .sb-piece`)).toHaveCount(1);
+    await page.locator('#btnRestart').click();
+    await expect(page.locator(`#boardMount .sb-sq[data-sq="${algToSq('e2')}"] .sb-piece[data-color="w"][data-type="p"]`)).toBeVisible();
+
+    await assertNoHorizontalOverflow(page, 'v3.3.2 ergonomics sweep');
     await monitors.assertClean();
   });
 });

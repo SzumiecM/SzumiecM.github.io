@@ -3,9 +3,9 @@
 
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-  <title>Chess Crypt — Human-Like Bosses, Zero Mercy</title>
-  <meta name="description" content="Soulslike chess against local Maia-3 neural bosses with a Stockfish WASM blunder judge, Hourglass rewinds, procedural Web Audio, and no-hit runs.">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>Chess Crypt — Unforgiving Chess Practice</title>
+  <meta name="description" content="Real chess in a Souls-like setting. Practice at your own pace against human-like opponents, but beware of the ever-watching judge. Every mistake can be fatal.">
   <meta name="referrer" content="no-referrer">
   <meta http-equiv="Content-Security-Policy" content="
     default-src 'self';
@@ -28,38 +28,38 @@
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Chess Crypt">
   <meta property="og:url" content="https://chesscrypt.com/">
-  <meta property="og:title" content="Chess Crypt — Human-Like Bosses, Zero Mercy">
-  <meta property="og:description" content="Soulslike chess against local Maia-3 neural bosses with a Stockfish WASM blunder judge, Hourglass rewinds, procedural Web Audio, and no-hit runs.">
+  <meta property="og:title" content="Chess Crypt — Unforgiving Chess Practice">
+  <meta property="og:description" content="Real chess in a Souls-like setting. Practice at your own pace against human-like opponents, but beware of the ever-watching judge. Every mistake can be fatal.">
   <meta name="twitter:card" content="summary">
-  <meta name="twitter:title" content="Chess Crypt — Human-Like Bosses, Zero Mercy">
-  <meta name="twitter:description" content="Soulslike chess against local Maia-3 neural bosses with a Stockfish WASM blunder judge, Hourglass rewinds, procedural Web Audio, and no-hit runs.">
+  <meta name="twitter:title" content="Chess Crypt — Unforgiving Chess Practice">
+  <meta name="twitter:description" content="Real chess in a Souls-like setting. Practice at your own pace against human-like opponents, but beware of the ever-watching judge. Every mistake can be fatal.">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" type="image/svg+xml" href="favicon.svg?v=1">
   <link rel="apple-touch-icon" sizes="180x180" href="icons/icon-180.png">
   <link rel="preload" href="fonts/cinzel-v26-latin_latin-ext-600.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="style.css?v=74">
-  <link rel="stylesheet" href="campaign/crypt.css?v=25">
-  <link rel="modulepreload" href="app.js?v=107">
+  <link rel="stylesheet" href="style.css?v=78">
+  <link rel="stylesheet" href="campaign/crypt.css?v=32">
+  <link rel="modulepreload" href="app.js?v=115">
   <link rel="modulepreload" href="chess.js?v=2">
-  <link rel="modulepreload" href="board.js?v=62">
-  <link rel="modulepreload" href="i18n.js?v=56">
+  <link rel="modulepreload" href="board.js?v=70">
+  <link rel="modulepreload" href="i18n.js?v=64">
   <link rel="modulepreload" href="ui-helpers.js?v=3">
   <link rel="modulepreload" href="audio.js?v=9">
   <link rel="modulepreload" href="maia.js?v=8">
-  <link rel="modulepreload" href="judge.js?v=11">
+  <link rel="modulepreload" href="judge.js?v=12">
   <link rel="modulepreload" href="adapters/save-store.js?v=8">
   <link rel="modulepreload" href="adapters/achievement-bus.js?v=9">
-  <link rel="modulepreload" href="adapters/engine-adapter.js?v=20">
+  <link rel="modulepreload" href="adapters/engine-adapter.js?v=21">
   <link rel="modulepreload" href="data/loc.js?v=1">
   <link rel="modulepreload" href="data/sectors.js?v=5">
   <link rel="modulepreload" href="data/bosses.js?v=5">
   <link rel="modulepreload" href="data/relics.js?v=4">
   <link rel="modulepreload" href="data/badges.js?v=3">
   <link rel="modulepreload" href="data/cosmetics.js?v=5">
-  <link rel="modulepreload" href="campaign/loadout-ui.js?v=27">
+  <link rel="modulepreload" href="campaign/loadout-ui.js?v=35">
   <link rel="modulepreload" href="campaign/habit-profiler.js?v=9">
-  <link rel="modulepreload" href="campaign/trophies-ui.js?v=19">
-  <link rel="modulepreload" href="campaign/map-view.js?v=42">
+  <link rel="modulepreload" href="campaign/trophies-ui.js?v=27">
+  <link rel="modulepreload" href="campaign/map-view.js?v=50">
   <script src="boot.js?v=5"></script>
 </head>
 
@@ -74,7 +74,7 @@
         <div class="brand-cluster">
           <div class="brand-text">
             <h1>Chess Crypt</h1>
-            <button type="button" id="engineStatusPill" class="engine-inline-btn" title="Inspect local engine status" data-i18n-title="header.engineInspectTitle">
+            <button type="button" id="engineStatusPill" class="engine-inline-btn" aria-expanded="false" aria-controls="engineStatusPopover" title="Inspect local engine status" data-i18n-title="header.engineInspectTitle">
               <span class="status-dot loading" id="engineDot"></span>
               <span id="enginePillText" data-i18n="header.booting">Booting…</span>
               <span id="engineSubtitle" class="sr-only" data-i18n="header.engineSubLocal">Maia-3 · Local</span>
@@ -93,13 +93,6 @@
               <path d="M3 7l6 -3l6 3l6 -3v13l-6 3l-6 -3l-6 3v-13"/>
               <path d="M9 4v13"/>
               <path d="M15 7v13"/>
-            </svg>
-          </button>
-
-          <button type="button" id="btnRestart" class="icon-btn" title="Restart Fight (refills Hourglasses)" aria-label="Restart Fight" data-i18n-title="header.restartTitle" data-i18n-aria="header.restartAria">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M19.933 13.041a8 8 0 1 1 -9.925 -8.788c3.899 -1 7.935 1.007 9.425 4.747"/>
-              <path d="M20 4v5h-5"/>
             </svg>
           </button>
 
@@ -154,6 +147,30 @@
               <path d="M9 12a3 3 0 1 0 6 0a3 3 0 0 0 -6 0"/>
             </svg>
           </button>
+        </div>
+      </div>
+
+      <div id="engineStatusPopover" class="boss-style-popover engine-status-popover hidden" role="dialog" aria-labelledby="engineStatusPopoverTitle">
+        <div class="bsp-head">
+          <div class="bsp-active-summary">
+            <span class="bsp-kicker" data-i18n="header.enginePopoverKicker">Local Engines</span>
+            <span class="bsp-boss-full" id="engineStatusPopoverTitle" data-i18n="header.enginePopoverTitle">Maia-3 &amp; Stockfish Judge</span>
+          </div>
+          <button type="button" id="btnCloseEnginePopover" class="bsp-close" aria-label="Close engine status" data-i18n-aria="header.enginePopoverCloseAria">✕</button>
+        </div>
+        <div class="esp-rows">
+          <div class="esp-row">
+            <span class="esp-name" data-i18n="settings.engineOpponent">Opponent · Maia-3 5M</span>
+            <span class="esp-status" id="enginePopMaia" data-i18n="settings.checking">Checking…</span>
+          </div>
+          <div class="esp-row">
+            <span class="esp-name" data-i18n="settings.engineJudge">Judge · Stockfish WASM</span>
+            <span class="esp-status" id="enginePopJudge" data-i18n="settings.checking">Checking…</span>
+          </div>
+        </div>
+        <p class="esp-sub" data-i18n="header.enginePopoverSub">100% local in-browser execution · zero external calls</p>
+        <div class="popover-foot">
+          <button type="button" id="btnEngineOpenSettings" class="ghost-btn popover-link-btn" data-i18n="header.enginePopoverSettingsBtn">System Settings →</button>
         </div>
       </div>
     </header>
@@ -219,6 +236,33 @@
           </div>
           <p class="brp-desc" id="battleRelicPopoverDesc"></p>
           <p class="brp-status hidden" id="battleRelicPopoverStatus"></p>
+          <p class="brp-note hidden" id="battleRelicPopoverNote"></p>
+        </div>
+
+        <div id="flaskInfoPopover" class="boss-style-popover flask-info-popover hidden" role="dialog" aria-labelledby="flaskInfoPopoverTitle">
+          <div class="bsp-head">
+            <div class="brp-title-row">
+              <span class="brp-icon" aria-hidden="true">
+                <svg class="relic-icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M6.5 7h11"/>
+                  <path d="M6.5 17h11"/>
+                  <path d="M6 20v-2a6 6 0 1 1 12 0v2a1 1 0 0 1 -1 1h-10a1 1 0 0 1 -1 -1"/>
+                  <path d="M6 4v2a6 6 0 1 0 12 0v-2a1 1 0 0 0 -1 -1h-10a1 1 0 0 0 -1 1"/>
+                </svg>
+              </span>
+              <div class="bsp-active-summary">
+                <span class="bsp-kicker" data-i18n="stage.flaskPopoverKicker">Trainer · Rewinds</span>
+                <span class="bsp-boss-full" id="flaskInfoPopoverTitle" data-i18n="stage.flaskPopoverTitle">Hourglasses</span>
+              </div>
+            </div>
+            <button type="button" id="btnCloseFlaskPopover" class="bsp-close" aria-label="Close Hourglass info" data-i18n-aria="stage.flaskPopoverCloseAria">✕</button>
+          </div>
+          <p class="brp-status" id="flaskPopCharges"></p>
+          <p class="brp-desc" data-i18n="stage.flaskPopoverRules">Spend one to rewind a mistake (costs NO-HIT). Restart Fight refills your charges.</p>
+          <p class="brp-note" data-i18n="stage.flaskPopoverCryptNote">The Crypt uses the Ashen Hourglass relic &amp; Side Crypt shards instead.</p>
+          <div class="popover-foot">
+            <button type="button" id="btnFlaskOpenSettings" class="ghost-btn popover-link-btn" data-i18n="stage.flaskPopoverSettingsBtn">Configure in Settings →</button>
+          </div>
         </div>
       </div>
 
@@ -447,6 +491,13 @@
             <path d="M6 4v2a6 6 0 1 0 12 0v-2a1 1 0 0 0 -1 -1h-10a1 1 0 0 0 -1 1"/>
           </svg>
           <span data-i18n="footer.undo">Undo</span>
+        </button>
+        <button type="button" id="btnRestart" class="ghost-btn btn-restart" title="Restart Fight (refills Hourglasses)" aria-label="Restart Fight" data-i18n-title="header.restartTitle" data-i18n-aria="header.restartAria">
+          <svg class="restart-btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M19.933 13.041a8 8 0 1 1 -9.925 -8.788c3.899 -1 7.935 1.007 9.425 4.747"/>
+            <path d="M20 4v5h-5"/>
+          </svg>
+          <span class="btn-restart-label" data-i18n="footer.restart">Restart</span>
         </button>
         <button type="button" id="btnCopyPgn" class="ghost-btn" title="Copy PGN to Clipboard" data-i18n="footer.copyPgn" data-i18n-title="footer.copyPgnTitle">Copy PGN</button>
         <button type="button" id="btnResign" class="ghost-btn ghost-danger" title="Resign Fight (triggers YOU FELL)" data-i18n="footer.resign" data-i18n-title="footer.resignTitle">Resign</button>
@@ -922,7 +973,7 @@
               <span class="help-tag" data-i18n="help.tagHourglass">HOURGLASS</span>
               <span class="help-title" data-i18n="help.titleHourglass">Hourglasses → Limited Rewinds</span>
             </div>
-            <p class="help-desc" data-i18n-html="help.descHourglassHtml">Spend an Hourglass to undo a blunder or rewind to a losing turning point. <strong>Restart Fight</strong> refills your Hourglasses. Configure 0 (Ironman), 1, 3, or ∞ in Settings.</p>
+            <p class="help-desc" data-i18n-html="help.descHourglassHtml">Spend an Hourglass to undo a blunder or rewind to a losing turning point. <strong>Restart Fight</strong> refills charges. In <strong>Trainer</strong>, configure 0 (Ironman), 1, 3, or ∞ in Settings; in <strong>The Crypt</strong> (Campaign), you start with 1 via the Ashen Hourglass relic and earn more from Side Crypt shards.</p>
           </li>
 
           <li class="help-item help-gold">
@@ -938,7 +989,7 @@
               <span class="help-tag" data-i18n="help.tagVitality">HP BAR</span>
               <span class="help-title" data-i18n="help.titleVitality">Vitality Bar → Position Health</span>
             </div>
-            <p class="help-desc" data-i18n-html="help.descVitalityHtml">Full when even or winning (glows ember-gold when ahead); drains as your position worsens. Staying at <strong>Vitality: Critical (2 turns)</strong> triggers <strong>BLED OUT</strong> — spend an Hourglass to <strong>Rewind</strong> to a turning point, or <strong>Restart Fight</strong>. In Standard mode, tap the bar to toggle the numeric engine score.</p>
+            <p class="help-desc" data-i18n-html="help.descVitalityHtml">Full when even or winning (glows ember-gold when ahead); drains as your position worsens. Staying at <strong>Vitality: Critical (2 turns)</strong> triggers <strong>BLED OUT</strong> — spend an Hourglass to <strong>Rewind</strong> to a turning point, or <strong>Restart Fight</strong>. In Trainer Standard mode, tap the bar to toggle the numeric engine score (The Crypt keeps a pure HP bar during live play).</p>
           </li>
 
           <li class="help-item help-gold">
@@ -1169,7 +1220,24 @@
     </div>
   </dialog>
 
-  <script type="module" src="app.js?v=107"></script>
+  <!-- Crypt Relic Loadout Modal (v3.3.2 — Hollow Knight Bench Layout) -->
+  <dialog id="loadoutModal" class="modal-dialog modal-dialog-wide loadout-dialog" aria-labelledby="loadoutModalHeading">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div class="modal-header-title-wrap">
+          <h2 id="loadoutModalHeading" data-i18n="crypt.loadoutTitle">Relic Loadout</h2>
+          <span class="modal-subtitle" data-i18n="crypt.loadoutModalSub">Tap below to equip · tap above to remove</span>
+        </div>
+        <button type="button" id="btnCloseLoadoutX" class="modal-close" aria-label="Close" data-i18n-aria="settings.closeAria">✕</button>
+      </div>
+      <div id="loadoutModalBody" class="modal-body loadout-modal-body"></div>
+      <div class="modal-footer loadout-modal-footer">
+        <button type="button" id="btnCloseLoadout" class="primary-btn" data-i18n="settings.done">Done</button>
+      </div>
+    </div>
+  </dialog>
+
+  <script type="module" src="app.js?v=115"></script>
 </body>
 
 </html>

@@ -13,8 +13,8 @@
 
 import { loc } from '../data/loc.js?v=1';
 import { RELICS, RELIC_ORDER, CURSED_SEAL_ORDER, getRelic, isCursedSeal } from '../data/relics.js?v=4';
-import { t, getLocale } from '../i18n.js?v=56';
-import { svgEl, appendHourglassIcon24 } from '../ui-helpers.js?v=3';
+import { t, getLocale } from '../i18n.js?v=64';
+import { svgEl, appendHourglassIcon24, bindDialogDismiss } from '../ui-helpers.js?v=3';
 
 export const RELIC_SLOT_COUNT = 3;
 export const FOCUS_CENSOR_TARGET_STREAK = 6;
@@ -29,9 +29,27 @@ export function hasEquippedRelic(loadout, relicId) {
 }
 
 /**
+ * Pure helper: compact equipped relics to the leftmost slots (`[A, B, null]`).
+ */
+export function compactEquippedRelics(loadout) {
+  const filled = [];
+  if (Array.isArray(loadout)) {
+    for (const id of loadout) {
+      if (typeof id === 'string' && id) {
+        filled.push(id);
+        if (filled.length >= RELIC_SLOT_COUNT) break;
+      }
+    }
+  }
+  while (filled.length < RELIC_SLOT_COUNT) filled.push(null);
+  return filled;
+}
+
+/**
  * Pure helper: normalize a 3-slot loadout against unlockedRelics, removing duplicates,
  * locked/unknown relic IDs, Cursed Seals (`category === 'cursed'` belongs strictly to
- * `equippedCursedSeal`), and enforcing at most one Omen-category Relic.
+ * `equippedCursedSeal`), enforcing at most one Omen-category Relic, and compacting
+ * equipped Relics into the leftmost slots.
  */
 export function normalizeEquippedRelics(equippedRelics, unlockedRelics = ['hourglass']) {
   const unlockedSet = new Set(Array.isArray(unlockedRelics) ? unlockedRelics : ['hourglass']);
@@ -56,18 +74,15 @@ export function normalizeEquippedRelics(equippedRelics, unlockedRelics = ['hourg
             out[omenSlotIdx] = raw;
           }
           seen.add(raw);
-          out.push(null);
           continue;
         }
-        omenSlotIdx = i;
+        omenSlotIdx = out.length;
       }
       seen.add(raw);
       out.push(raw);
-    } else {
-      out.push(null);
     }
   }
-  return out;
+  return compactEquippedRelics(out);
 }
 
 /**
@@ -253,7 +268,7 @@ export function toggleEquipRelic(equippedRelics, unlockedRelics, relicId) {
   if (existingIdx >= 0) {
     const next = [...current];
     next[existingIdx] = null;
-    return { changed: true, equippedRelics: next, reason: 'unequipped' };
+    return { changed: true, equippedRelics: compactEquippedRelics(next), reason: 'unequipped' };
   }
 
   // Omen Relics belong to one tiered line (Piece Omen <-> Three Omens): auto-swap in place
@@ -264,7 +279,7 @@ export function toggleEquipRelic(equippedRelics, unlockedRelics, relicId) {
     if (sameCategoryIdx >= 0) {
       const next = [...current];
       next[sameCategoryIdx] = relicId;
-      return { changed: true, equippedRelics: next, reason: 'swapped' };
+      return { changed: true, equippedRelics: compactEquippedRelics(next), reason: 'swapped' };
     }
   }
 
@@ -275,21 +290,19 @@ export function toggleEquipRelic(equippedRelics, unlockedRelics, relicId) {
 
   const next = [...current];
   next[emptyIdx] = relicId;
-  return { changed: true, equippedRelics: next, reason: 'equipped' };
+  return { changed: true, equippedRelics: compactEquippedRelics(next), reason: 'equipped' };
 }
 
 /**
- * Pure helper: clear a single slot index (0..2) in the 3-slot loadout.
+ * Pure helper: clear a single slot index (0..2) and shift remaining equipped Relics left.
  */
 export function unequipRelicSlot(equippedRelics, slotIndex) {
-  const next = Array.from({ length: RELIC_SLOT_COUNT }, (_, i) =>
-    Array.isArray(equippedRelics) && typeof equippedRelics[i] === 'string' ? equippedRelics[i] : null
-  );
+  const next = compactEquippedRelics(equippedRelics);
   if (!Number.isInteger(slotIndex) || slotIndex < 0 || slotIndex >= RELIC_SLOT_COUNT || !next[slotIndex]) {
     return { changed: false, equippedRelics: next };
   }
   next[slotIndex] = null;
-  return { changed: true, equippedRelics: next };
+  return { changed: true, equippedRelics: compactEquippedRelics(next) };
 }
 
 /**
@@ -529,58 +542,327 @@ function buildRelicTooltip(relic, { flaskMaxCharges, locale }) {
 }
 
 /**
- * Compact 3-slot Relic Loadout Bar + dedicated 1-slot Cursed Oath toggle (hidden until
- * a Cursed Seal is unlocked — zero spoilers) + collapsible Relic Vault tray.
+ * Slim single-row Relic Loadout Dock with inline Relic inspection popover,
+ * paired with a single-screen Hollow Knight charm-bench `<dialog id="loadoutModal">`:
+ *  - Top bar: 3 left-compacted Relic notches (+ Crimson Cursed Oath notch when unlocked).
+ *    Tapping any equipped notch immediately unequips it and shifts remaining relics left.
+ *  - Below: Remaining (unequipped) Relics + Cursed Seals. Tapping any available Relic
+ *    immediately jumps it into the leftmost free notch above (zero duplicate cards, zero sub-popups).
  */
 export class CryptLoadoutBar {
   constructor(containerEl, { onChangeLoadout, onChangeCursedSeal } = {}) {
     this.containerEl = containerEl;
     this.onChangeLoadout = onChangeLoadout || (() => {});
     this.onChangeCursedSeal = onChangeCursedSeal || (() => {});
-    this.trayOpen = false;
     this.campaignState = null;
+    this._modalBound = false;
+    this._dockDismissBound = false;
+    this._dockPopover = null; // null | { kind: 'relic', slotIndex: number, relicId: string } | { kind: 'cursed', sealId: string }
+  }
+
+  _getModalEls() {
+    if (typeof document === 'undefined') return {};
+    return {
+      dialog: document.getElementById('loadoutModal'),
+      body: document.getElementById('loadoutModalBody'),
+      btnCloseX: document.getElementById('btnCloseLoadoutX'),
+      btnClose: document.getElementById('btnCloseLoadout')
+    };
+  }
+
+  _ensureDockDismissBound() {
+    if (this._dockDismissBound || typeof document === 'undefined') return;
+    this._dockDismissBound = true;
+    document.addEventListener('pointerdown', (e) => {
+      if (!this._dockPopover) return;
+      if (this.containerEl && this.containerEl.contains(e.target)) return;
+      this.closeDockPopover();
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && this._dockPopover) {
+        this.closeDockPopover({ restoreFocus: true });
+      }
+    });
+  }
+
+  _ensureModalBound() {
+    if (this._modalBound) return;
+    const { dialog, btnCloseX, btnClose } = this._getModalEls();
+    if (!dialog) return;
+    this._modalBound = true;
+    const closeFn = () => this.closeModal();
+    btnCloseX?.addEventListener('click', closeFn);
+    btnClose?.addEventListener('click', closeFn);
+    bindDialogDismiss(dialog, closeFn);
+  }
+
+  closeDockPopover({ restoreFocus = false } = {}) {
+    if (!this._dockPopover) return;
+    const prev = this._dockPopover;
+    this._dockPopover = null;
+    const pop = this.containerEl?.querySelector('#cryptDockRelicPopover');
+    if (pop) pop.remove();
+    this._syncDockExpandedAttrs();
+    if (restoreFocus && this.containerEl) {
+      const sel = prev.kind === 'cursed'
+        ? '.crypt-cursed-dock-chip'
+        : `.crypt-relic-slot[data-slot-index="${prev.slotIndex}"]`;
+      this.containerEl.querySelector(sel)?.focus();
+    }
+  }
+
+  _syncDockExpandedAttrs() {
+    if (!this.containerEl) return;
+    for (const btn of this.containerEl.querySelectorAll('.crypt-relic-slot[aria-expanded]')) {
+      const isCursed = btn.classList.contains('crypt-cursed-dock-chip');
+      const expanded = Boolean(
+        this._dockPopover && (
+          (isCursed && this._dockPopover.kind === 'cursed') ||
+          (!isCursed && this._dockPopover.kind === 'relic' && String(this._dockPopover.slotIndex) === btn.dataset.slotIndex)
+        )
+      );
+      btn.setAttribute('aria-expanded', String(expanded));
+    }
+  }
+
+  _toggleDockPopover(nextState) {
+    const same = this._dockPopover &&
+      this._dockPopover.kind === nextState.kind &&
+      (nextState.kind === 'cursed' || this._dockPopover.slotIndex === nextState.slotIndex);
+    if (same) {
+      this.closeDockPopover();
+      return;
+    }
+    this._dockPopover = nextState;
+    this._renderDockPopover();
+    this._syncDockExpandedAttrs();
+  }
+
+  _renderDockPopover() {
+    if (!this.containerEl) return;
+    const existing = this.containerEl.querySelector('#cryptDockRelicPopover');
+    if (existing) existing.remove();
+    if (!this._dockPopover) return;
+
+    const {
+      locale,
+      unlockedRelics,
+      equipped,
+      equippedSeal,
+      flaskMaxCharges
+    } = this._getLoadoutModel();
+
+    let item = null;
+    let isCursed = false;
+    let isSuppressed = false;
+    let slotIndex = null;
+
+    if (this._dockPopover.kind === 'cursed') {
+      if (!equippedSeal) {
+        this._dockPopover = null;
+        return;
+      }
+      item = getRelic(equippedSeal);
+      isCursed = true;
+    } else {
+      slotIndex = this._dockPopover.slotIndex;
+      const relicId = equipped[slotIndex];
+      if (!relicId) {
+        this._dockPopover = null;
+        return;
+      }
+      item = getRelic(relicId);
+      isSuppressed = Boolean(item && isRelicSuppressedByCursedSeal(item.id, equippedSeal));
+    }
+
+    if (!item) {
+      this._dockPopover = null;
+      return;
+    }
+
+    const pop = document.createElement('div');
+    pop.id = 'cryptDockRelicPopover';
+    pop.className = [
+      'boss-style-popover',
+      'crypt-dock-popover',
+      isCursed ? 'is-cursed' : ''
+    ].filter(Boolean).join(' ');
+    pop.setAttribute('role', 'dialog');
+    pop.setAttribute('aria-labelledby', 'cryptDockPopoverName');
+
+    const head = document.createElement('div');
+    head.className = 'bsp-head';
+
+    const titleRow = document.createElement('div');
+    titleRow.className = 'brp-title-row';
+
+    const iconWrap = document.createElement('span');
+    iconWrap.className = `brp-icon relic-cat--${item.category} relic-id--${item.id}`;
+    iconWrap.setAttribute('aria-hidden', 'true');
+    iconWrap.append(createRelicIconSvg(item.icon));
+
+    const summary = document.createElement('div');
+    summary.className = 'bsp-active-summary';
+
+    const kicker = document.createElement('span');
+    kicker.className = 'bsp-kicker';
+    kicker.textContent = isCursed ? t('crypt.dropKindCursedSeal') : t('crypt.dropKindRelic');
+
+    const nameEl = document.createElement('span');
+    nameEl.id = 'cryptDockPopoverName';
+    nameEl.className = 'bsp-boss-full';
+    nameEl.textContent = item.id === 'hourglass'
+      ? `${loc(item.name, locale)} ×${flaskMaxCharges}`
+      : loc(item.name, locale);
+
+    summary.append(kicker, nameEl);
+    titleRow.append(iconWrap, summary);
+
+    const closeBtn = document.createElement('button');
+    closeBtn.type = 'button';
+    closeBtn.className = 'bsp-close';
+    closeBtn.setAttribute('aria-label', t('crypt.dockCloseAria'));
+    closeBtn.textContent = '✕';
+    closeBtn.addEventListener('click', () => this.closeDockPopover({ restoreFocus: true }));
+
+    head.append(titleRow, closeBtn);
+    pop.append(head);
+
+    const descEl = document.createElement('p');
+    descEl.className = 'brp-desc';
+    descEl.textContent = loc(item.desc, locale);
+    pop.append(descEl);
+
+    if (isCursed) {
+      const statusEl = document.createElement('p');
+      statusEl.className = 'brp-status';
+      statusEl.textContent = t('crypt.battleRelicStatusCursed');
+      pop.append(statusEl);
+    } else if (isSuppressed) {
+      const statusEl = document.createElement('p');
+      statusEl.className = 'brp-status is-spent';
+      statusEl.textContent = t('crypt.cursedSuppressedHint');
+      pop.append(statusEl);
+    } else if (item.id === 'hourglass') {
+      const statusEl = document.createElement('p');
+      statusEl.className = 'brp-status';
+      statusEl.textContent = t('crypt.dockHourglassCap', { cap: flaskMaxCharges });
+      pop.append(statusEl);
+    }
+
+    const foot = document.createElement('div');
+    foot.className = 'crypt-dock-popover-foot';
+
+    const openBtn = document.createElement('button');
+    openBtn.type = 'button';
+    openBtn.className = 'ghost-btn crypt-dock-pop-btn';
+    openBtn.dataset.dockAction = 'loadout';
+    openBtn.textContent = t('crypt.dockLoadoutBtn');
+    openBtn.addEventListener('click', () => {
+      this.closeDockPopover();
+      this.openModal();
+    });
+
+    const removeBtn = document.createElement('button');
+    removeBtn.type = 'button';
+    removeBtn.className = 'ghost-btn ghost-danger crypt-dock-pop-btn';
+    removeBtn.dataset.dockAction = isCursed ? 'unbind-cursed' : 'unequip';
+    removeBtn.textContent = isCursed ? t('crypt.dockUnbindBtn') : t('crypt.dockUnequipBtn');
+    removeBtn.addEventListener('click', () => {
+      this.closeDockPopover();
+      if (isCursed) {
+        const res = toggleEquipCursedSeal(equippedSeal, unlockedRelics, null);
+        if (res.changed) this.onChangeCursedSeal(res.equippedCursedSeal);
+      } else {
+        const res = unequipRelicSlot(equipped, slotIndex);
+        if (res.changed) this.onChangeLoadout(res.equippedRelics);
+      }
+    });
+
+    foot.append(openBtn, removeBtn);
+    pop.append(foot);
+
+    this.containerEl.append(pop);
+  }
+
+  openModal() {
+    const { dialog } = this._getModalEls();
+    if (!dialog) return;
+    this.closeDockPopover();
+    this._ensureModalBound();
+    this._renderModalBody();
+    if (!dialog.open && typeof dialog.showModal === 'function') {
+      dialog.showModal();
+    }
+  }
+
+  closeModal() {
+    this.closeDockPopover();
+    const { dialog } = this._getModalEls();
+    if (dialog?.open && typeof dialog.close === 'function') {
+      dialog.close();
+    }
   }
 
   setTrayOpen(open) {
-    this.trayOpen = Boolean(open);
-    if (this.campaignState) {
-      this.render(this.campaignState);
+    if (open) {
+      this.openModal();
+    } else {
+      this.closeModal();
     }
+  }
+
+  _getLoadoutModel() {
+    const state = this.campaignState || {};
+    const locale = getLocale();
+    const unlockedRelics = Array.isArray(state.unlockedRelics)
+      ? state.unlockedRelics
+      : ['hourglass'];
+    const unlockedSet = new Set(unlockedRelics);
+    const equipped = normalizeEquippedRelics(state.equippedRelics, unlockedRelics);
+    const equippedSeal = normalizeEquippedCursedSeal(state.equippedCursedSeal, unlockedRelics);
+    const unlockedSeals = CURSED_SEAL_ORDER.filter((id) => unlockedSet.has(id));
+    const acquiredRelicIds = RELIC_ORDER.filter(
+      (id) => unlockedSet.has(id) && RELICS[id]?.category !== 'cursed'
+    );
+    const hasUnequippedRelics = acquiredRelicIds.some((id) => !equipped.includes(id));
+    const flaskMaxCharges = Math.max(1, Number(state.flaskMaxCharges) || 1);
+    return {
+      locale,
+      unlockedRelics,
+      equipped,
+      equippedSeal,
+      unlockedSeals,
+      acquiredRelicIds,
+      hasUnequippedRelics,
+      flaskMaxCharges
+    };
   }
 
   render(campaignState) {
     if (!this.containerEl) return;
     this.campaignState = campaignState || {};
-    const locale = getLocale();
-    const unlockedRelics = Array.isArray(this.campaignState.unlockedRelics)
-      ? this.campaignState.unlockedRelics
-      : ['hourglass'];
-    const unlockedSet = new Set(unlockedRelics);
-    const equipped = normalizeEquippedRelics(this.campaignState.equippedRelics, unlockedRelics);
-    const equippedSeal = normalizeEquippedCursedSeal(this.campaignState.equippedCursedSeal, unlockedRelics);
-    const unlockedSeals = CURSED_SEAL_ORDER.filter((id) => unlockedSet.has(id));
-    const flaskMaxCharges = Math.max(1, Number(this.campaignState.flaskMaxCharges) || 1);
+    this._ensureDockDismissBound();
+    this._ensureModalBound();
+
+    const {
+      locale,
+      equipped,
+      equippedSeal,
+      acquiredRelicIds,
+      hasUnequippedRelics,
+      flaskMaxCharges
+    } = this._getLoadoutModel();
 
     this.containerEl.replaceChildren();
-    this.containerEl.classList.toggle('is-tray-open', this.trayOpen);
     this.containerEl.classList.toggle('has-cursed-active', Boolean(equippedSeal));
 
-    // Top compact bar row
-    const barRow = document.createElement('div');
-    barRow.className = 'crypt-loadout-row';
+    // Slim single-row dock: 3 left-compacted icon chips (+ active Cursed Oath icon chip) + Loadout (N) button
+    const dockRow = document.createElement('div');
+    dockRow.className = 'crypt-loadout-dock';
 
-    // Left: Label (no guilt-tripping warning badge; Pure pip description covers the rule)
-    const headCol = document.createElement('div');
-    headCol.className = 'crypt-loadout-head';
-
-    const titleEl = document.createElement('span');
-    titleEl.className = 'crypt-loadout-title';
-    titleEl.textContent = t('crypt.loadoutTitle');
-    headCol.append(titleEl);
-
-    // Middle: 3 interactive Relic Slots
     const slotsWrap = document.createElement('div');
-    slotsWrap.className = 'crypt-loadout-slots';
+    slotsWrap.className = 'crypt-loadout-dock-slots';
     slotsWrap.setAttribute('role', 'group');
     slotsWrap.setAttribute('aria-label', t('crypt.loadoutSlotsAria'));
 
@@ -589,288 +871,481 @@ export class CryptLoadoutBar {
       const relic = relicId ? getRelic(relicId) : null;
       const isSuppressed = Boolean(relic && isRelicSuppressedByCursedSeal(relic.id, equippedSeal));
 
-      const slotBtn = document.createElement('button');
-      slotBtn.type = 'button';
-      slotBtn.className = [
-        'crypt-relic-slot',
-        relic ? `is-filled relic-cat--${relic.category} relic-id--${relic.id}` : 'is-empty',
-        isSuppressed ? 'is-cursed-suppressed' : ''
-      ].filter(Boolean).join(' ');
-      slotBtn.dataset.slotIndex = String(i);
       if (relic) {
-        slotBtn.dataset.relicId = relic.id;
+        const chip = document.createElement('button');
+        chip.type = 'button';
+        chip.className = [
+          'crypt-relic-slot',
+          'is-filled',
+          `relic-cat--${relic.category}`,
+          `relic-id--${relic.id}`,
+          isSuppressed ? 'is-cursed-suppressed' : ''
+        ].filter(Boolean).join(' ');
+        chip.dataset.slotIndex = String(i);
+        chip.dataset.relicId = relic.id;
+        chip.setAttribute('aria-haspopup', 'dialog');
+        chip.setAttribute('aria-expanded', 'false');
+        const baseTip = buildRelicTooltip(relic, { flaskMaxCharges, locale });
+        chip.title = isSuppressed
+          ? `${baseTip} · ${t('crypt.cursedSuppressedHint')}`
+          : baseTip;
+        chip.setAttribute('aria-label', t('crypt.loadoutSlotInspectAria', { name: loc(relic.name, locale) }));
+
+        const iconBox = document.createElement('span');
+        iconBox.className = 'crypt-relic-slot-icon';
+        iconBox.append(createRelicIconSvg(relic.icon));
+        chip.append(iconBox);
+
+        if (relic.id === 'hourglass') {
+          const badge = document.createElement('span');
+          badge.className = 'crypt-relic-slot-badge';
+          badge.textContent = `×${flaskMaxCharges}`;
+          chip.append(badge);
+        }
+
+        chip.addEventListener('click', (e) => {
+          e.stopPropagation();
+          this._toggleDockPopover({ kind: 'relic', slotIndex: i, relicId: relic.id });
+        });
+        slotsWrap.append(chip);
+      } else if (hasUnequippedRelics) {
+        const chip = document.createElement('button');
+        chip.type = 'button';
+        chip.className = 'crypt-relic-slot is-empty';
+        chip.dataset.slotIndex = String(i);
+        chip.title = t('crypt.loadoutSlotEmptyHint');
+        chip.setAttribute('aria-label', t('crypt.loadoutOpenSlotAria'));
+
+        const iconBox = document.createElement('span');
+        iconBox.className = 'crypt-relic-slot-icon';
+        iconBox.append(createRelicIconSvg('empty'));
+        chip.append(iconBox);
+
+        chip.addEventListener('click', () => this.openModal());
+        slotsWrap.append(chip);
+      } else {
+        const inert = document.createElement('span');
+        inert.className = 'crypt-relic-slot is-empty is-inert';
+        inert.dataset.slotIndex = String(i);
+        inert.setAttribute('aria-hidden', 'true');
+        inert.title = t('crypt.loadoutEmptyInert');
+
+        const iconBox = document.createElement('span');
+        iconBox.className = 'crypt-relic-slot-icon';
+        iconBox.append(createRelicIconSvg('empty'));
+        inert.append(iconBox);
+        slotsWrap.append(inert);
       }
-      const baseTip = relic
-        ? `${buildRelicTooltip(relic, { flaskMaxCharges, locale })} · ${t('crypt.loadoutClickUnequip')}`
-        : t('crypt.loadoutSlotEmptyHint');
-      slotBtn.title = isSuppressed
-        ? `${baseTip} · ${t('crypt.cursedSuppressedHint')}`
-        : baseTip;
+    }
 
-      const iconBox = document.createElement('span');
-      iconBox.className = 'crypt-relic-slot-icon';
-      iconBox.append(createRelicIconSvg(relic ? relic.icon : 'empty'));
+    // Active Cursed Oath icon chip in dock (shown ONLY when a Cursed Oath is actively bound)
+    if (equippedSeal) {
+      const activeSealObj = getRelic(equippedSeal);
+      if (activeSealObj) {
+        const cursedChip = document.createElement('button');
+        cursedChip.type = 'button';
+        cursedChip.className = `crypt-relic-slot crypt-cursed-dock-chip is-active relic-id--${activeSealObj.id}`;
+        cursedChip.dataset.cursedSeal = activeSealObj.id;
+        cursedChip.setAttribute('aria-haspopup', 'dialog');
+        cursedChip.setAttribute('aria-expanded', 'false');
+        cursedChip.title = `${loc(activeSealObj.name, locale)} — ${loc(activeSealObj.desc, locale)}`;
+        cursedChip.setAttribute('aria-label', t('crypt.cursedDockAria', { name: loc(activeSealObj.name, locale) }));
 
-      const textCol = document.createElement('span');
-      textCol.className = 'crypt-relic-slot-text';
-      const nameSpan = document.createElement('span');
-      nameSpan.className = 'crypt-relic-slot-name';
-      nameSpan.textContent = relic
-        ? (relic.id === 'hourglass' ? `${loc(relic.name, locale)} ×${flaskMaxCharges}` : loc(relic.name, locale))
-        : t('crypt.loadoutEmptySlot', { n: i + 1 });
-      textCol.append(nameSpan);
+        const iconBox = document.createElement('span');
+        iconBox.className = 'crypt-relic-slot-icon';
+        iconBox.append(createRelicIconSvg(activeSealObj.icon));
+        cursedChip.append(iconBox);
 
-      slotBtn.append(iconBox, textCol);
+        cursedChip.addEventListener('click', (e) => {
+          e.stopPropagation();
+          this._toggleDockPopover({ kind: 'cursed', sealId: activeSealObj.id });
+        });
+        slotsWrap.append(cursedChip);
+      }
+    }
+
+    const openBtn = document.createElement('button');
+    openBtn.type = 'button';
+    openBtn.id = 'btnCryptToggleRelics';
+    openBtn.className = 'ghost-btn crypt-loadout-toggle';
+    openBtn.setAttribute('aria-haspopup', 'dialog');
+    openBtn.setAttribute('aria-controls', 'loadoutModal');
+    openBtn.textContent = t('crypt.loadoutOpenVault', { count: acquiredRelicIds.length });
+    openBtn.addEventListener('click', () => this.openModal());
+
+    dockRow.append(slotsWrap, openBtn);
+    this.containerEl.append(dockRow);
+
+    if (this._dockPopover) {
+      this._renderDockPopover();
+      this._syncDockExpandedAttrs();
+    }
+
+    // Keep open modal synchronized live after equip/unequip/locale changes
+    const { dialog } = this._getModalEls();
+    if (dialog?.open) {
+      this._renderModalBody();
+    }
+  }
+
+  _renderModalBody() {
+    const { body, btnClose } = this._getModalEls();
+    if (!body) return;
+    const {
+      locale,
+      unlockedRelics,
+      equipped,
+      equippedSeal,
+      unlockedSeals,
+      acquiredRelicIds,
+      flaskMaxCharges
+    } = this._getLoadoutModel();
+
+    // Preserve keyboard focus across live re-renders inside #loadoutModalBody
+    let focusHint = null;
+    const activeEl = typeof document !== 'undefined' ? document.activeElement : null;
+    if (activeEl && body.contains(activeEl)) {
+      if (activeEl.id === 'btnCryptCursedToggle') {
+        focusHint = { kind: 'cursed-notch', sealId: activeEl.dataset.cursedSeal || null };
+      } else if (activeEl.classList.contains('crypt-bench-notch')) {
+        focusHint = {
+          kind: 'notch',
+          slotIndex: Number(activeEl.dataset.slotIndex),
+          relicId: activeEl.dataset.relicId || null
+        };
+      } else if (activeEl.dataset.relicId) {
+        focusHint = { kind: 'avail-relic', relicId: activeEl.dataset.relicId };
+      } else if (activeEl.dataset.cursedSealId) {
+        focusHint = { kind: 'avail-cursed', sealId: activeEl.dataset.cursedSealId };
+      }
+    }
+
+    body.replaceChildren();
+
+    const equippedCount = equipped.filter(Boolean).length;
+    const hasCursedUnlocked = unlockedSeals.length > 0;
+    const activeSealObj = equippedSeal ? getRelic(equippedSeal) : null;
+
+    // 1. Top Equipped Bar (Hollow Knight bench: 3 left-compacted Relic notches + optional Crimson Cursed notch)
+    //    Clicking any filled notch immediately deselects it and shifts remaining Relics left.
+    const topSec = document.createElement('section');
+    topSec.className = 'crypt-modal-section crypt-bench-equipped-sec';
+
+    const topHeading = document.createElement('h3');
+    topHeading.className = 'crypt-modal-section-title';
+    topHeading.textContent = t('crypt.loadoutSlotsCount', {
+      equipped: equippedCount,
+      total: RELIC_SLOT_COUNT
+    });
+    topSec.append(topHeading);
+
+    const notchRow = document.createElement('div');
+    notchRow.className = `crypt-bench-notches${hasCursedUnlocked ? ' has-cursed-notch' : ''}`;
+    notchRow.setAttribute('role', 'group');
+    notchRow.setAttribute('aria-label', t('crypt.loadoutSlotsAria'));
+
+    for (let i = 0; i < RELIC_SLOT_COUNT; i++) {
+      const relicId = equipped[i];
+      const relic = relicId ? getRelic(relicId) : null;
+      const isSuppressed = Boolean(relic && isRelicSuppressedByCursedSeal(relic.id, equippedSeal));
 
       if (relic) {
-        const clearMark = document.createElement('span');
-        clearMark.className = 'crypt-relic-slot-clear';
-        clearMark.setAttribute('aria-hidden', 'true');
-        clearMark.textContent = '×';
-        slotBtn.append(clearMark);
-        slotBtn.setAttribute('aria-label', t('crypt.loadoutUnequipAria', { name: loc(relic.name, locale) }));
-        slotBtn.addEventListener('click', () => {
+        const notch = document.createElement('button');
+        notch.type = 'button';
+        notch.className = [
+          'crypt-bench-notch',
+          'is-filled',
+          `relic-cat--${relic.category}`,
+          `relic-id--${relic.id}`,
+          isSuppressed ? 'is-cursed-suppressed' : ''
+        ].filter(Boolean).join(' ');
+        notch.dataset.slotIndex = String(i);
+        notch.dataset.relicId = relic.id;
+        const baseTip = `${buildRelicTooltip(relic, { flaskMaxCharges, locale })} · ${t('crypt.loadoutClickUnequip')}`;
+        notch.title = isSuppressed ? `${baseTip} · ${t('crypt.cursedSuppressedHint')}` : baseTip;
+        notch.setAttribute('aria-label', t('crypt.loadoutUnequipAria', { name: loc(relic.name, locale) }));
+
+        const clearX = document.createElement('span');
+        clearX.className = 'crypt-bench-notch-x';
+        clearX.setAttribute('aria-hidden', 'true');
+        clearX.textContent = '×';
+
+        const iconBox = document.createElement('span');
+        iconBox.className = 'crypt-bench-notch-icon';
+        iconBox.append(createRelicIconSvg(relic.icon));
+
+        const nameEl = document.createElement('span');
+        nameEl.className = 'crypt-bench-notch-name';
+        nameEl.textContent = relic.id === 'hourglass'
+          ? `${loc(relic.name, locale)} ×${flaskMaxCharges}`
+          : loc(relic.name, locale);
+
+        notch.append(clearX, iconBox, nameEl);
+        notch.addEventListener('click', () => {
           const res = unequipRelicSlot(equipped, i);
           if (res.changed) {
             this.onChangeLoadout(res.equippedRelics);
           }
         });
+        notchRow.append(notch);
       } else {
-        slotBtn.setAttribute('aria-label', t('crypt.loadoutOpenSlotAria', { n: i + 1 }));
-        slotBtn.addEventListener('click', () => {
-          this.setTrayOpen(true);
-        });
-      }
+        const emptyNotch = document.createElement('div');
+        emptyNotch.className = 'crypt-bench-notch is-empty';
+        emptyNotch.dataset.slotIndex = String(i);
+        emptyNotch.setAttribute('aria-hidden', 'true');
 
-      slotsWrap.append(slotBtn);
+        const iconBox = document.createElement('span');
+        iconBox.className = 'crypt-bench-notch-icon';
+        iconBox.append(createRelicIconSvg('empty'));
+
+        emptyNotch.append(iconBox);
+        notchRow.append(emptyNotch);
+      }
     }
 
-    // Dedicated 1-slot Cursed Oath Toggle beside the 3 Relic slots (hidden until unlocked — zero spoilers)
-    let cursedSlotBtn = null;
-    if (unlockedSeals.length > 0) {
-      const activeSealObj = equippedSeal ? getRelic(equippedSeal) : null;
-      cursedSlotBtn = document.createElement('button');
-      cursedSlotBtn.type = 'button';
-      cursedSlotBtn.id = 'btnCryptCursedToggle';
-      cursedSlotBtn.className = [
-        'crypt-cursed-slot',
-        activeSealObj ? `is-active relic-id--${activeSealObj.id}` : 'is-inactive'
-      ].join(' ');
-      cursedSlotBtn.setAttribute('aria-pressed', String(Boolean(activeSealObj)));
+    // Dedicated Crimson Cursed Oath Notch on the right of the top bench bar (hidden until unlocked)
+    if (hasCursedUnlocked) {
+      const divider = document.createElement('span');
+      divider.className = 'crypt-bench-divider';
+      divider.setAttribute('aria-hidden', 'true');
+      notchRow.append(divider);
+
       if (activeSealObj) {
-        cursedSlotBtn.dataset.cursedSeal = activeSealObj.id;
-      }
+        const cursedNotch = document.createElement('button');
+        cursedNotch.type = 'button';
+        cursedNotch.id = 'btnCryptCursedToggle';
+        cursedNotch.className = `crypt-bench-notch crypt-bench-cursed-notch is-filled is-active relic-id--${activeSealObj.id}`;
+        cursedNotch.dataset.cursedSeal = activeSealObj.id;
+        cursedNotch.title = `${loc(activeSealObj.name, locale)} — ${loc(activeSealObj.desc, locale)} · ${t('crypt.cursedClickUnbind')}`;
+        cursedNotch.setAttribute('aria-label', t('crypt.cursedActiveAria', { name: loc(activeSealObj.name, locale) }));
 
-      const iconWrap = document.createElement('span');
-      iconWrap.className = 'crypt-relic-slot-icon';
-      iconWrap.append(createRelicIconSvg(activeSealObj ? activeSealObj.icon : 'empty'));
+        const clearX = document.createElement('span');
+        clearX.className = 'crypt-bench-notch-x';
+        clearX.setAttribute('aria-hidden', 'true');
+        clearX.textContent = '×';
 
-      const txt = document.createElement('span');
-      txt.className = 'crypt-relic-slot-text';
-      const kicker = document.createElement('span');
-      kicker.className = 'crypt-cursed-slot-kicker';
-      kicker.textContent = t('crypt.cursedSlotLabel');
-      const val = document.createElement('span');
-      val.className = 'crypt-relic-slot-name';
-      val.textContent = activeSealObj ? loc(activeSealObj.name, locale) : t('crypt.cursedSlotOff');
-      txt.append(kicker, val);
+        const iconBox = document.createElement('span');
+        iconBox.className = 'crypt-bench-notch-icon';
+        iconBox.append(createRelicIconSvg(activeSealObj.icon));
 
-      cursedSlotBtn.append(iconWrap, txt);
-      if (activeSealObj) {
-        const clearMark = document.createElement('span');
-        clearMark.className = 'crypt-relic-slot-clear';
-        clearMark.setAttribute('aria-hidden', 'true');
-        clearMark.textContent = '×';
-        cursedSlotBtn.append(clearMark);
-        cursedSlotBtn.title = `${loc(activeSealObj.name, locale)} — ${loc(activeSealObj.desc, locale)} · ${t('crypt.cursedClickUnbind')}`;
-        cursedSlotBtn.setAttribute('aria-label', t('crypt.cursedActiveAria', { name: loc(activeSealObj.name, locale) }));
-        cursedSlotBtn.addEventListener('click', () => {
+        const nameEl = document.createElement('span');
+        nameEl.className = 'crypt-bench-notch-name';
+        nameEl.textContent = loc(activeSealObj.name, locale);
+
+        cursedNotch.append(clearX, iconBox, nameEl);
+        cursedNotch.addEventListener('click', () => {
           const res = toggleEquipCursedSeal(equippedSeal, unlockedRelics, null);
           if (res.changed) this.onChangeCursedSeal(res.equippedCursedSeal);
         });
+        notchRow.append(cursedNotch);
       } else {
-        cursedSlotBtn.title = t('crypt.cursedSlotHint');
-        cursedSlotBtn.setAttribute('aria-label', t('crypt.cursedToggleAria'));
-        cursedSlotBtn.addEventListener('click', () => {
-          this.setTrayOpen(true);
-        });
+        const emptyCursed = document.createElement('div');
+        emptyCursed.id = 'btnCryptCursedToggle';
+        emptyCursed.className = 'crypt-bench-notch crypt-bench-cursed-notch is-empty';
+        emptyCursed.setAttribute('aria-hidden', 'true');
+
+        const iconBox = document.createElement('span');
+        iconBox.className = 'crypt-bench-notch-icon';
+        iconBox.append(createRelicIconSvg('empty'));
+
+        const labelEl = document.createElement('span');
+        labelEl.className = 'crypt-bench-notch-name';
+        labelEl.textContent = t('crypt.cursedSlotLabel');
+
+        emptyCursed.append(iconBox, labelEl);
+        notchRow.append(emptyCursed);
       }
     }
 
-    // Right: Toggle Relic Vault / Tray button (never spoils total unacquired Relic count)
-    const acquiredRelicIds = RELIC_ORDER.filter(
-      (id) => unlockedSet.has(id) && RELICS[id]?.category !== 'cursed'
-    );
-    const toggleBtn = document.createElement('button');
-    toggleBtn.type = 'button';
-    toggleBtn.id = 'btnCryptToggleRelics';
-    toggleBtn.className = `ghost-btn crypt-loadout-toggle${this.trayOpen ? ' is-open' : ''}`;
-    toggleBtn.setAttribute('aria-expanded', String(this.trayOpen));
-    toggleBtn.textContent = this.trayOpen
-      ? t('crypt.loadoutHideVault')
-      : t('crypt.loadoutOpenVault', { count: acquiredRelicIds.length });
-    toggleBtn.addEventListener('click', () => {
-      this.setTrayOpen(!this.trayOpen);
-    });
+    topSec.append(notchRow);
+    body.append(topSec);
 
-    if (cursedSlotBtn) {
-      barRow.append(headCol, slotsWrap, cursedSlotBtn, toggleBtn);
-    } else {
-      barRow.append(headCol, slotsWrap, toggleBtn);
-    }
-    this.containerEl.append(barRow);
+    // 2. Remaining (Unequipped) Relics — clicking equips into the leftmost free upper notch
+    const availableSec = document.createElement('section');
+    availableSec.className = 'crypt-modal-section';
 
-    // Collapsible Relic Vault Tray — shows ONLY acquired regular Relics (+ unlocked Cursed Seals separately)
-    if (this.trayOpen) {
-      const tray = document.createElement('div');
-      tray.className = 'crypt-loadout-tray';
-      tray.id = 'cryptLoadoutTray';
-      tray.setAttribute('role', 'region');
-      tray.setAttribute('aria-label', t('crypt.loadoutVaultAria'));
+    const availHeading = document.createElement('h3');
+    availHeading.className = 'crypt-modal-section-title';
+    availHeading.textContent = t('crypt.loadoutAvailableLabel');
+    availableSec.append(availHeading);
 
-      const fullSlots = equipped.every(Boolean);
-      const hasEquippedOmen = equipped.some((id) => id && RELICS[id]?.category === 'omen');
+    const availList = document.createElement('div');
+    availList.id = 'cryptLoadoutTray';
+    availList.className = 'crypt-bench-list';
+    availList.setAttribute('role', 'region');
+    availList.setAttribute('aria-label', t('crypt.loadoutVaultAria'));
 
-      for (const relicId of acquiredRelicIds) {
-        const relic = getRelic(relicId);
-        if (!relic) continue;
-        const isEquipped = equipped.includes(relicId);
-        const isSuppressed = isRelicSuppressedByCursedSeal(relicId, equippedSeal);
-        const canSwapOmen = relic.category === 'omen' && hasEquippedOmen;
-        const isFullBlocked = !isEquipped && fullSlots && !canSwapOmen;
+    const availableIds = acquiredRelicIds.filter((id) => !equipped.includes(id));
+    const slotsFull = equippedCount >= RELIC_SLOT_COUNT;
+    const equippedOmenId = equipped.find((id) => id && RELICS[id]?.category === 'omen') || null;
+    const equippedOmenRelic = equippedOmenId ? getRelic(equippedOmenId) : null;
 
-        const card = document.createElement('button');
-        card.type = 'button';
-        card.className = [
-          'crypt-relic-card',
-          `relic-cat--${relic.category}`,
-          `relic-id--${relic.id}`,
-          'is-unlocked',
-          isEquipped ? 'is-equipped' : '',
-          isFullBlocked ? 'is-slots-full' : '',
-          isSuppressed ? 'is-cursed-suppressed' : ''
-        ].filter(Boolean).join(' ');
-        card.dataset.relicId = relicId;
-        card.disabled = isFullBlocked;
-        card.setAttribute('aria-pressed', String(isEquipped));
-        const cardTip = buildRelicTooltip(relic, { flaskMaxCharges, locale });
-        card.title = isSuppressed ? `${cardTip} · ${t('crypt.cursedSuppressedHint')}` : cardTip;
+    for (const relicId of availableIds) {
+      const relic = getRelic(relicId);
+      if (!relic) continue;
+      const isSuppressed = isRelicSuppressedByCursedSeal(relicId, equippedSeal);
+      const isOmenSwap = Boolean(relic.category === 'omen' && equippedOmenRelic);
+      const isDisabled = slotsFull && !isOmenSwap;
 
-        const top = document.createElement('div');
-        top.className = 'crypt-relic-card-top';
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = [
+        'crypt-bench-item',
+        `relic-cat--${relic.category}`,
+        `relic-id--${relic.id}`,
+        isOmenSwap ? 'is-omen-swap' : '',
+        isDisabled ? 'is-slots-full' : '',
+        isSuppressed ? 'is-cursed-suppressed' : ''
+      ].filter(Boolean).join(' ');
+      btn.dataset.relicId = relicId;
+      btn.disabled = isDisabled;
 
-        const iconWrap = document.createElement('span');
-        iconWrap.className = 'crypt-relic-card-icon';
-        iconWrap.append(createRelicIconSvg(relic.icon));
+      const iconWrap = document.createElement('span');
+      iconWrap.className = 'crypt-relic-card-icon';
+      iconWrap.append(createRelicIconSvg(relic.icon));
 
-        const titleWrap = document.createElement('div');
-        titleWrap.className = 'crypt-relic-card-titles';
-        const rName = document.createElement('strong');
-        rName.className = 'crypt-relic-card-name';
-        rName.textContent = relic.id === 'hourglass'
-          ? `${loc(relic.name, locale)} ×${flaskMaxCharges}`
-          : loc(relic.name, locale);
-        titleWrap.append(rName);
+      const copy = document.createElement('span');
+      copy.className = 'crypt-bench-item-copy';
 
-        const statePill = document.createElement('span');
-        statePill.className = `crypt-relic-card-state${isSuppressed ? ' is-suppressed' : isEquipped ? ' is-equipped' : ' is-ready'}`;
-        statePill.textContent = isSuppressed
-          ? t('crypt.cursedSuppressedTag')
-          : isEquipped
-            ? t('crypt.loadoutEquipped')
-            : (isFullBlocked ? t('crypt.loadoutSlotsFull') : t('crypt.loadoutEquip'));
+      const top = document.createElement('span');
+      top.className = 'crypt-bench-item-top';
 
-        top.append(iconWrap, titleWrap, statePill);
+      const nameEl = document.createElement('strong');
+      nameEl.className = 'crypt-relic-card-name';
+      nameEl.textContent = relic.id === 'hourglass'
+        ? `${loc(relic.name, locale)} ×${flaskMaxCharges}`
+        : loc(relic.name, locale);
+      top.append(nameEl);
 
-        const descEl = document.createElement('p');
-        descEl.className = 'crypt-relic-card-desc';
-        descEl.textContent = loc(relic.shortDesc, locale);
-
-        card.append(top, descEl);
-
-        card.addEventListener('click', () => {
-          const res = toggleEquipRelic(equipped, unlockedRelics, relicId);
-          if (res.changed) {
-            this.onChangeLoadout(res.equippedRelics);
-          }
-        });
-
-        tray.append(card);
+      if (isSuppressed) {
+        const pill = document.createElement('span');
+        pill.className = 'crypt-relic-card-state is-suppressed';
+        pill.textContent = t('crypt.cursedSuppressedTag');
+        top.append(pill);
+      } else if (isOmenSwap) {
+        const pill = document.createElement('span');
+        pill.className = 'crypt-relic-card-state is-omen-replace';
+        pill.textContent = `⇄ ${loc(equippedOmenRelic.name, locale)}`;
+        top.append(pill);
       }
 
-      this.containerEl.append(tray);
+      const descEl = document.createElement('span');
+      descEl.className = 'crypt-relic-card-desc';
+      descEl.textContent = loc(relic.desc, locale);
 
-      // Dedicated Cursed Seals drawer section (shown only when >= 1 Cursed Seal is unlocked)
-      if (unlockedSeals.length > 0) {
-        const sealSection = document.createElement('div');
-        sealSection.className = 'crypt-cursed-tray';
-        sealSection.id = 'cryptCursedTray';
-        sealSection.setAttribute('role', 'region');
-        sealSection.setAttribute('aria-label', t('crypt.cursedTrayAria'));
+      copy.append(top, descEl);
+      btn.append(iconWrap, copy);
 
-        const sealHeading = document.createElement('span');
+      btn.addEventListener('click', () => {
+        const res = toggleEquipRelic(equipped, unlockedRelics, relicId);
+        if (res.changed) {
+          this.onChangeLoadout(res.equippedRelics);
+        }
+      });
+
+      availList.append(btn);
+    }
+
+    if (availableIds.length === 0) {
+      const emptyNote = document.createElement('p');
+      emptyNote.className = 'crypt-bench-empty-note';
+      emptyNote.textContent = t('crypt.loadoutAllEquipped');
+      availList.append(emptyNote);
+    }
+
+    availableSec.append(availList);
+    body.append(availableSec);
+
+    // 3. Remaining (Unequipped) Cursed Seals right underneath (hidden until unlocked)
+    if (hasCursedUnlocked) {
+      const remainingSeals = unlockedSeals.filter((id) => id !== equippedSeal);
+      if (remainingSeals.length > 0) {
+        const sealSec = document.createElement('section');
+        sealSec.id = 'cryptCursedTray';
+        sealSec.className = 'crypt-modal-section crypt-cursed-tray';
+        sealSec.setAttribute('role', 'region');
+        sealSec.setAttribute('aria-label', t('crypt.cursedTrayAria'));
+
+        const sealHeading = document.createElement('h3');
         sealHeading.className = 'crypt-cursed-tray-heading';
         sealHeading.textContent = t('crypt.cursedTrayTitle');
-        sealSection.append(sealHeading);
+        sealSec.append(sealHeading);
 
-        const sealGrid = document.createElement('div');
-        sealGrid.className = 'crypt-cursed-tray-grid';
+        const sealList = document.createElement('div');
+        sealList.className = 'crypt-bench-list';
 
-        for (const sealId of unlockedSeals) {
+        for (const sealId of remainingSeals) {
           const seal = getRelic(sealId);
           if (!seal) continue;
-          const isEquipped = equippedSeal === sealId;
 
-          const card = document.createElement('button');
-          card.type = 'button';
-          card.className = [
-            'crypt-relic-card',
-            'relic-cat--cursed',
-            `relic-id--${seal.id}`,
-            'is-unlocked',
-            isEquipped ? 'is-equipped' : ''
-          ].filter(Boolean).join(' ');
-          card.dataset.cursedSealId = sealId;
-          card.setAttribute('aria-pressed', String(isEquipped));
-          card.title = `${loc(seal.name, locale)} — ${loc(seal.desc, locale)}`;
-
-          const top = document.createElement('div');
-          top.className = 'crypt-relic-card-top';
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = `crypt-bench-item relic-cat--cursed relic-id--${seal.id}`;
+          btn.dataset.cursedSealId = sealId;
 
           const iconWrap = document.createElement('span');
           iconWrap.className = 'crypt-relic-card-icon';
           iconWrap.append(createRelicIconSvg(seal.icon));
 
-          const titleWrap = document.createElement('div');
-          titleWrap.className = 'crypt-relic-card-titles';
-          const sName = document.createElement('strong');
-          sName.className = 'crypt-relic-card-name';
-          sName.textContent = loc(seal.name, locale);
-          titleWrap.append(sName);
+          const copy = document.createElement('span');
+          copy.className = 'crypt-bench-item-copy';
 
-          const statePill = document.createElement('span');
-          statePill.className = `crypt-relic-card-state${isEquipped ? ' is-equipped' : ' is-ready'}`;
-          statePill.textContent = isEquipped ? t('crypt.cursedBound') : t('crypt.cursedBind');
+          const top = document.createElement('span');
+          top.className = 'crypt-bench-item-top';
 
-          top.append(iconWrap, titleWrap, statePill);
+          const nameEl = document.createElement('strong');
+          nameEl.className = 'crypt-relic-card-name';
+          nameEl.textContent = loc(seal.name, locale);
+          top.append(nameEl);
 
-          const descEl = document.createElement('p');
+          if (activeSealObj) {
+            const swapPill = document.createElement('span');
+            swapPill.className = 'crypt-relic-card-state is-cursed-swap';
+            swapPill.textContent = `⇄ ${loc(activeSealObj.name, locale)}`;
+            top.append(swapPill);
+          }
+
+          const descEl = document.createElement('span');
           descEl.className = 'crypt-relic-card-desc';
-          descEl.textContent = loc(seal.shortDesc, locale);
+          descEl.textContent = loc(seal.desc, locale);
 
-          card.append(top, descEl);
-          card.addEventListener('click', () => {
+          copy.append(top, descEl);
+          btn.append(iconWrap, copy);
+
+          btn.addEventListener('click', () => {
             const res = toggleEquipCursedSeal(equippedSeal, unlockedRelics, sealId);
             if (res.changed) {
               this.onChangeCursedSeal(res.equippedCursedSeal);
             }
           });
-          sealGrid.append(card);
+
+          sealList.append(btn);
         }
 
-        sealSection.append(sealGrid);
-        this.containerEl.append(sealSection);
+        sealSec.append(sealList);
+        body.append(sealSec);
       }
+    }
+
+    if (focusHint) {
+      let nextTarget = null;
+      if (focusHint.kind === 'notch') {
+        nextTarget =
+          body.querySelector(`button.crypt-bench-notch[data-slot-index="${focusHint.slotIndex}"]`) ||
+          body.querySelector(`button.crypt-bench-notch[data-slot-index="${Math.max(0, focusHint.slotIndex - 1)}"]`) ||
+          (focusHint.relicId ? body.querySelector(`#cryptLoadoutTray button[data-relic-id="${focusHint.relicId}"]`) : null);
+      } else if (focusHint.kind === 'cursed-notch') {
+        nextTarget =
+          (focusHint.sealId ? body.querySelector(`#cryptCursedTray button[data-cursed-seal-id="${focusHint.sealId}"]`) : null) ||
+          body.querySelector('#cryptCursedTray button');
+      } else if (focusHint.kind === 'avail-relic') {
+        nextTarget =
+          body.querySelector(`button.crypt-bench-notch[data-relic-id="${focusHint.relicId}"]`) ||
+          body.querySelector('#cryptLoadoutTray button:not(:disabled)');
+      } else if (focusHint.kind === 'avail-cursed') {
+        nextTarget = body.querySelector('button#btnCryptCursedToggle');
+      }
+      (nextTarget || btnClose)?.focus?.();
     }
   }
 }

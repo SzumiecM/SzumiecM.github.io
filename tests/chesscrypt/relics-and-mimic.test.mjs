@@ -107,7 +107,7 @@ suite.test('Three Omens candidate generator includes best move + 2 distinct dist
 });
 
 suite.test('Pure Victory predicate & Omen Relic loadout rules', async () => {
-  const { isPureCryptVictory, toggleEquipRelic, normalizeEquippedRelics } =
+  const { isPureCryptVictory, toggleEquipRelic, unequipRelicSlot, normalizeEquippedRelics } =
     await importChesscrypt('campaign/loadout-ui.js');
 
   assert.equal(
@@ -132,17 +132,28 @@ suite.test('Pure Victory predicate & Omen Relic loadout rules', async () => {
   );
 
   // Auto-swap Piece Omen -> Three Omens even when all 3 slots are full
-  const unlocked = ['hourglass', 'piece_omen', 'seekers_lens', 'three_omens'];
+  const unlocked = ['hourglass', 'piece_omen', 'seekers_lens', 'three_omens', 'ironclad_seal'];
   const fullLoadout = ['hourglass', 'piece_omen', 'seekers_lens'];
   const swapped = toggleEquipRelic(fullLoadout, unlocked, 'three_omens');
   assert.equal(swapped.changed, true);
   assert.equal(swapped.reason, 'swapped');
   assert.deepEqual(swapped.equippedRelics, ['hourglass', 'three_omens', 'seekers_lens']);
 
-  // Normalize keeps only highest-tier Omen if save has both
+  // Unequipping slot 0 left-compacts remaining equipped Relics ([A, B, C] -> [B, C, null])
+  const afterUnequip = unequipRelicSlot(fullLoadout, 0);
+  assert.equal(afterUnequip.changed, true);
+  assert.deepEqual(afterUnequip.equippedRelics, ['piece_omen', 'seekers_lens', null]);
+
+  // Equipping a new Relic always fills the leftmost free slot
+  const refilled = toggleEquipRelic(afterUnequip.equippedRelics, unlocked, 'ironclad_seal');
+  assert.equal(refilled.changed, true);
+  assert.equal(refilled.reason, 'equipped');
+  assert.deepEqual(refilled.equippedRelics, ['piece_omen', 'seekers_lens', 'ironclad_seal']);
+
+  // Normalize keeps only highest-tier Omen and compacts left
   assert.deepEqual(
     normalizeEquippedRelics(['piece_omen', 'three_omens', 'hourglass'], unlocked),
-    ['three_omens', null, 'hourglass']
+    ['three_omens', 'hourglass', null]
   );
 });
 
@@ -393,11 +404,11 @@ suite.test('Phase 3 Relics & Cursed Seals: registry, 3-slot filtering, seal rule
   assert.equal(isCursedSeal('iron_vow'), true);
   assert.equal(isCursedSeal('dread_bell'), false);
 
-  // category === 'cursed' filtered out of 3-slot regular Relic tray
+  // category === 'cursed' filtered out of 3-slot regular Relic tray and compacted left
   const allUnlocked = [...RELIC_ORDER];
   assert.deepEqual(
     normalizeEquippedRelics(['hourglass', 'veil_of_shadows', 'focus_censor'], allUnlocked),
-    ['hourglass', null, 'focus_censor']
+    ['hourglass', 'focus_censor', null]
   );
   assert.equal(
     toggleEquipRelic(['hourglass', null, null], allUnlocked, 'iron_vow').reason,
