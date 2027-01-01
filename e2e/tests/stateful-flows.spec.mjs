@@ -545,15 +545,34 @@ test.describe('Chess Crypt Stateful Integration Flows', () => {
     await expect(page.locator('#loadoutModal .crypt-bench-notch[data-slot-index="0"]')).toHaveAttribute('data-relic-id', 'hourglass');
     await expect(page.locator('#cryptLoadoutTray [data-relic-id="hourglass"]')).toHaveCount(0);
 
+    // Wait for modalReveal scale(0.98 -> 1) entrance animation to settle before measuring layout stability
+    await page.locator('#loadoutModal .modal-card').evaluate((el) =>
+      Promise.all(el.getAnimations().map((a) => a.finished.catch(() => {})))
+    );
+
+    // Measure dialog card & top bench notch row height before toggling to verify zero resize jitter
+    const modalCardBefore = await page.locator('#loadoutModal .modal-card').boundingBox();
+    const notchRowBefore = await page.locator('#loadoutModal .crypt-bench-notches').boundingBox();
+
     // Tap top notch 0 (Hourglass) -> deselects it and shifts remaining equipped Relics left into slot 0
     await page.locator('#loadoutModal .crypt-bench-notch[data-slot-index="0"]').click();
     await expect(page.locator('#loadoutModal .crypt-bench-notch[data-slot-index="2"]')).toHaveClass(/is-empty/);
     await expect(page.locator('#cryptLoadoutTray [data-relic-id="hourglass"]')).toBeVisible();
 
+    const modalCardAfterUnequip = await page.locator('#loadoutModal .modal-card').boundingBox();
+    const notchRowAfterUnequip = await page.locator('#loadoutModal .crypt-bench-notches').boundingBox();
+    expect(Math.abs(modalCardAfterUnequip.height - modalCardBefore.height)).toBeLessThanOrEqual(1);
+    expect(Math.abs(modalCardAfterUnequip.y - modalCardBefore.y)).toBeLessThanOrEqual(1);
+    expect(Math.abs(notchRowAfterUnequip.height - notchRowBefore.height)).toBeLessThanOrEqual(1);
+
     // Tap Three Omens in bottom available list -> jumps into leftmost free upper notch (slot 2)
     await page.locator('#cryptLoadoutTray [data-relic-id="three_omens"]').click();
     await expect(page.locator('#loadoutModal .crypt-bench-notch[data-slot-index="2"]')).toHaveAttribute('data-relic-id', 'three_omens');
     await expect(page.locator('#cryptLoadoutTray [data-relic-id="three_omens"]')).toHaveCount(0);
+
+    const modalCardAfterEquip = await page.locator('#loadoutModal .modal-card').boundingBox();
+    expect(Math.abs(modalCardAfterEquip.height - modalCardBefore.height)).toBeLessThanOrEqual(1);
+    expect(Math.abs(modalCardAfterEquip.y - modalCardBefore.y)).toBeLessThanOrEqual(1);
 
     // Piece Omen shows concise "⇄ Three Omens" swap pill and swaps in-place even when 3/3 notches are full
     await expect(page.locator('#cryptLoadoutTray [data-relic-id="piece_omen"] .crypt-relic-card-state')).toHaveText(/⇄ Three Omens/);

@@ -353,6 +353,15 @@ html[data-mode="crypt"] #settingsModal .modal-footer {
   max-width: 560px;
 }
 
+/* Lock #loadoutModal height (matching #settingsModal) so equip/unequip never resizes the dialog */
+#loadoutModal .modal-card {
+  height: min(680px, calc(100dvh - 28px - env(safe-area-inset-bottom, 0px)));
+}
+
+#loadoutModal .modal-body {
+  max-height: none;
+}
+
 .loadout-modal-body {
   display: flex;
   flex-direction: column;
@@ -405,7 +414,7 @@ html[data-mode="crypt"] #settingsModal .modal-footer {
   align-items: center;
   justify-content: center;
   gap: 4px;
-  min-height: 64px;
+  height: 76px;
   padding: 8px 6px 7px;
   border-radius: 10px;
   border: 1px dashed var(--border-subtle);
@@ -766,7 +775,7 @@ html[data-mode="crypt"] #settingsModal .modal-footer {
   }
 
   .crypt-bench-notch {
-    min-height: 58px;
+    height: 72px;
     padding: 7px 4px 6px;
   }
 
