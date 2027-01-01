@@ -48,18 +48,18 @@ export const BOSS_TITLES = [
 
 export const SOLVER_BUDGET = {
   candidateMaxNodes: 26000,
-  candidateMaxMs: 115,
+  candidateMaxMs: 110,
   fallbackMaxNodes: 36000,
-  fallbackMaxMs: 165,
+  fallbackMaxMs: 160,
   hintMaxNodes: 12000,
   hintMaxMs: 80,
   botPlayouts: 16,
-  filterBotPlayouts: 10,
-  maxCandidates: 12,
+  filterBotPlayouts: 6,
+  maxCandidates: 10,
 };
 
 export function getCampaignStageSpec(levelNumber) {
-  const L = Math.max(1, Math.min(9999, Math.floor(levelNumber)));
+  const L = Math.max(1, Math.floor(levelNumber));
 
   let bandId = 'hard';
   let role = 'hard'; // 'easy' | 'medium' | 'hard' | 'extra-hard' | 'boss'
@@ -317,51 +317,5 @@ export function getCampaignStageSpec(levelNumber) {
     targetGreedyMin,
     targetGreedyMax,
     targetRandomMax,
-  };
-}
-
-export function getDailyStageSpec(dateStr) {
-  const parts = dateStr.split('-').map(Number);
-  const dt = new Date(parts[0], (parts[1] || 1) - 1, parts[2] || 1);
-  const dow = dt.getDay();
-
-  const themes = [
-    { name: 'Mega Boss Sunday (16)', rows: 6, cols: 7, dogs: 36, colors: 10, maxBays: 4, pipeMode: 'single', hasBoss: true, bossCapacity: 16, bossSpecies: 'dog', keyGates: 1, buddyPairs: 0, window: 7 },
-    { name: 'Tight 3-Bowl Monday', rows: 6, cols: 6, dogs: 26, colors: 8, maxBays: 3, pipeMode: 'single', hasBoss: false, bossCapacity: 8, bossSpecies: null, keyGates: 1, buddyPairs: 0, window: 6 },
-    { name: 'Bones | Fish Split Tuesday', rows: 6, cols: 6, dogs: 30, colors: 10, maxBays: 4, pipeMode: 'species', hasBoss: false, bossCapacity: 8, bossSpecies: null, keyGates: 0, buddyPairs: 1, window: 7 },
-    { name: 'Cat Boss Wednesday (8)', rows: 6, cols: 7, dogs: 32, colors: 10, maxBays: 4, pipeMode: 'single', hasBoss: true, bossCapacity: 8, bossSpecies: 'cat', keyGates: 0, buddyPairs: 0, window: 7 },
-    { name: '3-Bowl Squeeze Thursday', rows: 6, cols: 6, dogs: 28, colors: 9, maxBays: 3, pipeMode: 'single', hasBoss: false, bossCapacity: 8, bossSpecies: null, keyGates: 1, buddyPairs: 0, window: 6 },
-    { name: 'Twin-Species Split Friday', rows: 6, cols: 7, dogs: 36, colors: 12, maxBays: 4, pipeMode: 'species', hasBoss: true, bossCapacity: 8, bossSpecies: 'cat', keyGates: 2, buddyPairs: 0, window: 7 },
-    { name: 'Mega Pack Saturday (5 Bowls)', rows: 7, cols: 7, dogs: 44, colors: 12, maxBays: 5, pipeMode: 'single', hasBoss: true, bossCapacity: 16, bossSpecies: 'dog', keyGates: 1, buddyPairs: 1, window: 8 },
-  ];
-
-  const t = themes[dow] || themes[0];
-  return {
-    levelNumber: 0,
-    isDaily: true,
-    dailyDate: dateStr,
-    bandId: 'daily',
-    role: t.hasBoss ? 'boss' : 'extra-hard',
-    subtitle: t.name,
-    rows: t.rows,
-    cols: t.cols,
-    dogCount: t.dogs,
-    colors: t.colors,
-    maxBays: t.maxBays,
-    ringCapacity: t.dogs >= 40 ? 20 : 16,
-    pipeMode: t.pipeMode,
-    window: t.window,
-    clumpChance: 0.65,
-    burialBias: 0.78,
-    hasBoss: t.hasBoss,
-    bossCapacity: t.bossCapacity,
-    bossTitle: t.hasBoss ? BOSS_TITLES[dow % BOSS_TITLES.length] : null,
-    bossSpecies: t.bossSpecies,
-    keyGates: t.keyGates,
-    buddyPairs: t.buddyPairs,
-    targetPeakMin: 3,
-    targetGreedyMin: 0.04,
-    targetGreedyMax: 0.65,
-    targetRandomMax: 0.14,
   };
 }

@@ -5,7 +5,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <title>Doggos — Fair Treat-Belt Puzzle</title>
-  <meta name="description" content="Solver-verified mobile loop-boarding puzzle starring colorful doggos, treat belts, boss breeds, fish markets, and zero dark patterns.">
+  <meta name="description" content="Solver-verified mobile loop-boarding puzzle starring colorful doggos, sneaky cats, treat belts, boss breeds, and zero dark patterns.">
   <meta name="referrer" content="no-referrer">
   <meta http-equiv="Content-Security-Policy" content="
     default-src 'self';
@@ -28,14 +28,14 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" type="image/svg+xml" href="logo.svg">
   <link id="appleTouchIcon" rel="apple-touch-icon" href="logo.svg">
-  <link rel="stylesheet" href="style.css?v=5">
+  <link rel="stylesheet" href="style.css?v=8">
 </head>
 
 <body>
   <div class="app-shell">
-    <!-- Compact Mobile HUD Header -->
+    <!-- Clean Mobile HUD Header (pull down from top to reload natively!) -->
     <header class="top-bar">
-      <button type="button" id="btnBrandMenu" class="brand-btn" aria-label="Open Doggos Menu" title="Stages & Menu">
+      <div class="brand-pill" aria-live="polite">
         <span class="paw-badge" aria-hidden="true">
           <svg viewBox="0 0 24 24" fill="currentColor">
             <circle cx="7.5" cy="8.5" r="2.1"></circle>
@@ -45,22 +45,13 @@
           </svg>
         </span>
         <span class="stage-heading">
-          <span id="stageTitle" class="stage-title">Level 1</span>
-          <span id="stageBadge" class="stage-badge" data-kind="normal">PACK</span>
+          <span id="stageTitle" class="stage-title"></span>
+          <span id="stageBadge" class="stage-badge hidden" data-kind="normal"></span>
         </span>
-      </button>
+      </div>
 
       <div class="top-actions">
         <button type="button" id="btnSpeed" class="speed-btn" aria-label="Toggle animation speed" title="Animation Speed">1×</button>
-
-        <button type="button" id="btnDaily" class="icon-btn" aria-label="Daily Doggo Puzzle" title="Daily Doggo">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <rect x="3" y="5" width="18" height="16" rx="3"></rect>
-            <path d="M8 3v4M16 3v4M3 10h18"></path>
-            <circle cx="12" cy="15.5" r="1.5" fill="currentColor" stroke="none"></circle>
-          </svg>
-          <span id="dailyDot" class="notif-dot" aria-hidden="true"></span>
-        </button>
 
         <button type="button" id="btnSound" class="icon-btn" aria-label="Toggle Sound" aria-pressed="false" title="Sound">
           <svg id="iconSoundOn" class="hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -75,24 +66,27 @@
           </svg>
         </button>
 
-        <button type="button" id="btnMenu" class="icon-btn" aria-label="Stages and Settings" title="Menu">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
-            <line x1="4" y1="7" x2="20" y2="7"></line>
-            <line x1="4" y1="12" x2="20" y2="12"></line>
-            <line x1="4" y1="17" x2="20" y2="17"></line>
+        <button type="button" id="btnSettings" class="icon-btn" aria-label="Settings" title="Settings">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="3"></circle>
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.08a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.08a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.08a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
           </svg>
         </button>
       </div>
     </header>
 
-    <!-- Active Stage / Modifier Pill -->
-    <div id="stageBanner" class="stage-banner" role="status" aria-live="polite">
-      <span id="stageBannerText">Tap clear doggos to fill bowls</span>
+    <!-- Sleek 3px Stage Completion Bar -->
+    <div class="progress-track" aria-hidden="true">
+      <div id="progressFill" class="progress-fill"></div>
     </div>
 
-    <!-- Single Responsive Pooled Inline SVG Playfield -->
+    <!-- 3-Layer Hybrid Playfield: Static SVG Yard + Compact Belt Sprite Canvas + On-Demand FX Canvas -->
     <main class="playfield-wrap">
-      <svg id="svgBoard" class="playfield-svg" viewBox="0 0 380 584" preserveAspectRatio="xMidYMid meet" role="application" aria-label="Doggos Treat Belt Playfield"></svg>
+      <div id="boardStage" class="board-stage">
+        <svg id="svgBoard" class="playfield-svg" viewBox="0 0 380 584" preserveAspectRatio="xMidYMid meet" role="application" aria-label="Doggos Treat Belt Playfield"></svg>
+        <canvas id="beltCanvas" class="belt-canvas" aria-hidden="true"></canvas>
+        <canvas id="fxCanvas" class="fx-canvas" aria-hidden="true"></canvas>
+      </div>
 
       <!-- Non-blocking Micro Toast -->
       <div id="gameToast" class="game-toast" role="status" aria-live="polite"></div>
@@ -103,9 +97,9 @@
       </div>
     </main>
 
-    <!-- Bottom Thumb-Ergonomic Action Dock (3 spacious buttons: Hint · Restart · Stages) -->
+    <!-- Clean 2-Button Thumb Dock (Hint · Restart) -->
     <nav class="thumb-dock" aria-label="Game Controls">
-      <button type="button" id="btnHint" class="dock-btn" aria-label="Solver hint">
+      <button type="button" id="btnHint" class="dock-btn dock-btn-hint" aria-label="Solver hint">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
           <path d="M9 18h6"></path>
           <path d="M10 22h4"></path>
@@ -121,16 +115,6 @@
         </svg>
         <span>Restart</span>
       </button>
-
-      <button type="button" id="btnStages" class="dock-btn" aria-label="Stages and Menu">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
-          <rect x="3" y="3" width="7" height="7" rx="1.5"></rect>
-          <rect x="14" y="3" width="7" height="7" rx="1.5"></rect>
-          <rect x="3" y="14" width="7" height="7" rx="1.5"></rect>
-          <rect x="14" y="14" width="7" height="7" rx="1.5"></rect>
-        </svg>
-        <span>Stages</span>
-      </button>
     </nav>
   </div>
 
@@ -143,55 +127,40 @@
       <p id="resultMeta" class="sheet-meta"></p>
       <div class="sheet-actions">
         <button type="button" id="btnResultPrimary" class="btn-primary">Next Level</button>
-        <button type="button" id="btnResultRetry" class="btn-secondary">Retry Level</button>
+        <button type="button" id="btnResultRetry" class="btn-secondary">Replay Level</button>
       </div>
     </div>
   </div>
 
-  <!-- Stages, Mode, Accessibility & iOS PWA Sheet -->
-  <div id="menuModal" class="sheet-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="menuHeading">
+  <!-- Streamlined Settings Sheet (Seed Lock/Share, Battery, Testing Jump, PWA Install) -->
+  <div id="settingsModal" class="sheet-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="settingsHeading">
     <div class="sheet-card sheet-tall">
       <div class="sheet-header">
-        <h2 id="menuHeading" class="sheet-title-sm">Doggos Menu</h2>
-        <button type="button" id="btnCloseMenu" class="close-btn" aria-label="Close Menu">✕</button>
+        <h2 id="settingsHeading" class="sheet-title-sm">Settings</h2>
+        <button type="button" id="btnCloseSettings" class="close-btn" aria-label="Close Settings">✕</button>
       </div>
 
       <div class="sheet-scroll">
-        <!-- Daily Card -->
+        <!-- Board Seed (Lock, Swap, Share) -->
         <section class="menu-section">
-          <div class="daily-card">
-            <div>
-              <div class="daily-card-title">Daily Doggo</div>
-              <div id="dailySummary" class="daily-card-sub">Fresh special puzzle</div>
-            </div>
-            <button type="button" id="btnPlayDailyFromMenu" class="btn-mini">Play</button>
+          <div class="section-row">
+            <span class="section-label">Board Seed</span>
+            <span id="seedStatusBadge" class="seed-status">Default</span>
           </div>
-        </section>
-
-        <!-- Quick Level Jump (1..1000) -->
-        <section class="menu-section">
-          <div class="section-label">Jump to Any Stage (1–1000)</div>
           <div class="seed-row">
-            <input type="number" id="jumpLevelInput" class="jump-input" min="1" max="1000" inputmode="numeric" placeholder="Level 1–1000">
-            <button type="button" id="btnJumpLevel" class="btn-mini">Go</button>
+            <input type="text" id="seedInput" class="seed-code" spellcheck="false" autocomplete="off" maxlength="12" aria-label="Board seed code" placeholder="Seed code">
+            <button type="button" id="btnApplySeed" class="btn-mini btn-mini-accent">Lock</button>
           </div>
-          <div class="quick-jumps">
-            <button type="button" class="quick-chip" data-jump="5">Lv 5 👑</button>
-            <button type="button" class="quick-chip" data-jump="15">Lv 15 🔥</button>
-            <button type="button" class="quick-chip" data-jump="30">Lv 30 👑</button>
-            <button type="button" class="quick-chip" data-jump="100">Lv 100</button>
-            <button type="button" class="quick-chip" data-jump="500">Lv 500</button>
-            <button type="button" class="quick-chip" data-jump="1000">Lv 1000</button>
+          <div class="seed-actions">
+            <button type="button" id="btnCopyLink" class="btn-mini">Share Link</button>
+            <button type="button" id="btnNewSeed" class="btn-mini">Swap Seed</button>
+            <button type="button" id="btnResetSeed" class="btn-mini hidden">Reset</button>
           </div>
         </section>
 
-        <!-- Accessibility & Battery -->
+        <!-- Battery & Motion -->
         <section class="menu-section">
-          <div class="section-label">Battery & Accessibility</div>
-          <label class="toggle-row">
-            <span>High-Contrast / Colorblind Palette</span>
-            <input type="checkbox" id="toggleContrast">
-          </label>
+          <div class="section-label">Battery & Motion</div>
           <label class="toggle-row">
             <span>Battery Saver (Static Belt · 0% Idle CPU)</span>
             <input type="checkbox" id="toggleBattery">
@@ -202,13 +171,20 @@
           </label>
         </section>
 
-        <!-- Current Board Share / Variation -->
+        <!-- Testing Quick Level Jump -->
         <section class="menu-section">
-          <div class="section-label">Share or Shuffle This Level</div>
+          <div class="section-label">Testing · Jump to Level</div>
           <div class="seed-row">
-            <code id="seedDisplay" class="seed-code">------</code>
-            <button type="button" id="btnCopyLink" class="btn-mini">Share</button>
-            <button type="button" id="btnNewSeed" class="btn-mini">Shuffle</button>
+            <input type="number" id="jumpLevelInput" class="jump-input" min="1" inputmode="numeric" placeholder="Any level (1+)">
+            <button type="button" id="btnJumpLevel" class="btn-mini">Go</button>
+          </div>
+          <div class="quick-jumps">
+            <button type="button" class="quick-chip" data-jump="15">Lv 15</button>
+            <button type="button" class="quick-chip" data-jump="30">Lv 30</button>
+            <button type="button" class="quick-chip" data-jump="50">Lv 50</button>
+            <button type="button" class="quick-chip" data-jump="100">Lv 100</button>
+            <button type="button" class="quick-chip" data-jump="500">Lv 500</button>
+            <button type="button" class="quick-chip" data-jump="1000">Lv 1000</button>
           </div>
         </section>
 
@@ -220,12 +196,6 @@
         </section>
         <button type="button" id="btnInstallPwa" class="btn-primary hidden">Install Doggos App</button>
 
-        <!-- Campaign Level Picker (jump to any level 1..60+) -->
-        <section class="menu-section">
-          <div class="section-label">Stages 1–60 (👑 Boss · 🔥 3-Bowl X-Hard · 🐾 5-Bowl Mega · 🔑 Gate)</div>
-          <div id="levelGrid" class="level-grid"></div>
-        </section>
-
         <!-- Safe Hub Link (tucked away from gameplay taps) -->
         <div class="menu-footer">
           <a href="../" class="hub-exit-link">← Back to SzumiecM Hub</a>
@@ -234,7 +204,7 @@
     </div>
   </div>
 
-  <script type="module" src="src/ui/app.js?v=5"></script>
+  <script type="module" src="src/ui/app.js?v=8"></script>
 </body>
 
 </html>

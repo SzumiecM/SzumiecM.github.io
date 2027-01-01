@@ -6,7 +6,7 @@
 
 'use strict';
 
-const CACHE_NAME = 'doggos-shell-v5';
+const CACHE_NAME = 'doggos-shell-v8';
 const CACHE_PREFIX = 'doggos-shell-';
 
 const SHELL_ASSETS = [
@@ -22,6 +22,7 @@ const SHELL_ASSETS = [
   './src/engine/generator.js',
   './src/engine/worker.js',
   './src/ui/svgTheme.js',
+  './src/ui/spriteAtlas.js',
   './src/ui/render.js',
   './src/ui/app.js',
 ];

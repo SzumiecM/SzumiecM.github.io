@@ -17,7 +17,7 @@
  *     and Leashed Best Buddies (paired dispatch requiring 2 open bowls).
  */
 
-import { isCatColor } from './config.js';
+import { isCatColor } from './config.js?v=8';
 
 export const DIR_VECTORS = {
   N: [-1, 0],
@@ -240,57 +240,67 @@ function findEntrySlot(ring, entryIndex) {
 }
 
 /**
+ * Pull ONE treat from the feeder pipe(s) into the nearest open ring slot.
+ * Shared identically by batch `feedRing()` (solver/sim) and the concurrent live UI stepper.
+ * Returns `{ side, slot, treat }` or `null` if ring is full or both queues are empty.
+ */
+export function pullOneTreatToRing(state, preferredSide = null) {
+  const { level, ring } = state;
+  const R = ring.length;
+  if (state.ringOccupancy >= R) return null;
+
+  const hasLeft = state.leftIdx < level.leftQueue.length;
+  const hasRight = state.rightIdx < level.rightQueue.length;
+  if (!hasLeft && !hasRight) return null;
+
+  const isSpecies = level.pipeMode === 'species';
+  const leftEntry = 0;
+  const rightEntry = Math.floor(R / 2);
+
+  let side;
+  if (isSpecies && preferredSide) {
+    side = preferredSide === 'L' ? (hasLeft ? 'L' : 'R') : (hasRight ? 'R' : 'L');
+  } else if (state.nextQueueTurn === 0) {
+    if (hasLeft) {
+      side = 'L';
+      state.nextQueueTurn = 1;
+    } else {
+      side = 'R';
+      state.nextQueueTurn = 0;
+    }
+  } else {
+    if (hasRight) {
+      side = 'R';
+      state.nextQueueTurn = 0;
+    } else {
+      side = 'L';
+      state.nextQueueTurn = 1;
+    }
+  }
+
+  const treat = side === 'L' ? level.leftQueue[state.leftIdx++] : level.rightQueue[state.rightIdx++];
+  const slot = findEntrySlot(ring, side === 'L' ? leftEntry : rightEntry);
+  ring[slot] = { id: treat.id, color: treat.color, value: treat.value };
+  state.ringOccupancy++;
+  return { side, slot, treat: ring[slot] };
+}
+
+/**
  * Pull from feeder queue(s) until ring is full or both queues are empty.
  * In 'species' mode, when `preferredSide` ('L' for Bone, 'R' for Fish) is passed,
  * the freed slot refills from that exact species pipe (falling back only if empty).
  */
 function feedRing(state, events, preferredSide = null) {
-  const { level, ring } = state;
-  const R = ring.length;
-  const isSpecies = level.pipeMode === 'species';
-  const leftEntry = 0;
-  const rightEntry = Math.floor(R / 2);
   let fed = 0;
   let pref = preferredSide;
 
-  while (state.ringOccupancy < R) {
-    const hasLeft = state.leftIdx < level.leftQueue.length;
-    const hasRight = state.rightIdx < level.rightQueue.length;
-    if (!hasLeft && !hasRight) break;
-
-    let side;
-    if (isSpecies && pref) {
-      if (pref === 'L') {
-        side = hasLeft ? 'L' : 'R';
-      } else {
-        side = hasRight ? 'R' : 'L';
-      }
-      pref = null;
-    } else if (state.nextQueueTurn === 0) {
-      if (hasLeft) {
-        side = 'L';
-        state.nextQueueTurn = 1;
-      } else {
-        side = 'R';
-        state.nextQueueTurn = 0;
-      }
-    } else {
-      if (hasRight) {
-        side = 'R';
-        state.nextQueueTurn = 0;
-      } else {
-        side = 'L';
-        state.nextQueueTurn = 1;
-      }
-    }
-
-    const treat = side === 'L' ? level.leftQueue[state.leftIdx++] : level.rightQueue[state.rightIdx++];
-    const slot = findEntrySlot(ring, side === 'L' ? leftEntry : rightEntry);
-    ring[slot] = { id: treat.id, color: treat.color, value: treat.value };
-    state.ringOccupancy++;
+  while (true) {
+    const pulled = pullOneTreatToRing(state, pref);
+    if (!pulled) break;
+    pref = null;
     fed++;
     if (events) {
-      events.push({ type: 'FEED', side, slot, treat: ring[slot] });
+      events.push({ type: 'FEED', side: pulled.side, slot: pulled.slot, treat: pulled.treat });
     }
   }
   return fed;
@@ -398,7 +408,7 @@ export function updateGameStatus(state) {
 /**
  * Find the lowest unoccupied visual bowl slot index 0..maxBays-1.
  */
-function findFreeVisualBaySlot(bays, maxBays) {
+export function findFreeVisualBaySlot(bays, maxBays) {
   for (let s = 0; s < maxBays; s++) {
     let used = false;
     for (let i = 0; i < bays.length; i++) {
@@ -488,6 +498,25 @@ export function cloneState(state) {
     peakBayUsage: state.peakBayUsage,
     status: state.status,
   };
+}
+
+/**
+ * Produce a clean, fully settled clone from a live mid-animation state
+ * (completes any logically-full bays still waiting for their final treat flight to land, then settles).
+ * Used for localStorage persistence and Solver Hints without disturbing live animations!
+ */
+export function settleSnapshot(liveState) {
+  const snap = cloneState(liveState);
+  for (let i = snap.bays.length - 1; i >= 0; i--) {
+    const b = snap.bays[i];
+    if (b.filled >= b.capacity) {
+      snap.bays.splice(i, 1);
+      snap.completedDogs++;
+      if (b.isKey) snap.unlockedKeyIds.add(b.dogId);
+    }
+  }
+  settleState(snap, null);
+  return snap;
 }
 
 /**

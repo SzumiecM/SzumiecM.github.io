@@ -6,23 +6,22 @@
  *  - Topological Burial Bias & Appetite Chunk Splitting for genuine tactical planning!
  */
 
-import { createRng, deriveLevelSeed, deriveDailySeed } from './rng.js';
+import { createRng, deriveLevelSeed } from './rng.js?v=8';
 import {
   BREEDS,
   STANDARD_CAPACITY,
   isCatColor,
   getCampaignStageSpec,
-  getDailyStageSpec,
   SOLVER_BUDGET,
-} from './config.js';
+} from './config.js?v=8';
 import {
   DIR_VECTORS,
   buildGridMap,
   getRayBlockers,
   verifyConservation,
   verifyAcyclicity,
-} from './sim.js';
-import { solveLevel, evaluateBotWinRates } from './solver.js';
+} from './sim.js?v=8';
+import { solveLevel, evaluateBotWinRates } from './solver.js?v=8';
 
 const ALL_DIRS = ['N', 'S', 'E', 'W'];
 
@@ -702,8 +701,12 @@ export function generateLevelFromSpec(spec, seed, options = {}) {
       ? (options.botPlayouts ?? SOLVER_BUDGET.botPlayouts)
       : (spec.levelNumber >= 3 || spec.isDaily ? SOLVER_BUDGET.filterBotPlayouts : 0);
 
+    const botOpts = !computeBots && spec.targetGreedyMax !== undefined && spec.targetGreedyMax < 0.85
+      ? { skipRandomIfGreedyAbove: spec.targetGreedyMax + 0.22 }
+      : null;
+
     const bots = runPlayouts > 0
-      ? evaluateBotWinRates(candidate, runPlayouts, seed + attempt * 97)
+      ? evaluateBotWinRates(candidate, runPlayouts, seed + attempt * 97, botOpts)
       : null;
 
     const penalty = scoreCandidateFit(spec, solveRes, bots);
@@ -730,7 +733,7 @@ export function generateLevelFromSpec(spec, seed, options = {}) {
       return best;
     }
 
-    if (best && (Date.now() - startMs) > 210) {
+    if (best && (Date.now() - startMs) > 165) {
       best.meta.generationMs = Date.now() - startMs;
       return best;
     }
@@ -778,11 +781,5 @@ export function generateLevelFromSpec(spec, seed, options = {}) {
 export function generateCampaignLevel(levelNumber, customSeed = null, options = {}) {
   const spec = getCampaignStageSpec(levelNumber);
   const seed = deriveLevelSeed(spec.levelNumber, customSeed);
-  return generateLevelFromSpec(spec, seed, options);
-}
-
-export function generateDailyLevel(dateStr, options = {}) {
-  const spec = getDailyStageSpec(dateStr);
-  const seed = deriveDailySeed(dateStr);
   return generateLevelFromSpec(spec, seed, options);
 }

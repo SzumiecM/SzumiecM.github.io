@@ -1,38 +1,47 @@
 /**
- * Doggos — Standing-Packed Belt & Unmistakable Pet/Arrow Renderer
+ * Doggos — Ultra-Efficient 3-Layer Hybrid SVG + Sprite-Atlas Canvas Renderer
  *
- * Visual Highlights:
- *  - Standing (90° vertical) squeezed Bones & Fishies:
- *      * Single Pipe (default): 18 individual standing snacks lined up left->right in exact order!
- *      * Twin Distinct Pipes (modifier): 9 standing snacks per side, NEVER mirrored, glowing NEXT pipe indicator!
- *      * Compact continuously-spinning oval belt packed tightly with 16–22 standing snacks!
- *  - Dogs vs. Cats instant readability: distinct Cat-ear tile silhouette + whiskers + mini-fish tag vs Dog snout + mini-bone tag!
- *  - Large bold exit arrows placed OUTSIDE the dimmed inner layer so blocked pets' directions are ALWAYS crystal-clear!
- *  - Smooth pet-to-bowl hop, smooth pipe forward slide, zero-snap treat entry & departure!
+ * Architecture (Mobile Battery & Thermal First, Rich Animations Always):
+ *  - Layer 1 (`#svgBoard`, 380x584): Event-driven static Kennel Yard, Feeding Bowls, & Belt Frame.
+ *      * ZERO per-frame JS DOM mutations, ZERO per-frame getAttribute() reads!
+ *      * Yard updates ONLY on DISPATCH/UNLOCK (never during FEED/BOARD combos).
+ *      * Shakes, hints, blocker flashes, & bowl bounces run on GPU CSS @keyframes.
+ *  - Layer 2 (`#beltCanvas`, 380x162): Compact top-strip GPU Sprite-Atlas Canvas.
+ *      * Blits moving belt treads, 20 sliding pipe snacks, & 20 orbiting belt snacks via `drawImage`
+ *        at ~0.2ms/frame (72% fewer pixels than full-screen redraw, zero SVG re-rasterization!).
+ *      * Cruises cleanly at 30fps while thinking, ramps to silky 60fps on any interaction.
+ *  - Layer 3 (`#fxCanvas`, 380x584): On-demand 60fps Juicy FX & Particle Canvas.
+ *      * Completely asleep (0 draws, 0 clears) when idle!
+ *      * Powers squash-and-stretch pet hops, snack flights, chomp crumbs, depart hearts/crowns,
+ *        key-gate unlock bursts, and Level Clear confetti!
  */
 
 import {
   svgEl,
   getBreedStyle,
   buildCatCardPath,
-  createEmblemNode,
   createMiniFoodBadge,
   createPipeSpeciesIcon,
+  createKeyBadge,
   createDogPortrait,
-  createTreatSprite,
   createBoldArrow,
-} from './svgTheme.js?v=5';
+} from './svgTheme.js?v=8';
+import { SpriteAtlas } from './spriteAtlas.js?v=8';
 import {
   buildGridMap,
   inspectDogAction,
   getNextFeedSide,
-  cloneState,
-} from '../engine/sim.js?v=5';
+  pickBoardingBayIndex,
+  pullOneTreatToRing,
+  updateGameStatus,
+} from '../engine/sim.js?v=8';
+import { isCatColor } from '../engine/config.js?v=8';
 
 const VB_W = 380;
 const VB_H = 584;
+const BELT_CANVAS_H = 162; // Covers y: 0..162 (Pipe + Spinning Oval Belt ONLY!)
 
-// Top Feeder Pipe geometry (tightly-squeezed standing vertical snacks!)
+// Top Feeder Pipe geometry (standing squeezed vertical snacks)
 const PIPE_Y = 23;
 const SINGLE_PEEK_COUNT = 20;
 const SINGLE_STEP = 14.4;
@@ -42,7 +51,7 @@ const SINGLE_MOUTH = { x: 322, y: 54 };
 const LEFT_MOUTH = { x: 172, y: 54 };
 const RIGHT_MOUTH = { x: 208, y: 54 };
 
-// Compact, densely-packed Spinning Oval Belt (standing snacks sit shoulder-to-shoulder!)
+// Compact, densely-packed Spinning Oval Belt
 const BELT_CX = 190;
 const BELT_CY = 105;
 const BELT_HALF_STRAIGHT = 94;
@@ -55,79 +64,157 @@ const BELT_PERIMETER = BELT_STRAIGHT_LEN * 2 + BELT_ARC_LEN * 2;
 const BAY_Y = 166;
 const BAY_H = 72;
 
-// Roomier Kennel Yard departure grid (extra +12px vertical room for crisp 7x7 tiles!)
+// Roomy Kennel Yard departure grid
 const YARD_X = 10;
 const YARD_Y = 248;
 const YARD_W = VB_W - 20;
 const YARD_H = 328;
 
-const IDLE_FRAME_MS = 33;
+// Cruise smoothly at ~30fps when idle; instantly full 60fps during any FX/particles/combo!
+const IDLE_FRAME_MS = 32;
 
-function sampleStadiumPoint(t) {
-  let u = ((t % 1) + 1) % 1;
+// Reusable scratch point (zero heap allocations in rAF loop)
+const _pt = { x: 0, y: 0 };
+
+function sampleStadiumPointOut(t, out) {
+  let u = t % 1;
+  if (u < 0) u += 1;
   let dist = u * BELT_PERIMETER;
 
   if (dist < BELT_STRAIGHT_LEN) {
-    return {
-      x: BELT_CX - BELT_HALF_STRAIGHT + dist,
-      y: BELT_CY - BELT_RADIUS,
-    };
+    out.x = BELT_CX - BELT_HALF_STRAIGHT + dist;
+    out.y = BELT_CY - BELT_RADIUS;
+    return out;
   }
   dist -= BELT_STRAIGHT_LEN;
 
   if (dist < BELT_ARC_LEN) {
     const a = -Math.PI / 2 + (dist / BELT_ARC_LEN) * Math.PI;
-    return {
-      x: BELT_CX + BELT_HALF_STRAIGHT + Math.cos(a) * BELT_RADIUS,
-      y: BELT_CY + Math.sin(a) * BELT_RADIUS,
-    };
+    out.x = BELT_CX + BELT_HALF_STRAIGHT + Math.cos(a) * BELT_RADIUS;
+    out.y = BELT_CY + Math.sin(a) * BELT_RADIUS;
+    return out;
   }
   dist -= BELT_ARC_LEN;
 
   if (dist < BELT_STRAIGHT_LEN) {
-    return {
-      x: BELT_CX + BELT_HALF_STRAIGHT - dist,
-      y: BELT_CY + BELT_RADIUS,
-    };
+    out.x = BELT_CX + BELT_HALF_STRAIGHT - dist;
+    out.y = BELT_CY + BELT_RADIUS;
+    return out;
   }
   dist -= BELT_STRAIGHT_LEN;
 
   const a = Math.PI / 2 + (dist / BELT_ARC_LEN) * Math.PI;
-  return {
-    x: BELT_CX - BELT_HALF_STRAIGHT + Math.cos(a) * BELT_RADIUS,
-    y: BELT_CY + Math.sin(a) * BELT_RADIUS,
-  };
+  out.x = BELT_CX - BELT_HALF_STRAIGHT + Math.cos(a) * BELT_RADIUS;
+  out.y = BELT_CY + Math.sin(a) * BELT_RADIUS;
+  return out;
+}
+
+function buildStadiumPath2D(r) {
+  const p = new Path2D();
+  const lx = BELT_CX - BELT_HALF_STRAIGHT;
+  const rx = BELT_CX + BELT_HALF_STRAIGHT;
+  p.moveTo(lx, BELT_CY - r);
+  p.lineTo(rx, BELT_CY - r);
+  p.arc(rx, BELT_CY, r, -Math.PI / 2, Math.PI / 2, false);
+  p.lineTo(lx, BELT_CY + r);
+  p.arc(lx, BELT_CY, r, Math.PI / 2, (Math.PI * 3) / 2, false);
+  p.closePath();
+  return p;
+}
+
+function drawRoundedStrokeRect(ctx, x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.lineTo(x + w - r, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+  ctx.lineTo(x + w, y + h - r);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  ctx.lineTo(x + r, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+  ctx.lineTo(x, y + r);
+  ctx.quadraticCurveTo(x, y, x + r, y);
+  ctx.closePath();
+}
+
+function drawHeart(ctx, x, y, size, color, alpha) {
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.translate(x, y);
+  ctx.scale(size / 10, size / 10);
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.moveTo(0, 3);
+  ctx.bezierCurveTo(-5, -2, -6, -7, -2.5, -7);
+  ctx.bezierCurveTo(-0.5, -7, 0, -5, 0, -4);
+  ctx.bezierCurveTo(0, -5, 0.5, -7, 2.5, -7);
+  ctx.bezierCurveTo(6, -7, 5, -2, 0, 3);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawStar(ctx, x, y, r, color, alpha, rot) {
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.translate(x, y);
+  ctx.rotate(rot);
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  for (let i = 0; i < 8; i++) {
+    const rad = i % 2 === 0 ? r : r * 0.42;
+    const a = (i * Math.PI) / 4;
+    if (i === 0) ctx.moveTo(Math.cos(a) * rad, Math.sin(a) * rad);
+    else ctx.lineTo(Math.cos(a) * rad, Math.sin(a) * rad);
+  }
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
 }
 
 export class DoggosRenderer {
-  constructor(svgRoot, options = {}) {
+  constructor(stageEl, svgRoot, beltCanvas, fxCanvas, options = {}) {
+    this.stageEl = stageEl;
+    this.wrapEl = stageEl.parentElement;
     this.svg = svgRoot;
     this.svg.setAttribute('viewBox', `0 0 ${VB_W} ${VB_H}`);
+
+    this.beltCanvas = beltCanvas;
+    this.fxCanvas = fxCanvas;
+    this.beltCtx = beltCanvas.getContext('2d');
+    this.fxCtx = fxCanvas.getContext('2d');
+
+    this.dpr = Math.max(1, Math.min(window.devicePixelRatio || 2, 3));
+    this.atlas = new SpriteAtlas(this.dpr);
+    this.beltTrackPath = typeof Path2D !== 'undefined' ? buildStadiumPath2D(BELT_RADIUS) : null;
+    this.stageScale = 1;
+
     this.onDogTap = options.onDogTap || (() => {});
+    this.onProgress = options.onProgress || null;
+    this.onSettledStatus = options.onSettledStatus || null;
+    this.onUnlockGate = options.onUnlockGate || null;
     this.sound = options.sound || null;
 
-    this.palette = options.palette || 'default';
     this.reducedMotion = Boolean(options.reducedMotion);
     this.batterySaver = Boolean(options.batterySaver);
     this.speedMultiplier = options.speedMultiplier || 1;
+    this.modalPaused = false;
 
     this.level = null;
     this.state = null;
 
     this.layers = {};
-    this.ringSlots = [];
     this.bayNodes = [];
     this.bayMetrics = { w: 78, gap: 10, startX: 16 };
     this.dogNodes = new Map();
     this.leashNodes = [];
-    this.leftPeekNodes = [];
-    this.rightPeekNodes = [];
-    this.fxPool = [];
 
     this.beltPhase = 0;
     this.rafId = null;
     this.lastFrameTime = 0;
     this.activeFx = [];
+    this.particles = [];
+    this.fxCanvasDirty = false;
+
     this.hiddenRingSlots = new Map();
     this.pendingBayPets = new Map();
     this.leftPipeSlide = { startMs: 0, durMs: 120 };
@@ -135,15 +222,23 @@ export class DoggosRenderer {
     this.leftPipeGlowExpire = 0;
     this.rightPipeGlowExpire = 0;
 
-    this.playback = null;
+    // Concurrent Multi-Bowl Live Stepper state
+    this.pendingFeedSides = [];
+    this.nextFeedAt = 0;
+    this.inFlightBoardCount = 0;
+    this.mountGeneration = 0;
+    this.reportedEndStatus = null;
+
     this.hintDogId = null;
-    this.highlightBlockers = new Map();
-    this.shakeDogs = new Map();
-    this.bayPulseExpire = 0;
-    this.bayPopExpire = [];
+    this.blockerTimers = new Map();
+    this.shakeTimers = new Map();
+    this.bayWarnTimer = null;
 
     this._onTick = this._onTick.bind(this);
+    this._onResize = this._onResize.bind(this);
+
     this._setupBaseLayers();
+    this._initResizeHandling();
   }
 
   _setupBaseLayers() {
@@ -151,24 +246,75 @@ export class DoggosRenderer {
 
     this.layers.bg = svgEl('g', { class: 'layer-bg' });
     this.layers.belt = svgEl('g', { class: 'layer-belt' });
-    this.layers.ring = svgEl('g', { class: 'layer-ring' });
     this.layers.bays = svgEl('g', { class: 'layer-bays' });
     this.layers.yard = svgEl('g', { class: 'layer-yard' });
     this.layers.dogs = svgEl('g', { class: 'layer-dogs' });
-    this.layers.fx = svgEl('g', { class: 'layer-fx', 'pointer-events': 'none' });
 
     this.svg.appendChild(this.layers.bg);
     this.svg.appendChild(this.layers.belt);
-    this.svg.appendChild(this.layers.ring);
     this.svg.appendChild(this.layers.bays);
     this.svg.appendChild(this.layers.yard);
     this.svg.appendChild(this.layers.dogs);
-    this.svg.appendChild(this.layers.fx);
+  }
 
-    for (let i = 0; i < 20; i++) {
-      const g = svgEl('g', { opacity: 0 });
-      this.layers.fx.appendChild(g);
-      this.fxPool.push({ node: g, busy: false });
+  _initResizeHandling() {
+    this._onResize();
+    if (typeof ResizeObserver !== 'undefined' && this.wrapEl) {
+      this.resizeObserver = new ResizeObserver(() => this._onResize());
+      this.resizeObserver.observe(this.wrapEl);
+    } else {
+      window.addEventListener('resize', this._onResize, { passive: true });
+    }
+  }
+
+  _onResize() {
+    if (!this.wrapEl) return;
+    const rect = this.wrapEl.getBoundingClientRect();
+    const wrapW = Math.max(180, rect.width);
+    const wrapH = Math.max(280, rect.height);
+
+    const scale = Math.min(wrapW / VB_W, wrapH / VB_H);
+    const stageW = Math.max(1, Math.floor(VB_W * scale));
+    const stageH = Math.max(1, Math.floor(VB_H * scale));
+    const beltCssH = stageH * (BELT_CANVAS_H / VB_H);
+
+    this.stageScale = stageW / VB_W;
+    this.stageEl.style.width = `${stageW}px`;
+    this.stageEl.style.height = `${stageH}px`;
+
+    const dpr = Math.max(1, Math.min(window.devicePixelRatio || 2, 3));
+    if (Math.abs(dpr - this.dpr) > 0.1) {
+      this.dpr = dpr;
+      this.atlas = new SpriteAtlas(dpr);
+    }
+
+    const bW = Math.max(1, Math.round(stageW * this.dpr));
+    const bH = Math.max(1, Math.round(beltCssH * this.dpr));
+    if (this.beltCanvas.width !== bW || this.beltCanvas.height !== bH) {
+      this.beltCanvas.width = bW;
+      this.beltCanvas.height = bH;
+    }
+
+    const fW = Math.max(1, Math.round(stageW * this.dpr));
+    const fH = Math.max(1, Math.round(stageH * this.dpr));
+    if (this.fxCanvas.width !== fW || this.fxCanvas.height !== fH) {
+      this.fxCanvas.width = fW;
+      this.fxCanvas.height = fH;
+    }
+
+    if (this.beltCtx) {
+      const sx = bW / VB_W;
+      const sy = bH / BELT_CANVAS_H;
+      this.beltCtx.setTransform(sx, 0, 0, sy, 0, 0);
+    }
+    if (this.fxCtx) {
+      const sx = fW / VB_W;
+      const sy = fH / VB_H;
+      this.fxCtx.setTransform(sx, 0, 0, sy, 0, 0);
+    }
+
+    if (this.state) {
+      this._drawBeltCanvas(performance.now());
     }
   }
 
@@ -180,19 +326,30 @@ export class DoggosRenderer {
     };
   }
 
-  setPreferences({ palette, reducedMotion, batterySaver, speedMultiplier }) {
-    const paletteChanged = palette && palette !== this.palette;
-    if (palette) this.palette = palette;
+  setPreferences({ reducedMotion, batterySaver, speedMultiplier }) {
     if (reducedMotion !== undefined) this.reducedMotion = Boolean(reducedMotion);
     if (batterySaver !== undefined) this.batterySaver = Boolean(batterySaver);
     if (speedMultiplier !== undefined) this.speedMultiplier = speedMultiplier;
 
-    if (paletteChanged && this.level && this.state) {
-      this.flushPlayback();
-      this.mountLevel(this.level, this.state);
-    } else if (this.state) {
+    if (this.isMotionMinimal()) {
+      this.pause();
+    } else {
       this.wake();
-      this.syncState(this.state);
+    }
+    if (this.state) {
+      this._drawBeltCanvas(performance.now());
+    }
+  }
+
+  setModalPaused(flag) {
+    this.modalPaused = Boolean(flag);
+    if (this.modalPaused) {
+      // Allow celebration confetti to finish if running; otherwise pause immediately
+      if (this.particles.length === 0 && this.activeFx.length === 0) {
+        this.pause();
+      }
+    } else {
+      this.wake();
     }
   }
 
@@ -201,10 +358,19 @@ export class DoggosRenderer {
   }
 
   wake() {
-    if (!this.isMotionMinimal() && !document.hidden && this.rafId === null && this.level) {
-      this.lastFrameTime = performance.now();
-      this.rafId = requestAnimationFrame(this._onTick);
-    }
+    if (document.hidden || this.rafId !== null || !this.level) return;
+    const hasFx = this._hasActiveLiveWork();
+    if (this.isMotionMinimal() && !hasFx) return;
+    if (this.modalPaused && !hasFx) return;
+    this.lastFrameTime = performance.now();
+    this.rafId = requestAnimationFrame(this._onTick);
+  }
+
+  _hasActiveLiveWork() {
+    if (this.activeFx.length > 0 || this.particles.length > 0) return true;
+    if (this.pendingBayPets.size > 0 || this.hiddenRingSlots.size > 0 || this.inFlightBoardCount > 0) return true;
+    if (this.state && this.state.status === 'PLAYING' && this._canLiveStepNow(performance.now())) return true;
+    return false;
   }
 
   pause() {
@@ -214,52 +380,58 @@ export class DoggosRenderer {
     }
   }
 
-  flushPlayback() {
-    this.hiddenRingSlots.clear();
-    this.pendingBayPets.clear();
-    if (!this.playback) return;
-    const { finalState, onComplete } = this.playback;
-    this.playback = null;
-    this.syncState(finalState);
-    if (onComplete) onComplete();
-  }
-
   mountLevel(level, state) {
-    this.playback = null;
+    this.mountGeneration++;
     this.level = level;
     this.state = state;
     this.hintDogId = null;
-    this.highlightBlockers.clear();
-    this.shakeDogs.clear();
+    this._clearAllTimers();
     this.hiddenRingSlots.clear();
     this.pendingBayPets.clear();
-    this.activeFx = [];
-    for (const p of this.fxPool) {
-      p.busy = false;
-      p.node.setAttribute('opacity', '0');
+    this.pendingFeedSides.length = 0;
+    this.nextFeedAt = 0;
+    this.inFlightBoardCount = 0;
+    this.reportedEndStatus = null;
+    this.activeFx.length = 0;
+    this.particles.length = 0;
+    if (this.fxCtx && this.fxCanvasDirty) {
+      this.fxCtx.clearRect(0, 0, VB_W, VB_H);
+      this.fxCanvasDirty = false;
     }
     this.beltPhase = 0;
 
-    this._buildBeltAndFeeders(level);
-    this._buildRingPool(level);
+    // Initialize displayFilled on any already-docked bays (e.g. hydrated mid-game cache)
+    for (let i = 0; i < state.bays.length; i++) {
+      if (state.bays[i].displayFilled === undefined) {
+        state.bays[i].displayFilled = state.bays[i].filled;
+      }
+    }
+
+    this._buildStaticBeltFrame(level);
     this._buildBays(level);
     this._buildYardAndDogs(level);
-    this.syncState(state);
+    this.syncState(state, { yard: true, bays: true, counts: true });
+    this._onResize();
     this.wake();
   }
 
-  _buildBeltAndFeeders(level) {
+  _clearAllTimers() {
+    for (const id of this.blockerTimers.values()) clearTimeout(id);
+    this.blockerTimers.clear();
+    for (const id of this.shakeTimers.values()) clearTimeout(id);
+    this.shakeTimers.clear();
+    if (this.bayWarnTimer) {
+      clearTimeout(this.bayWarnTimer);
+      this.bayWarnTimer = null;
+    }
+  }
+
+  _buildStaticBeltFrame(level) {
     const g = this.layers.belt;
     g.textContent = '';
-    this.leftPeekNodes = [];
-    this.rightPeekNodes = [];
-    this.leftNextGlow = null;
-    this.rightNextGlow = null;
-    this.leftPipeShell = null;
-    this.rightPipeShell = null;
 
     if (level.pipeMode === 'single') {
-      // SINGLE CRYSTAL-CLEAR PIPE: 20 tightly-squeezed STANDING snacks marching left -> right!
+      // Static single pipe shell
       g.appendChild(svgEl('path', {
         d: 'M 14,6 L 326,6 Q 336,6 336,16 L 336,61 L 308,61 L 308,40 L 14,40 Q 8,40 8,34 L 8,12 Q 8,6 14,6 Z',
         fill: '#151c2c',
@@ -267,19 +439,7 @@ export class DoggosRenderer {
         'stroke-width': 1.3,
         'stroke-linejoin': 'round',
       }));
-
-      // NEXT highlight box on slot 0 (rightmost before drop)
-      this.leftNextGlow = svgEl('rect', {
-        x: 313,
-        y: 9,
-        width: 18,
-        height: 28,
-        rx: 5.5,
-        fill: 'rgba(251,191,36,0.16)',
-        stroke: '#fbbf24',
-        'stroke-width': 1.4,
-      });
-      g.appendChild(this.leftNextGlow);
+      // Drop chevron
       g.appendChild(svgEl('path', {
         d: 'M 317,45 L 322,51 L 327,45',
         fill: 'none',
@@ -288,16 +448,6 @@ export class DoggosRenderer {
         'stroke-linecap': 'round',
         'stroke-linejoin': 'round',
       }));
-
-      this.leftPipeGroup = svgEl('g', { class: 'pipe-slide-left' });
-      g.appendChild(this.leftPipeGroup);
-      for (let i = 0; i < SINGLE_PEEK_COUNT; i++) {
-        const x = 322 - i * SINGLE_STEP;
-        const slot = svgEl('g', { transform: `translate(${x.toFixed(1)}, ${PIPE_Y})` });
-        this.leftPipeGroup.appendChild(slot);
-        this.leftPeekNodes.push(slot);
-      }
-
       // Tail count pill on far left
       const pill = svgEl('g', { transform: `translate(24, ${PIPE_Y})` });
       pill.appendChild(svgEl('rect', { x: -15, y: -10, width: 30, height: 20, rx: 6, fill: '#0b101b', stroke: 'rgba(255,255,255,0.16)', 'stroke-width': 1 }));
@@ -305,58 +455,25 @@ export class DoggosRenderer {
       pill.appendChild(this.leftCountText);
       g.appendChild(pill);
       this.rightCountText = null;
-      this.rightPipeGroup = null;
     } else {
-      // SPECIES SPLIT PIPES MODIFIER:
-      //  Left Pipe  = BONES ONLY (Dogs) -> refills whenever a Dog eats a Bone!
-      //  Right Pipe = FISH ONLY  (Cats) -> refills whenever a Cat eats a Fish!
-      this.leftPipeShell = svgEl('path', {
+      // SPECIES SPLIT PIPES (Left = Bones ONLY, Right = Fish ONLY)
+      g.appendChild(svgEl('path', {
         d: 'M 10,6 L 176,6 Q 185,6 185,15 L 185,56 L 159,56 L 159,40 L 10,40 Q 5,40 5,34 L 5,12 Q 5,6 10,6 Z',
         fill: '#171c2b',
         stroke: 'rgba(250,204,21,0.34)',
         'stroke-width': 1.4,
         'stroke-linejoin': 'round',
-      });
-      g.appendChild(this.leftPipeShell);
-
-      this.rightPipeShell = svgEl('path', {
+      }));
+      g.appendChild(svgEl('path', {
         d: 'M 370,6 L 204,6 Q 195,6 195,15 L 195,56 L 221,56 L 221,40 L 370,40 Q 375,40 375,34 L 375,12 Q 375,6 370,6 Z',
         fill: '#131d2d',
         stroke: 'rgba(56,189,248,0.34)',
         'stroke-width': 1.4,
         'stroke-linejoin': 'round',
-      });
-      g.appendChild(this.rightPipeShell);
+      }));
+      g.appendChild(svgEl('path', { d: 'M 167,43.5 L 172,49.5 L 177,43.5', fill: 'none', stroke: '#facc15', 'stroke-width': 2.2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }));
+      g.appendChild(svgEl('path', { d: 'M 203,43.5 L 208,49.5 L 213,43.5', fill: 'none', stroke: '#38bdf8', 'stroke-width': 2.2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }));
 
-      // Left Bone Drop indicator (warm gold)
-      this.leftNextGlow = svgEl('g', { opacity: 0.72 });
-      this.leftNextGlow.appendChild(svgEl('rect', { x: 163, y: 9, width: 18, height: 28, rx: 5.5, fill: 'rgba(250,204,21,0.14)', stroke: '#facc15', 'stroke-width': 1.4 }));
-      this.leftNextGlow.appendChild(svgEl('path', { d: 'M 167,43.5 L 172,49.5 L 177,43.5', fill: 'none', stroke: '#facc15', 'stroke-width': 2.2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }));
-      g.appendChild(this.leftNextGlow);
-
-      // Right Fish Drop indicator (cool sky cyan)
-      this.rightNextGlow = svgEl('g', { opacity: 0.72 });
-      this.rightNextGlow.appendChild(svgEl('rect', { x: 199, y: 9, width: 18, height: 28, rx: 5.5, fill: 'rgba(56,189,248,0.14)', stroke: '#38bdf8', 'stroke-width': 1.4 }));
-      this.rightNextGlow.appendChild(svgEl('path', { d: 'M 203,43.5 L 208,49.5 L 213,43.5', fill: 'none', stroke: '#38bdf8', 'stroke-width': 2.2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }));
-      g.appendChild(this.rightNextGlow);
-
-      this.leftPipeGroup = svgEl('g', { class: 'pipe-slide-left' });
-      this.rightPipeGroup = svgEl('g', { class: 'pipe-slide-right' });
-      g.appendChild(this.leftPipeGroup);
-      g.appendChild(this.rightPipeGroup);
-
-      for (let i = 0; i < SPECIES_PEEK_COUNT; i++) {
-        const lx = 172 - i * SPECIES_STEP;
-        const rx = 208 + i * SPECIES_STEP;
-        const lSlot = svgEl('g', { transform: `translate(${lx.toFixed(1)}, ${PIPE_Y})` });
-        const rSlot = svgEl('g', { transform: `translate(${rx.toFixed(1)}, ${PIPE_Y})` });
-        this.leftPipeGroup.appendChild(lSlot);
-        this.rightPipeGroup.appendChild(rSlot);
-        this.leftPeekNodes.push(lSlot);
-        this.rightPeekNodes.push(rSlot);
-      }
-
-      // Species label pills tucked neatly under Left (BONES) and Right (FISH) pipes!
       const makeSpeciesPill = (x, species, accent) => {
         const b = svgEl('g', { transform: `translate(${x}, 49)` });
         b.appendChild(svgEl('rect', { x: -34, y: -7.5, width: 68, height: 15, rx: 6, fill: '#0b101b', stroke: accent, 'stroke-width': 1 }));
@@ -372,7 +489,7 @@ export class DoggosRenderer {
       this.rightCountText = makeSpeciesPill(340, 'cat', 'rgba(56,189,248,0.45)');
     }
 
-    // COMPACT, PACKED SPINNING OVAL TREAT BELT (standing snacks sit shoulder-to-shoulder!)
+    // Static Belt Track outer shell & dark inner island (moving dashes + snacks draw on beltCanvas!)
     const outerR = BELT_RADIUS + 18;
     const innerR = BELT_RADIUS - 18;
     const stadiumPath = (r) => {
@@ -387,16 +504,6 @@ export class DoggosRenderer {
       stroke: 'rgba(255,255,255,0.14)',
       'stroke-width': 1.6,
     }));
-
-    this.beltDashPath = svgEl('path', {
-      d: stadiumPath(BELT_RADIUS),
-      fill: 'none',
-      stroke: 'rgba(255,255,255,0.15)',
-      'stroke-width': 2,
-      'stroke-dasharray': '7 11',
-    });
-    g.appendChild(this.beltDashPath);
-
     g.appendChild(svgEl('path', {
       d: stadiumPath(innerR),
       fill: '#0e1320',
@@ -426,27 +533,10 @@ export class DoggosRenderer {
     g.appendChild(this.centerSubText);
   }
 
-  _buildRingPool(level) {
-    const g = this.layers.ring;
-    g.textContent = '';
-    this.ringSlots = [];
-
-    for (let i = 0; i < level.ringCapacity; i++) {
-      const slotG = svgEl('g', { class: 'ring-slot' });
-      g.appendChild(slotG);
-      this.ringSlots.push({
-        node: slotG,
-        treatId: -1,
-        color: -1,
-      });
-    }
-  }
-
   _buildBays(level) {
     const g = this.layers.bays;
     g.textContent = '';
     this.bayNodes = [];
-    this.bayPopExpire = new Array(level.maxBays).fill(0);
 
     const k = level.maxBays;
     const gap = k >= 5 ? 6 : k === 3 ? 14 : 10;
@@ -472,16 +562,6 @@ export class DoggosRenderer {
         'stroke-width': 1.5,
       });
       inner.appendChild(bg);
-
-      const roof = svgEl('path', {
-        d: `M 12,2 L ${w / 2},-4 L ${w - 12},2`,
-        fill: 'none',
-        stroke: 'rgba(255,255,255,0.16)',
-        'stroke-width': 2,
-        'stroke-linecap': 'round',
-        'stroke-linejoin': 'round',
-      });
-      inner.appendChild(roof);
 
       const emptyIcon = svgEl('g', { transform: `translate(${w / 2}, 33)`, opacity: 0.35 });
       emptyIcon.appendChild(svgEl('path', {
@@ -523,8 +603,7 @@ export class DoggosRenderer {
       inner.appendChild(countText);
 
       const keyBadge = svgEl('g', { transform: `translate(${w - 10}, 10)`, opacity: 0 });
-      keyBadge.appendChild(svgEl('circle', { cx: 0, cy: 0, r: 7, fill: '#fbbf24', stroke: '#78350f', 'stroke-width': 1 }));
-      keyBadge.appendChild(svgEl('path', { d: 'M-2.5,-0.5 A2,2 0 1,1 0.7,1.4 L3.1,1.4 M2,1.4 L2,3', fill: 'none', stroke: '#1c1204', 'stroke-width': 1.25, 'stroke-linecap': 'round' }));
+      keyBadge.appendChild(createKeyBadge());
       inner.appendChild(keyBadge);
 
       g.appendChild(bayG);
@@ -532,7 +611,6 @@ export class DoggosRenderer {
         root: bayG,
         inner,
         bg,
-        roof,
         emptyIcon,
         dogHolder,
         bowlRim,
@@ -540,10 +618,20 @@ export class DoggosRenderer {
         countText,
         keyBadge,
         w,
+        popToggle: false,
         lastDogId: -1,
         lastFilled: -1,
       });
     }
+  }
+
+  _triggerBayPop(baySlot) {
+    if (this.isMotionMinimal()) return;
+    const ui = this.bayNodes[baySlot];
+    if (!ui) return;
+    ui.popToggle = !ui.popToggle;
+    ui.inner.classList.remove('bay-pop-a', 'bay-pop-b');
+    ui.inner.classList.add(ui.popToggle ? 'bay-pop-a' : 'bay-pop-b');
   }
 
   _buildYardAndDogs(level) {
@@ -587,11 +675,10 @@ export class DoggosRenderer {
     }
 
     const compact = this.cellSize <= 48;
-    const isHighContrast = this.palette === 'highContrast';
 
     for (let i = 0; i < level.dogs.length; i++) {
       const dog = level.dogs[i];
-      const st = getBreedStyle(dog.color, this.palette);
+      const st = getBreedStyle(dog.color);
       const isCat = st.species === 'cat';
       const minR = Math.min(...dog.cells.map((p) => p[0]));
       const maxR = Math.max(...dog.cells.map((p) => p[0]));
@@ -612,18 +699,15 @@ export class DoggosRenderer {
         'aria-label': `${dog.isBoss ? 'Boss ' : ''}${st.name} (${isCat ? 'eats Fish' : 'eats Bones'}), needs ${dog.capacity}, facing ${dog.dir}`,
       });
 
-      // Shake wrapper holds BOTH the dimmable card AND the always-readable arrow!
       const shakeG = svgEl('g', { class: 'dog-shake' });
       tileG.appendChild(shakeG);
 
-      // Dimmable body group (blocked tiles dim this body, NOT the exit arrow!)
       const bodyG = svgEl('g', { class: 'dog-body' });
       shakeG.appendChild(bodyG);
 
       const radius = compact ? 9 : 11;
       let cardRect;
       if (isCat) {
-        // CAT TILE: Unmistakable pointed Cat-Ear top silhouette + sleek deep obsidian frame!
         const catPath = buildCatCardPath(w, h, radius);
         bodyG.appendChild(svgEl('path', { d: catPath, transform: 'translate(0, 2.5)', fill: st.deep, opacity: 0.82 }));
         cardRect = svgEl('path', {
@@ -634,13 +718,8 @@ export class DoggosRenderer {
           'stroke-linejoin': 'round',
         });
         bodyG.appendChild(cardRect);
-        bodyG.appendChild(svgEl('path', {
-          d: catPath,
-          fill: st.fill,
-          opacity: 0.24,
-        }));
+        bodyG.appendChild(svgEl('path', { d: catPath, fill: st.fill, opacity: 0.24 }));
       } else {
-        // DOG TILE: Cozy rounded pillow frame + warm slate backing!
         bodyG.appendChild(svgEl('rect', { x: 0, y: 2.5, width: w, height: h, rx: radius, fill: st.deep, opacity: 0.78 }));
         cardRect = svgEl('rect', {
           x: 0,
@@ -664,7 +743,6 @@ export class DoggosRenderer {
         }));
       }
 
-      // Pet portrait shifted cleanly away from exit arrow
       let faceOffX = 0;
       let faceOffY = 1;
       const shift = compact ? 4.2 : 5.2;
@@ -677,21 +755,16 @@ export class DoggosRenderer {
       const portraitWrap = svgEl('g', {
         transform: `translate(${(w / 2 + faceOffX).toFixed(1)}, ${(h / 2 + faceOffY).toFixed(1)}) scale(${portraitScale.toFixed(2)})`,
       });
-      portraitWrap.appendChild(createDogPortrait(dog.color, this.palette, dog.isBoss));
+      portraitWrap.appendChild(createDogPortrait(dog.color, dog.isBoss));
       bodyG.appendChild(portraitWrap);
 
-      // Corner badge: Mini-Fish (Cats) / Mini-Bone (Dogs) OR Geometric Emblem in High-Contrast mode!
+      // Corner badge: crisp Mini-Fish (Cats) / Mini-Bone (Dogs)
       const cornerPos = dog.dir === 'W' ? { cx: w - 8, cy: h - 8 } : { cx: 8, cy: h - 8 };
       const badgeWrap = svgEl('g', { transform: `translate(${cornerPos.cx}, ${cornerPos.cy}) scale(${compact ? 0.8 : 0.92})` });
-      if (isHighContrast) {
-        badgeWrap.appendChild(svgEl('circle', { cx: 0, cy: 0, r: 6.4, fill: st.fill, stroke: '#0b101b', 'stroke-width': 1 }));
-        badgeWrap.appendChild(createEmblemNode(st.emblem, st.ink, 'none', 0.82));
-      } else {
-        badgeWrap.appendChild(createMiniFoodBadge(st.species, st.fill));
-      }
+      badgeWrap.appendChild(createMiniFoodBadge(st.species, st.fill));
       bodyG.appendChild(badgeWrap);
 
-      // Boss capacity badge (8 or 16 in bright gold)
+      // Boss capacity badge
       if (dog.isBoss) {
         const capW = dog.capacity >= 10 ? 22 : 17;
         const capG = svgEl('g', { transform: `translate(${w - capW / 2 - 3}, ${h - 9})` });
@@ -703,13 +776,12 @@ export class DoggosRenderer {
       }
 
       if (dog.isKey) {
-        const keyG = svgEl('g', { transform: `translate(${w - 8.5}, 8.5)` });
-        keyG.appendChild(svgEl('circle', { cx: 0, cy: 0, r: 6.8, fill: '#fbbf24', stroke: '#78350f', 'stroke-width': 1 }));
-        keyG.appendChild(svgEl('path', { d: 'M-2.4,-0.4 A1.9,1.9 0 1,1 0.6,1.2 L3,1.2 M1.9,1.2 L1.9,2.8', fill: 'none', stroke: '#1c1204', 'stroke-width': 1.25, 'stroke-linecap': 'round' }));
+        const keyPos = dog.dir === 'E' ? { kx: 9, ky: 9 } : { kx: w - 9, ky: 9 };
+        const keyG = svgEl('g', { transform: `translate(${keyPos.kx}, ${keyPos.ky}) scale(${compact ? 0.9 : 1})` });
+        keyG.appendChild(createKeyBadge());
         bodyG.appendChild(keyG);
       }
 
-      // Fenced gate overlay
       let gateG = null;
       if (dog.lockedByKeyId !== null && dog.lockedByKeyId !== undefined) {
         gateG = svgEl('g', { class: 'dog-gate' });
@@ -719,22 +791,24 @@ export class DoggosRenderer {
           width: w - 2,
           height: h - 2,
           rx: radius - 1,
-          fill: 'rgba(15, 23, 42, 0.5)',
+          fill: 'rgba(15, 23, 42, 0.52)',
           stroke: '#fbbf24',
           'stroke-width': 1.5,
           'stroke-dasharray': '4 3',
         }));
         gateG.appendChild(svgEl('line', { x1: w * 0.32, y1: 4, x2: w * 0.32, y2: h - 4, stroke: 'rgba(251,191,36,0.45)', 'stroke-width': 1.8 }));
         gateG.appendChild(svgEl('line', { x1: w * 0.68, y1: 4, x2: w * 0.68, y2: h - 4, stroke: 'rgba(251,191,36,0.45)', 'stroke-width': 1.8 }));
-        const lockBadge = svgEl('g', { transform: `translate(${w / 2}, ${h / 2}) scale(${compact ? 0.85 : 1})` });
-        lockBadge.appendChild(svgEl('rect', { x: -6.5, y: -2, width: 13, height: 9.5, rx: 2.2, fill: '#fbbf24', stroke: '#78350f', 'stroke-width': 1 }));
-        lockBadge.appendChild(svgEl('path', { d: 'M-3.6,-2 V-5.8 A3.6,3.6 0 0,1 3.6,-5.8 V-2', fill: 'none', stroke: '#fbbf24', 'stroke-width': 2 }));
+        const lockBadge = svgEl('g', { transform: `translate(${w / 2}, ${h / 2}) scale(${compact ? 0.88 : 1})` });
+        lockBadge.appendChild(svgEl('rect', { x: -6.5, y: -2, width: 13, height: 9.8, rx: 2.3, fill: '#fbbf24', stroke: '#451a03', 'stroke-width': 1.1 }));
+        lockBadge.appendChild(svgEl('path', { d: 'M-3.6,-2 V-5.8 A3.6,3.6 0 0,1 3.6,-5.8 V-2', fill: 'none', stroke: '#fbbf24', 'stroke-width': 2.1 }));
+        lockBadge.appendChild(svgEl('circle', { cx: 0, cy: 2.3, r: 1.35, fill: '#1c1204' }));
+        lockBadge.appendChild(svgEl('rect', { x: -0.65, y: 2.8, width: 1.3, height: 2.6, rx: 0.5, fill: '#1c1204' }));
         gateG.appendChild(lockBadge);
         bodyG.appendChild(gateG);
       }
 
-      // Highlight ring (blocker flash & solver hint)
       const fxRing = svgEl('rect', {
+        class: 'fx-ring',
         x: -2,
         y: -2,
         width: w + 4,
@@ -747,7 +821,6 @@ export class DoggosRenderer {
       });
       shakeG.appendChild(fxRing);
 
-      // LARGE UN-DIMMED DIRECTIONAL ARROW mounted cleanly on the exit edge (ALWAYS crisp!)
       let arrX = w / 2;
       let arrY = 3.5;
       if (dog.dir === 'S') { arrX = w / 2; arrY = h - 3.5; }
@@ -765,12 +838,29 @@ export class DoggosRenderer {
       const arrowBg = arrowNode.querySelector('.arrow-bg');
       const arrowGlyph = arrowNode.querySelector('.arrow-glyph');
 
-      const handleActivate = (ev) => {
-        ev.preventDefault();
-        this.wake();
-        this.onDogTap(dog.id);
-      };
-      tileG.addEventListener('pointerdown', handleActivate);
+      // Tap-without-drag handler: snappy tap response, never blocks mobile pull-to-refresh swipes!
+      let downX = 0;
+      let downY = 0;
+      let downId = -1;
+      tileG.addEventListener('pointerdown', (ev) => {
+        if (ev.button !== undefined && ev.button !== 0) return;
+        downId = ev.pointerId;
+        downX = ev.clientX;
+        downY = ev.clientY;
+      });
+      tileG.addEventListener('pointerup', (ev) => {
+        if (ev.pointerId !== downId) return;
+        downId = -1;
+        const dx = ev.clientX - downX;
+        const dy = ev.clientY - downY;
+        if (dx * dx + dy * dy <= 196) { // 14px tap slop
+          this.wake();
+          this.onDogTap(dog.id);
+        }
+      });
+      tileG.addEventListener('pointercancel', () => {
+        downId = -1;
+      });
       tileG.addEventListener('keydown', (ev) => {
         if (ev.key === 'Enter' || ev.key === ' ') {
           ev.preventDefault();
@@ -791,6 +881,7 @@ export class DoggosRenderer {
         arrowBg,
         arrowGlyph,
         gateG,
+        shakeToggle: false,
         cx: x + w / 2,
         cy: y + h / 2,
       });
@@ -825,60 +916,45 @@ export class DoggosRenderer {
     }
   }
 
-  syncState(state) {
+  /**
+   * Selective DOM sync — only updates the exact layers that actually changed!
+   * During FEED/BOARD combos, skips the 46-pet kennel yard completely!
+   */
+  syncState(state, dirty = { yard: true, bays: true, counts: true }) {
     this.state = state;
     if (!this.level) return;
 
     const now = performance.now();
-    const leftRem = Math.max(0, this.level.leftQueue.length - state.leftIdx);
-    const rightRem = Math.max(0, this.level.rightQueue.length - state.rightIdx);
-    const totalLeft = leftRem + rightRem + state.ringOccupancy;
-    this.centerCountText.textContent = String(totalLeft);
 
-    if (this.level.pipeMode === 'single') {
-      this.leftCountText.textContent = leftRem > SINGLE_PEEK_COUNT ? `+${leftRem - SINGLE_PEEK_COUNT}` : String(leftRem);
-      this._syncPeekSlots(this.leftPeekNodes, this.level.leftQueue, state.leftIdx, 0.88);
-    } else {
-      this.leftCountText.textContent = `BONES ${leftRem}`;
-      this.rightCountText.textContent = `FISH ${rightRem}`;
-      this._syncPeekSlots(this.leftPeekNodes, this.level.leftQueue, state.leftIdx, 0.86);
-      this._syncPeekSlots(this.rightPeekNodes, this.level.rightQueue, state.rightIdx, 0.86);
-
-      if (this.level.pipeMode === 'species') {
-        if (this.leftNextGlow) this.leftNextGlow.setAttribute('opacity', leftRem > 0 ? (this.leftPipeGlowExpire > now ? '1' : '0.68') : '0.16');
-        if (this.rightNextGlow) this.rightNextGlow.setAttribute('opacity', rightRem > 0 ? (this.rightPipeGlowExpire > now ? '1' : '0.68') : '0.16');
+    if (dirty.counts !== false) {
+      const leftRem = Math.max(0, this.level.leftQueue.length - state.leftIdx);
+      const rightRem = Math.max(0, this.level.rightQueue.length - state.rightIdx);
+      const totalLeft = leftRem + rightRem + state.ringOccupancy;
+      this.centerCountText.textContent = String(totalLeft);
+      if (this.onProgress) {
+        this.onProgress(state.completedDogs, this.level.dogs.length);
+      }
+      if (this.level.pipeMode === 'single') {
+        this.leftCountText.textContent = leftRem > SINGLE_PEEK_COUNT ? `+${leftRem - SINGLE_PEEK_COUNT}` : String(leftRem);
       } else {
-        const nextSide = getNextFeedSide(state);
-        if (this.leftNextGlow) this.leftNextGlow.setAttribute('opacity', nextSide === 'L' ? '1' : '0.16');
-        if (this.rightNextGlow) this.rightNextGlow.setAttribute('opacity', nextSide === 'R' ? '1' : '0.16');
+        this.leftCountText.textContent = `BONES ${leftRem}`;
+        this.rightCountText.textContent = `FISH ${rightRem}`;
       }
     }
 
-    // Sync tightly-packed standing belt snacks
-    const ringScale = this.level.ringCapacity >= 20 ? 0.94 : 1.0;
-    for (let i = 0; i < this.ringSlots.length; i++) {
-      const slot = this.ringSlots[i];
-      const treat = state.ring[i];
-      if (!treat) {
-        if (slot.treatId !== -1) {
-          slot.node.textContent = '';
-          slot.treatId = -1;
-          slot.color = -1;
-        }
-      } else if (slot.treatId !== treat.id) {
-        slot.node.textContent = '';
-        const sprite = createTreatSprite(treat.color, this.palette);
-        sprite.setAttribute('transform', `scale(${ringScale})`);
-        slot.node.appendChild(sprite);
-        slot.treatId = treat.id;
-        slot.color = treat.color;
-      }
-      const hideUntil = this.hiddenRingSlots.get(i) || 0;
-      slot.node.setAttribute('opacity', hideUntil > now ? '0' : '1');
+    if (dirty.bays !== false) {
+      this._syncBays(state, now);
     }
-    this._positionRingSlots();
 
-    // Sync 3 / 4 / 5 Feeding Bowls
+    if (dirty.yard) {
+      this._syncYard(state);
+    }
+
+    // Immediately reflect pipe/belt changes on the crisp GPU belt canvas
+    this._drawBeltCanvas(now);
+  }
+
+  _syncBays(state, now) {
     const bayByVisualSlot = new Map();
     for (let i = 0; i < state.bays.length; i++) {
       bayByVisualSlot.set(state.bays[i].slotIndex, state.bays[i]);
@@ -899,35 +975,35 @@ export class DoggosRenderer {
           ui.emptyIcon.setAttribute('opacity', '0.35');
           ui.bg.setAttribute('stroke', 'rgba(255,255,255,0.13)');
           ui.bg.setAttribute('fill', '#141a28');
-          ui.roof.setAttribute('stroke', 'rgba(255,255,255,0.16)');
           ui.lastDogId = -1;
           ui.lastFilled = -1;
         }
       } else {
-        const st = getBreedStyle(bay.color, this.palette);
+        const st = getBreedStyle(bay.color);
         if (ui.lastDogId !== bay.dogId) {
           ui.dogHolder.textContent = '';
-          ui.dogHolder.appendChild(createDogPortrait(bay.color, this.palette, bay.isBoss));
+          ui.dogHolder.appendChild(createDogPortrait(bay.color, bay.isBoss));
           ui.emptyIcon.setAttribute('opacity', '0');
           ui.bg.setAttribute('stroke', st.fill);
           ui.bg.setAttribute('fill', '#182133');
-          ui.roof.setAttribute('stroke', st.fill);
           ui.bowlRim.setAttribute('fill', st.fill);
           ui.bowlRim.setAttribute('opacity', '1');
           ui.keyBadge.setAttribute('opacity', bay.isKey ? '1' : '0');
           ui.lastDogId = bay.dogId;
           ui.lastFilled = -1;
         }
-        if (ui.lastFilled !== bay.filled) {
-          ui.countText.textContent = `${bay.filled}/${bay.capacity}`;
+        const shownFilled = bay.displayFilled !== undefined ? bay.displayFilled : bay.filled;
+        if (ui.lastFilled !== shownFilled) {
+          ui.countText.textContent = `${shownFilled}/${bay.capacity}`;
           ui.countText.setAttribute('fill', st.ink);
-          this._renderBayPips(ui.pipsG, bay.filled, bay.capacity, st.fill, ui.w);
-          ui.lastFilled = bay.filled;
+          this._renderBayPips(ui.pipsG, shownFilled, bay.capacity, st.fill, ui.w);
+          ui.lastFilled = shownFilled;
         }
       }
     }
+  }
 
-    // Sync kennel yard pets — dim ONLY bodyG on blocked tiles; keep directional arrows ALWAYS readable!
+  _syncYard(state) {
     const gridMap = buildGridMap(this.level.rows, this.level.cols, this.level.dogs, state.dispatched);
     for (const [dogId, ui] of this.dogNodes.entries()) {
       if (state.dispatched[dogId]) {
@@ -939,7 +1015,7 @@ export class DoggosRenderer {
       ui.root.style.display = '';
       const info = inspectDogAction(state, dogId, gridMap);
       const isUnlocked = ui.dog.lockedByKeyId === null || ui.dog.lockedByKeyId === undefined || state.unlockedKeyIds.has(ui.dog.lockedByKeyId);
-      const st = getBreedStyle(ui.dog.color, this.palette);
+      const st = getBreedStyle(ui.dog.color);
 
       if (ui.gateG) {
         ui.gateG.style.display = isUnlocked ? 'none' : '';
@@ -959,7 +1035,6 @@ export class DoggosRenderer {
         ui.root.setAttribute('tabindex', '0');
         ui.bodyG.setAttribute('opacity', isUnlocked ? '0.56' : '0.46');
         ui.cardRect.setAttribute('stroke-width', '1.5');
-        // Keep arrow crisp & unmistakable even when blocked so players can plan 3 moves ahead!
         ui.arrowWrap.setAttribute('opacity', '0.94');
         if (ui.arrowBg) {
           ui.arrowBg.setAttribute('fill', '#090d16');
@@ -973,21 +1048,6 @@ export class DoggosRenderer {
       const l = this.leashNodes[i];
       const bothPresent = !state.dispatched[l.idA] && !state.dispatched[l.idB];
       l.node.style.display = bothPresent ? '' : 'none';
-    }
-  }
-
-  _syncPeekSlots(peekNodes, queue, startIdx, baseScale) {
-    for (let i = 0; i < peekNodes.length; i++) {
-      const slot = peekNodes[i];
-      const treat = queue[startIdx + i];
-      slot.textContent = '';
-      if (treat) {
-        const sprite = createTreatSprite(treat.color, this.palette);
-        const sc = i === 0 ? baseScale * 1.05 : baseScale * 0.94;
-        sprite.setAttribute('transform', `scale(${sc.toFixed(2)})`);
-        if (i >= peekNodes.length - 2) sprite.setAttribute('opacity', '0.8');
-        slot.appendChild(sprite);
-      }
     }
   }
 
@@ -1009,294 +1069,776 @@ export class DoggosRenderer {
     }
   }
 
-  _positionRingSlots() {
-    const R = this.ringSlots.length;
-    if (R === 0) return;
+  /**
+   * Layer 2 Render: Compact Top Strip (380x162) — Belt Treads + Pipe Snacks + Orbiting Snacks!
+   * Pure GPU texture blits via SpriteAtlas (~0.2ms/frame, zero DOM writes, zero allocations).
+   */
+  _drawBeltCanvas(now) {
+    const ctx = this.beltCtx;
+    if (!ctx || !this.level || !this.state) return;
+
+    const lv = this.level;
+    const st = this.state;
+
+    ctx.clearRect(0, 0, VB_W, BELT_CANVAS_H);
+
+    // 1. Moving belt conveyor dashes (GPU Path2D stroke in compact strip!)
+    if (this.beltTrackPath) {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(255,255,255,0.16)';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([7, 11]);
+      ctx.lineDashOffset = -(this.beltPhase * BELT_PERIMETER) % 18;
+      ctx.stroke(this.beltTrackPath);
+      ctx.restore();
+    }
+
+    // 2. Top Feeder Pipe(s): NEXT highlight + smoothly sliding standing snacks
+    if (lv.pipeMode === 'single') {
+      const leftRem = Math.max(0, lv.leftQueue.length - st.leftIdx);
+      if (leftRem > 0) {
+        const glowing = this.leftPipeGlowExpire > now;
+        ctx.save();
+        drawRoundedStrokeRect(ctx, 313, 9, 18, 28, 5.5);
+        ctx.fillStyle = glowing ? 'rgba(251,191,36,0.28)' : 'rgba(251,191,36,0.15)';
+        ctx.fill();
+        ctx.strokeStyle = glowing ? '#fde047' : '#fbbf24';
+        ctx.lineWidth = glowing ? 1.8 : 1.4;
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      const tL = (now - this.leftPipeSlide.startMs) / this.leftPipeSlide.durMs;
+      const slideDx = (tL >= 0 && tL < 1) ? -(1 - tL) * (1 - tL) * SINGLE_STEP : 0;
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(40, 7, 294, 32);
+      ctx.clip();
+      for (let i = 0; i < SINGLE_PEEK_COUNT; i++) {
+        const treat = lv.leftQueue[st.leftIdx + i];
+        if (!treat) break;
+        const x = 322 - i * SINGLE_STEP + slideDx;
+        if (x < 34) continue;
+        const sc = i === 0 ? 0.92 : 0.83;
+        const alpha = i >= SINGLE_PEEK_COUNT - 2 ? 0.78 : 1;
+        this.atlas.drawTreat(ctx, treat.color, x, PIPE_Y, sc, alpha);
+      }
+      ctx.restore();
+    } else {
+      // Species Split Pipes (Left = Bones, Right = Fish)
+      const leftRem = Math.max(0, lv.leftQueue.length - st.leftIdx);
+      const rightRem = Math.max(0, lv.rightQueue.length - st.rightIdx);
+      const isSpecies = lv.pipeMode === 'species';
+      const nextSide = isSpecies ? null : getNextFeedSide(st);
+
+      const leftAlpha = isSpecies
+        ? (leftRem > 0 ? (this.leftPipeGlowExpire > now ? 1 : 0.65) : 0.14)
+        : (nextSide === 'L' ? 1 : 0.16);
+      const rightAlpha = isSpecies
+        ? (rightRem > 0 ? (this.rightPipeGlowExpire > now ? 1 : 0.65) : 0.14)
+        : (nextSide === 'R' ? 1 : 0.16);
+
+      // Left NEXT box (Bones)
+      ctx.save();
+      ctx.globalAlpha = leftAlpha;
+      drawRoundedStrokeRect(ctx, 163, 9, 18, 28, 5.5);
+      ctx.fillStyle = 'rgba(250,204,21,0.18)';
+      ctx.fill();
+      ctx.strokeStyle = '#facc15';
+      ctx.lineWidth = this.leftPipeGlowExpire > now ? 1.9 : 1.4;
+      ctx.stroke();
+      ctx.restore();
+
+      // Right NEXT box (Fish)
+      ctx.save();
+      ctx.globalAlpha = rightAlpha;
+      drawRoundedStrokeRect(ctx, 199, 9, 18, 28, 5.5);
+      ctx.fillStyle = 'rgba(56,189,248,0.18)';
+      ctx.fill();
+      ctx.strokeStyle = '#38bdf8';
+      ctx.lineWidth = this.rightPipeGlowExpire > now ? 1.9 : 1.4;
+      ctx.stroke();
+      ctx.restore();
+
+      const tL = (now - this.leftPipeSlide.startMs) / this.leftPipeSlide.durMs;
+      const slideL = (tL >= 0 && tL < 1) ? -(1 - tL) * (1 - tL) * SPECIES_STEP : 0;
+      const tR = (now - this.rightPipeSlide.startMs) / this.rightPipeSlide.durMs;
+      const slideR = (tR >= 0 && tR < 1) ? (1 - tR) * (1 - tR) * SPECIES_STEP : 0;
+
+      // Left Bone Pipe snacks
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(7, 7, 176, 32);
+      ctx.clip();
+      for (let i = 0; i < SPECIES_PEEK_COUNT; i++) {
+        const treat = lv.leftQueue[st.leftIdx + i];
+        if (!treat) break;
+        const x = 172 - i * SPECIES_STEP + slideL;
+        if (x < 4) continue;
+        const sc = i === 0 ? 0.90 : 0.81;
+        const alpha = i >= SPECIES_PEEK_COUNT - 2 ? 0.78 : 1;
+        this.atlas.drawTreat(ctx, treat.color, x, PIPE_Y, sc, alpha);
+      }
+      ctx.restore();
+
+      // Right Fish Pipe snacks
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(197, 7, 176, 32);
+      ctx.clip();
+      for (let i = 0; i < SPECIES_PEEK_COUNT; i++) {
+        const treat = lv.rightQueue[st.rightIdx + i];
+        if (!treat) break;
+        const x = 208 + i * SPECIES_STEP + slideR;
+        if (x > 376) continue;
+        const sc = i === 0 ? 0.90 : 0.81;
+        const alpha = i >= SPECIES_PEEK_COUNT - 2 ? 0.78 : 1;
+        this.atlas.drawTreat(ctx, treat.color, x, PIPE_Y, sc, alpha);
+      }
+      ctx.restore();
+    }
+
+    // 3. Orbiting Standing Belt Snacks
+    const R = st.ring.length;
+    const ringScale = R >= 20 ? 0.94 : 1.0;
     for (let i = 0; i < R; i++) {
-      const slot = this.ringSlots[i];
-      if (slot.treatId === -1) continue;
-      const t = (i / R + this.beltPhase) % 1;
-      const pt = sampleStadiumPoint(t);
-      slot.node.setAttribute('transform', `translate(${pt.x.toFixed(1)}, ${pt.y.toFixed(1)})`);
+      const treat = st.ring[i];
+      if (!treat) continue;
+      const hideUntil = this.hiddenRingSlots.get(i);
+      if (hideUntil && hideUntil > now) continue;
+      sampleStadiumPointOut(i / R + this.beltPhase, _pt);
+      this.atlas.drawTreat(ctx, treat.color, _pt.x, _pt.y, ringScale, 1);
     }
   }
 
-  playTransition(prevState, finalState, events, onComplete = null, onUnlock = null) {
-    this.hintDogId = null;
-    this.wake();
+  /**
+   * Layer 3 Render: On-Demand 60fps Juicy FX & Particles (sleeps at 0% cost when idle!).
+   */
+  _drawFxCanvas(now, dt) {
+    const ctx = this.fxCtx;
+    if (!ctx) return;
 
-    if (this.isMotionMinimal() || !events || events.length === 0) {
-      this.syncState(finalState);
-      if (this.sound) this.sound.tap(false);
-      if (onComplete) onComplete();
+    const hasAnything = this.activeFx.length > 0 || this.particles.length > 0;
+    if (!hasAnything) {
+      if (this.fxCanvasDirty) {
+        ctx.clearRect(0, 0, VB_W, VB_H);
+        this.fxCanvasDirty = false;
+      }
       return;
     }
 
-    const visState = cloneState(prevState);
-    const queue = [];
+    ctx.clearRect(0, 0, VB_W, VB_H);
+    this.fxCanvasDirty = true;
+
+    // 1. Active FX flights (squash-stretch pet hops, treat arcs, happy departures, glow rings)
+    for (let i = this.activeFx.length - 1; i >= 0; i--) {
+      const fx = this.activeFx[i];
+      if (now < fx.startMs) continue;
+      const t = (now - fx.startMs) / fx.durMs;
+      if (t >= 1) {
+        if (fx.onEnd) fx.onEnd(now);
+        this.activeFx.splice(i, 1);
+        continue;
+      }
+
+      if (fx.kind === 'petHop') {
+        // Silky parabolic hop with ground shadow + expressive cartoon squash-and-stretch!
+        const ease = 1 - Math.pow(1 - t, 2.6);
+        const arc = Math.sin(t * Math.PI);
+        const x = fx.x0 + (fx.x1 - fx.x0) * ease;
+        const groundY = fx.y0 + (fx.y1 - fx.y0) * ease;
+        const y = groundY - arc * 34;
+
+        // Soft shadow tracking below the hopping pet
+        ctx.save();
+        ctx.globalAlpha = 0.28 * (1 - arc * 0.45);
+        ctx.fillStyle = '#020617';
+        ctx.beginPath();
+        ctx.ellipse(x, groundY + 12, 14 * (1 - arc * 0.22), 5 * (1 - arc * 0.22), 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+
+        // Squash on launch/landing, stretch upward mid-air!
+        const stretch = t < 0.18
+          ? -0.14 * (1 - t / 0.18)
+          : t > 0.84
+            ? -0.16 * ((t - 0.84) / 0.16)
+            : 0.16 * arc;
+        const scX = (0.94 + arc * 0.18) * (1 - stretch * 0.65);
+        const scY = (0.94 + arc * 0.18) * (1 + stretch);
+        this.atlas.drawPet(ctx, fx.color, fx.isBoss, x, y, scX, scY, 1);
+      } else if (fx.kind === 'feed') {
+        const ease = 1 - Math.pow(1 - t, 2.5);
+        sampleStadiumPointOut(fx.targetRingSlot / this.level.ringCapacity + this.beltPhase, _pt);
+        const x = fx.x0 + (_pt.x - fx.x0) * ease;
+        const y = fx.y0 + (_pt.y - fx.y0) * ease - Math.sin(t * Math.PI) * 8;
+        const sc = 0.78 + Math.sin(t * Math.PI * 0.65) * 0.26;
+        this.atlas.drawTreat(ctx, fx.color, x, y, sc, 1);
+      } else if (fx.kind === 'board') {
+        const ease = 1 - Math.pow(1 - t, 2.8);
+        const arc = Math.sin(t * Math.PI);
+        const x = fx.x0 + (fx.x1 - fx.x0) * ease;
+        const y = fx.y0 + (fx.y1 - fx.y0) * ease - arc * 18;
+        const sc = 0.96 + arc * 0.14 - t * 0.12;
+        const rot = (fx.x1 - fx.x0) * 0.004 * arc;
+        this.atlas.drawTreat(ctx, fx.color, x, y, sc, 1, rot);
+      } else if (fx.kind === 'depart') {
+        const ease = 1 - Math.pow(1 - t, 2.4);
+        const x = fx.x0;
+        const y = fx.y0 - ease * 48;
+        const pop = t < 0.25 ? 1 + Math.sin((t / 0.25) * Math.PI) * 0.22 : 1.05 - t * 0.1;
+        const alpha = t < 0.55 ? 1 : Math.max(0, 1 - (t - 0.55) / 0.45);
+        this.atlas.drawPet(ctx, fx.color, fx.isBoss, x, y, pop, pop, alpha);
+      } else if (fx.kind === 'ring') {
+        const ease = 1 - Math.pow(1 - t, 2.2);
+        ctx.save();
+        ctx.globalAlpha = (1 - t) * 0.85;
+        ctx.strokeStyle = fx.color;
+        ctx.lineWidth = Math.max(0.8, 3.2 * (1 - t));
+        ctx.beginPath();
+        ctx.arc(fx.x0, fx.y0, fx.r0 + (fx.r1 - fx.r0) * ease, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+
+    // 2. Crisp GPU Particles (chomp crumbs, happy hearts, unlock stars, celebration confetti!)
+    const sec = dt * 0.001;
+    for (let i = this.particles.length - 1; i >= 0; i--) {
+      const p = this.particles[i];
+      p.age += dt;
+      if (p.age >= p.life) {
+        this.particles.splice(i, 1);
+        continue;
+      }
+      const u = p.age / p.life;
+      p.vy += p.gravity * sec;
+      p.x += p.vx * sec;
+      p.y += p.vy * sec;
+      p.rot += p.vrot * sec;
+
+      const alpha = u < 0.7 ? 1 : Math.max(0, 1 - (u - 0.7) / 0.3);
+
+      if (p.shape === 'heart') {
+        drawHeart(ctx, p.x, p.y, p.size * (0.8 + u * 0.3), p.color, alpha);
+      } else if (p.shape === 'star') {
+        drawStar(ctx, p.x, p.y, p.size * (1 - u * 0.35), p.color, alpha, p.rot);
+      } else if (p.shape === 'confetti') {
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.translate(p.x, p.y);
+        ctx.rotate(p.rot);
+        ctx.fillStyle = p.color;
+        const flip = Math.cos(p.age * 0.012 + p.phase);
+        ctx.fillRect(-p.size * 0.65, -p.size * 0.32 * flip, p.size * 1.3, p.size * 0.64 * Math.max(0.25, Math.abs(flip)));
+        ctx.restore();
+      } else {
+        // Round crumb / sparkle dot
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.fillStyle = p.color;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.size * (1 - u * 0.45), 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+  }
+
+  _spawnBurst(x, y, color, count, opts = {}) {
+    if (this.isMotionMinimal()) return;
+    if (this.particles.length > 96) return;
+    const shape = opts.shape || 'dot';
+    const speedMin = opts.speedMin ?? 28;
+    const speedMax = opts.speedMax ?? 75;
+    const gravity = opts.gravity ?? 150;
+    const life = opts.life ?? 360;
+    const size = opts.size ?? 2.8;
+
+    for (let i = 0; i < count; i++) {
+      const a = (opts.spreadUp ? -Math.PI * 0.88 + Math.random() * Math.PI * 0.76 : Math.random() * Math.PI * 2);
+      const spd = speedMin + Math.random() * (speedMax - speedMin);
+      this.particles.push({
+        x,
+        y,
+        vx: Math.cos(a) * spd,
+        vy: Math.sin(a) * spd - (opts.lift ?? 18),
+        gravity,
+        age: 0,
+        life: life * (0.8 + Math.random() * 0.4),
+        size: size * (0.8 + Math.random() * 0.4),
+        color: Array.isArray(color) ? color[i % color.length] : color,
+        shape,
+        rot: Math.random() * Math.PI * 2,
+        vrot: (Math.random() - 0.5) * 8,
+        phase: Math.random() * Math.PI * 2,
+      });
+    }
+  }
+
+  celebrateWin() {
+    if (this.isMotionMinimal()) return;
+    const palette = ['#facc15', '#38bdf8', '#f43f5e', '#4ade80', '#a855f7', '#ffffff'];
+    for (let i = 0; i < 38; i++) {
+      this.particles.push({
+        x: 36 + Math.random() * (VB_W - 72),
+        y: 120 + Math.random() * 140,
+        vx: (Math.random() - 0.5) * 140,
+        vy: -(110 + Math.random() * 160),
+        gravity: 320,
+        age: 0,
+        life: 1050 + Math.random() * 450,
+        size: 5 + Math.random() * 3.5,
+        color: palette[i % palette.length],
+        shape: 'confetti',
+        rot: Math.random() * Math.PI * 2,
+        vrot: (Math.random() - 0.5) * 10,
+        phase: Math.random() * Math.PI * 2,
+      });
+    }
+    this.wake();
+  }
+
+  /**
+   * Immediately launch 1 pet (or 2 leashed buddies) into open bowl(s) concurrently!
+   * Never locks other bowls and never fast-forwards any already-eating pets!
+   */
+  dispatchLivePets(dispatchedBays) {
+    this.clearHint();
+    this.wake();
+
     const now = performance.now();
     const spd = this.speedMultiplier || 1;
-    const hopDur = Math.round(210 / spd);
+    const hopDur = Math.round(215 / spd);
+    const gen = this.mountGeneration;
 
     let firstCat = false;
-    for (let i = 0; i < events.length; i++) {
-      const ev = events[i];
-      if (ev.type === 'DISPATCH') {
-        const ui = this.dogNodes.get(ev.dogId);
-        const st = getBreedStyle(ev.color, this.palette);
-        if (st.species === 'cat') firstCat = true;
-        visState.dispatched[ev.dogId] = 1;
-        visState.bays.push({
-          dogId: ev.dogId,
-          color: ev.color,
-          capacity: ev.capacity,
-          filled: 0,
-          dockOrder: visState.nextDockOrder++,
-          slotIndex: ev.baySlot,
-          isBoss: ev.isBoss,
-          isKey: ev.isKey,
-        });
+    for (let i = 0; i < dispatchedBays.length; i++) {
+      const bay = dispatchedBays[i];
+      const ui = this.dogNodes.get(bay.dogId);
+      const st = getBreedStyle(bay.color);
+      if (i === 0 && st.species === 'cat') firstCat = true;
 
-        const toPt = this._bayCenter(ev.baySlot);
-        const fromPt = ui ? { x: ui.cx, y: ui.cy } : { x: toPt.x, y: toPt.y + 80 };
-        this.pendingBayPets.set(ev.baySlot, now + hopDur);
-        this.bayPopExpire[ev.baySlot] = now + hopDur + 140;
-        this._spawnPetHopFx(ev.color, ev.isBoss, fromPt.x, fromPt.y, toPt.x, toPt.y - 6, now, hopDur);
-      } else {
-        queue.push(ev);
-      }
+      const delayMs = i * Math.round(45 / spd);
+      const startMs = now + delayMs;
+      const landMs = startMs + hopDur;
+
+      bay.displayFilled = 0;
+      bay.arrivingUntil = landMs;
+      bay.nextBoardAt = landMs + Math.round(24 / spd);
+      this.pendingBayPets.set(bay.slotIndex, landMs);
+
+      const toPt = this._bayCenter(bay.slotIndex);
+      const fromPt = ui ? { x: ui.cx, y: ui.cy } : { x: toPt.x, y: toPt.y + 80 };
+
+      this._spawnBurst(fromPt.x, fromPt.y + 8, [st.soft, '#ffffff'], 4, {
+        speedMin: 18,
+        speedMax: 44,
+        gravity: 60,
+        life: 240,
+        size: 2.6,
+      });
+
+      const baySlot = bay.slotIndex;
+      this.activeFx.push({
+        kind: 'petHop',
+        color: bay.color,
+        isBoss: bay.isBoss,
+        x0: fromPt.x,
+        y0: fromPt.y,
+        x1: toPt.x,
+        y1: toPt.y - 6,
+        startMs,
+        durMs: hopDur,
+        onEnd: () => {
+          if (this.mountGeneration !== gen) return;
+          this.pendingBayPets.delete(baySlot);
+          if (this.state) this._syncBays(this.state, performance.now());
+          this._triggerBayPop(baySlot);
+        },
+      });
     }
 
     if (this.sound) this.sound.tap(firstCat);
-    this.syncState(visState);
-
-    this.playback = {
-      visState,
-      finalState,
-      queue,
-      index: 0,
-      nextStepAt: now + hopDur + Math.round(30 / spd),
-      onComplete,
-      onUnlock,
-    };
+    // Immediately update the yard so tapped pet disappears and unblocked pets behind it light up right away!
+    if (this.state) {
+      this.syncState(this.state, { yard: true, bays: false, counts: false });
+    }
   }
 
-  _stepPlayback(now) {
-    const pb = this.playback;
-    if (!pb || now < pb.nextStepAt) return;
+  _canLiveStepNow(now) {
+    const st = this.state;
+    const lv = this.level;
+    if (!st || !lv || st.status !== 'PLAYING') return false;
+    const hasPipe = st.leftIdx < lv.leftQueue.length || st.rightIdx < lv.rightQueue.length;
+    if (st.ringOccupancy < lv.ringCapacity && hasPipe) return true;
+    for (let b = 0; b < st.bays.length; b++) {
+      const bay = st.bays[b];
+      if (bay.filled >= bay.capacity) return true; // waiting for last bite to land & depart
+      for (let s = 0; s < st.ring.length; s++) {
+        const t = st.ring[s];
+        if (t && t.color === bay.color && (bay.capacity - bay.filled) >= t.value) return true;
+      }
+    }
+    return false;
+  }
+
+  _departBay(bay, now) {
+    const st = this.state;
+    if (!st) return;
+    const idx = st.bays.indexOf(bay);
+    if (idx === -1) return;
+
+    st.bays.splice(idx, 1);
+    st.completedDogs++;
 
     const spd = this.speedMultiplier || 1;
-    const ev = pb.queue[pb.index++];
-    const vs = pb.visState;
+    const pt = this._bayCenter(bay.slotIndex);
+    const breed = getBreedStyle(bay.color);
+    const depDur = Math.round(340 / spd);
 
-    if (!ev) {
-      const done = pb.onComplete;
-      const finalSt = pb.finalState;
-      this.playback = null;
-      this.hiddenRingSlots.clear();
-      this.pendingBayPets.clear();
-      this.syncState(finalSt);
-      if (done) done();
-      return;
-    }
+    this.activeFx.push({
+      kind: 'depart',
+      color: bay.color,
+      isBoss: bay.isBoss,
+      x0: pt.x,
+      y0: pt.y - 6,
+      startMs: now,
+      durMs: depDur,
+    });
+    this.activeFx.push({
+      kind: 'ring',
+      color: bay.isBoss ? '#fbbf24' : breed.fill,
+      x0: pt.x,
+      y0: pt.y - 4,
+      r0: 10,
+      r1: bay.isBoss ? 44 : 34,
+      startMs: now,
+      durMs: Math.round(320 / spd),
+    });
+    this._spawnBurst(pt.x, pt.y - 12, bay.isBoss ? ['#fbbf24', '#fde047', '#ffffff'] : ['#fb7185', '#fda4af', breed.fill], bay.isBoss ? 10 : 6, {
+      shape: bay.isBoss ? 'star' : 'heart',
+      spreadUp: true,
+      speedMin: 24,
+      speedMax: 72,
+      gravity: 50,
+      lift: 32,
+      life: bay.isBoss ? 540 : 460,
+      size: bay.isBoss ? 5.6 : 6.2,
+    });
 
-    let delay = 40;
+    if (this.sound) this.sound.depart(bay.isBoss);
 
-    if (ev.type === 'FEED') {
-      if (ev.side === 'L') {
-        vs.leftIdx = Math.min(vs.level.leftQueue.length, vs.leftIdx + 1);
-        this.leftPipeSlide = { startMs: now, durMs: Math.round(125 / spd) };
-        this.leftPipeGlowExpire = now + 340;
-      } else {
-        vs.rightIdx = Math.min(vs.level.rightQueue.length, vs.rightIdx + 1);
-        this.rightPipeSlide = { startMs: now, durMs: Math.round(125 / spd) };
-        this.rightPipeGlowExpire = now + 340;
+    let unlockedAny = false;
+    if (bay.isKey && !st.unlockedKeyIds.has(bay.dogId)) {
+      st.unlockedKeyIds.add(bay.dogId);
+      unlockedAny = true;
+      for (const [, ui] of this.dogNodes.entries()) {
+        if (ui.dog.lockedByKeyId === bay.dogId && !st.dispatched[ui.dog.id]) {
+          this.activeFx.push({
+            kind: 'ring',
+            color: '#fbbf24',
+            x0: ui.cx,
+            y0: ui.cy,
+            r0: 6,
+            r1: 30,
+            startMs: now,
+            durMs: 360,
+          });
+          this._spawnBurst(ui.cx, ui.cy, ['#fbbf24', '#fef08a', '#ffffff'], 9, {
+            shape: 'star',
+            speedMin: 30,
+            speedMax: 84,
+            gravity: 120,
+            life: 440,
+            size: 4.5,
+          });
+        }
       }
-      vs.ring[ev.slot] = { id: ev.treat.id, color: ev.treat.color, value: ev.treat.value };
-      vs.ringOccupancy++;
-
-      const flyDur = Math.round(165 / spd);
-      const fromPt = this.level.pipeMode === 'single'
-        ? SINGLE_MOUTH
-        : (ev.side === 'L' ? LEFT_MOUTH : RIGHT_MOUTH);
-      this.hiddenRingSlots.set(ev.slot, now + flyDur);
-      this._spawnFeedFlyFx(ev.treat, fromPt.x, fromPt.y, ev.slot, now, flyDur);
-      this.syncState(vs);
-      delay = Math.round(45 / spd);
-    } else if (ev.type === 'BOARD') {
-      const fromPt = sampleStadiumPoint((ev.slot / vs.ring.length + this.beltPhase) % 1);
-      const toPt = this._bayCenter(ev.baySlot);
-      vs.ring[ev.slot] = null;
-      vs.ringOccupancy = Math.max(0, vs.ringOccupancy - 1);
-      this.hiddenRingSlots.delete(ev.slot);
-
-      const bay = vs.bays.find((b) => b.dogId === ev.dogId);
-      if (bay) bay.filled = ev.filled;
-      this.bayPopExpire[ev.baySlot] = now + 150;
-
-      this._spawnTreatToBayFx(ev.treat, fromPt.x, fromPt.y, toPt.x, toPt.y, now, Math.round(185 / spd));
-      if (this.sound) this.sound.board(ev.filled / Math.max(1, ev.capacity));
-      this.syncState(vs);
-      delay = Math.round(115 / spd);
-    } else if (ev.type === 'DEPART') {
-      const idx = vs.bays.findIndex((b) => b.dogId === ev.dogId);
-      if (idx !== -1) vs.bays.splice(idx, 1);
-      vs.completedDogs++;
-      const pt = this._bayCenter(ev.baySlot);
-      this._spawnDepartPetFx(pt.x, pt.y - 6, ev.color, ev.isBoss, now, Math.round(310 / spd));
-      if (this.sound) this.sound.depart(ev.isBoss);
-      this.syncState(vs);
-      delay = Math.round(180 / spd);
-    } else if (ev.type === 'UNLOCK') {
-      vs.unlockedKeyIds.add(ev.keyDogId);
       if (this.sound) this.sound.unlockGate();
-      if (pb.onUnlock) pb.onUnlock();
-      this.syncState(vs);
-      delay = Math.round(170 / spd);
+      if (this.onUnlockGate) this.onUnlockGate();
     }
 
-    if (pb.index >= pb.queue.length) {
-      pb.nextStepAt = now + Math.round(180 / spd);
-    } else {
-      pb.nextStepAt = now + delay;
+    // Departing frees a bowl (sync yard if key unlocked, or if single pets / 2-bowl buddies just became tappable!)
+    this.syncState(st, { yard: unlockedAny || st.bays.length >= this.level.maxBays - 2, bays: true, counts: true });
+  }
+
+  /**
+   * Concurrent Multi-Bowl Live Stepper tick:
+   *  - Refills open belt slots smoothly from pipe(s)
+   *  - Boards matching landed snacks into ANY landed bowl concurrently (strict closest-to-full priority!)
+   *  - Checks Win / Loss ONLY when 100% visually & logically settled!
+   */
+  _stepLiveSim(now) {
+    const st = this.state;
+    const lv = this.level;
+    if (!st || !lv || st.status !== 'PLAYING') return;
+
+    const spd = this.speedMultiplier || 1;
+    const gen = this.mountGeneration;
+
+    // 1. Smoothly pull 1 snack from feeder pipe(s) whenever a belt slot is open
+    if (now >= this.nextFeedAt && st.ringOccupancy < lv.ringCapacity) {
+      const hasPipe = st.leftIdx < lv.leftQueue.length || st.rightIdx < lv.rightQueue.length;
+      if (hasPipe) {
+        const prefSide = this.pendingFeedSides.length > 0 ? this.pendingFeedSides.shift() : null;
+        const pulled = pullOneTreatToRing(st, prefSide);
+        if (pulled) {
+          if (pulled.side === 'L') {
+            this.leftPipeSlide = { startMs: now, durMs: Math.round(125 / spd) };
+            this.leftPipeGlowExpire = now + 320;
+          } else {
+            this.rightPipeSlide = { startMs: now, durMs: Math.round(125 / spd) };
+            this.rightPipeGlowExpire = now + 320;
+          }
+          const flyDur = Math.round(155 / spd);
+          const fromPt = lv.pipeMode === 'single'
+            ? SINGLE_MOUTH
+            : (pulled.side === 'L' ? LEFT_MOUTH : RIGHT_MOUTH);
+          this.hiddenRingSlots.set(pulled.slot, now + flyDur);
+          this.activeFx.push({
+            kind: 'feed',
+            color: pulled.treat.color,
+            x0: fromPt.x,
+            y0: fromPt.y,
+            targetRingSlot: pulled.slot,
+            startMs: now,
+            durMs: flyDur,
+          });
+          this.nextFeedAt = now + Math.round(46 / spd);
+          this.syncState(st, { yard: false, bays: false, counts: true });
+        }
+      }
+    }
+
+    // 2. Concurrent multi-bowl boarding (all already-landed bowls with remaining appetite compete fairly!)
+    const landedBays = [];
+    for (let b = 0; b < st.bays.length; b++) {
+      const bay = st.bays[b];
+      if ((bay.arrivingUntil || 0) <= now && bay.filled < bay.capacity) {
+        landedBays.push(bay);
+      }
+    }
+
+    if (landedBays.length > 0) {
+      let boardedAny = false;
+      for (let s = 0; s < st.ring.length; s++) {
+        const treat = st.ring[s];
+        if (!treat) continue;
+        // Wait until a freshly-fed snack visually lands on the belt before boarding!
+        if ((this.hiddenRingSlots.get(s) || 0) > now) continue;
+
+        const chosenIdx = pickBoardingBayIndex(landedBays, treat);
+        if (chosenIdx === -1) continue;
+
+        const targetBay = landedBays[chosenIdx];
+        // Respect per-bowl bite cadence without ever spilling to a secondary same-color bowl!
+        if ((targetBay.nextBoardAt || 0) > now) continue;
+
+        sampleStadiumPointOut(s / st.ring.length + this.beltPhase, _pt);
+        const fromX = _pt.x;
+        const fromY = _pt.y;
+        const toPt = this._bayCenter(targetBay.slotIndex);
+
+        // Commit logically right away so conservation is 100% exact at every millisecond!
+        st.ring[s] = null;
+        st.ringOccupancy = Math.max(0, st.ringOccupancy - 1);
+        targetBay.filled += treat.value;
+        targetBay.nextBoardAt = now + Math.round(98 / spd);
+        this.pendingFeedSides.push(isCatColor(treat.color) ? 'R' : 'L');
+        this.inFlightBoardCount++;
+        boardedAny = true;
+
+        const breed = getBreedStyle(treat.color);
+        const baySlot = targetBay.slotIndex;
+        const biteVal = treat.value;
+        const boardDur = Math.round(170 / spd);
+
+        this.activeFx.push({
+          kind: 'board',
+          color: treat.color,
+          x0: fromX,
+          y0: fromY,
+          x1: toPt.x,
+          y1: toPt.y + 8,
+          startMs: now,
+          durMs: boardDur,
+          onEnd: (endNow) => {
+            if (this.mountGeneration !== gen) return;
+            this.inFlightBoardCount = Math.max(0, this.inFlightBoardCount - 1);
+            targetBay.displayFilled = Math.min(targetBay.capacity, (targetBay.displayFilled || 0) + biteVal);
+            this._triggerBayPop(baySlot);
+            this._spawnBurst(toPt.x, toPt.y + 10, [breed.fill, breed.soft, '#ffffff'], 6, {
+              spreadUp: true,
+              speedMin: 26,
+              speedMax: 74,
+              gravity: 210,
+              life: 320,
+              size: 2.5,
+            });
+            if (targetBay.displayFilled >= targetBay.capacity) {
+              this._departBay(targetBay, endNow);
+            } else if (this.state) {
+              this._syncBays(this.state, endNow);
+            }
+          },
+        });
+
+        if (this.sound) this.sound.board(targetBay.filled / Math.max(1, targetBay.capacity));
+
+        // If this bowl just hit logical capacity, remove it from eligible list for subsequent slots this frame
+        if (targetBay.filled >= targetBay.capacity) {
+          landedBays.splice(chosenIdx, 1);
+          if (landedBays.length === 0) break;
+        }
+      }
+
+      if (boardedAny) {
+        this.syncState(st, { yard: false, bays: false, counts: true });
+      }
+    }
+
+    // 3. Check Win / Loss ONLY when 100% visually & logically settled!
+    if (
+      this.pendingBayPets.size === 0 &&
+      this.hiddenRingSlots.size === 0 &&
+      this.inFlightBoardCount === 0 &&
+      !this._canLiveStepNow(now)
+    ) {
+      updateGameStatus(st);
+      if ((st.status === 'WON' || st.status === 'LOST') && this.reportedEndStatus !== st.status) {
+        this.reportedEndStatus = st.status;
+        if (this.onSettledStatus) this.onSettledStatus(st.status);
+      }
     }
   }
 
-  _spawnPetHopFx(colorId, isBoss, x0, y0, x1, y1, startMs, durMs) {
-    const slot = this.fxPool.find((p) => !p.busy);
-    if (!slot) return;
-    slot.busy = true;
-    slot.node.textContent = '';
-    slot.node.appendChild(createDogPortrait(colorId, this.palette, isBoss));
-    this.activeFx.push({ slot, x0, y0, x1, y1, startMs, durMs, kind: 'petHop' });
-  }
-
-  _spawnFeedFlyFx(treat, x0, y0, targetRingSlot, startMs, durMs) {
-    const slot = this.fxPool.find((p) => !p.busy);
-    if (!slot) return;
-    slot.busy = true;
-    slot.node.textContent = '';
-    slot.node.appendChild(createTreatSprite(treat.color, this.palette));
-    this.activeFx.push({ slot, x0, y0, targetRingSlot, startMs, durMs, kind: 'feed' });
-  }
-
-  _spawnTreatToBayFx(treat, x0, y0, x1, y1, startMs, durMs) {
-    const slot = this.fxPool.find((p) => !p.busy);
-    if (!slot) return;
-    slot.busy = true;
-    slot.node.textContent = '';
-    slot.node.appendChild(createTreatSprite(treat.color, this.palette));
-    this.activeFx.push({ slot, x0, y0, x1, y1, startMs, durMs, kind: 'board' });
-  }
-
-  _spawnDepartPetFx(x, y, colorId, isBoss, startMs, durMs) {
-    const slot = this.fxPool.find((p) => !p.busy);
-    if (!slot) return;
-    slot.busy = true;
-    slot.node.textContent = '';
-    slot.node.appendChild(createDogPortrait(colorId, this.palette, isBoss));
-    const heart = svgEl('text', { x: 14, y: -12, 'text-anchor': 'middle', 'font-size': isBoss ? 18 : 14, 'font-weight': 900, fill: isBoss ? '#fbbf24' : '#fb7185' });
-    heart.textContent = isBoss ? '👑' : '♥';
-    slot.node.appendChild(heart);
-    this.activeFx.push({ slot, x0: x, y0: y, x1: x, y1: y - 52, startMs, durMs, kind: 'depart' });
+  showJammedBowls(durationMs = 750) {
+    for (let i = 0; i < this.bayNodes.length; i++) {
+      this.bayNodes[i].root.classList.add('bay-warn');
+    }
+    if (this.bayWarnTimer) clearTimeout(this.bayWarnTimer);
+    this.bayWarnTimer = setTimeout(() => {
+      for (let i = 0; i < this.bayNodes.length; i++) {
+        this.bayNodes[i].root.classList.remove('bay-warn');
+      }
+      this.bayWarnTimer = null;
+    }, durationMs);
   }
 
   showBlockedFeedback(dogId, blockedInfo) {
-    this.wake();
-    const now = performance.now();
-
+    // Pure GPU CSS animations (zero JS per-frame DOM reads!)
     if (!this.isMotionMinimal()) {
-      this.shakeDogs.set(dogId, { startMs: now, durMs: 260 });
+      const ui = this.dogNodes.get(dogId);
+      if (ui) {
+        ui.shakeToggle = !ui.shakeToggle;
+        ui.shakeG.classList.remove('is-shaking-a', 'is-shaking-b');
+        ui.shakeG.classList.add(ui.shakeToggle ? 'is-shaking-a' : 'is-shaking-b');
+        if (this.shakeTimers.has(dogId)) clearTimeout(this.shakeTimers.get(dogId));
+        this.shakeTimers.set(dogId, setTimeout(() => {
+          ui.shakeG.classList.remove('is-shaking-a', 'is-shaking-b');
+          this.shakeTimers.delete(dogId);
+        }, 300));
+      }
     }
+
+    const highlightTarget = (bid, dur) => {
+      const ui = this.dogNodes.get(bid);
+      if (!ui) return;
+      ui.fxRing.classList.add('is-blocker');
+      if (this.blockerTimers.has(bid)) clearTimeout(this.blockerTimers.get(bid));
+      this.blockerTimers.set(bid, setTimeout(() => {
+        ui.fxRing.classList.remove('is-blocker');
+        this.blockerTimers.delete(bid);
+      }, dur));
+    };
+
     if (blockedInfo.blockerIds && blockedInfo.blockerIds.length > 0) {
-      for (const bid of blockedInfo.blockerIds) this.highlightBlockers.set(bid, now + 700);
+      for (const bid of blockedInfo.blockerIds) highlightTarget(bid, 720);
     }
     if (blockedInfo.lockedBy !== null && blockedInfo.lockedBy !== undefined) {
-      this.highlightBlockers.set(blockedInfo.lockedBy, now + 850);
+      highlightTarget(blockedInfo.lockedBy, 860);
     }
     if (blockedInfo.reason === 'BOWLS_FULL' || blockedInfo.reason === 'NEED_TWO_BOWLS') {
-      this.bayPulseExpire = now + 650;
-    }
-
-    if (this.isMotionMinimal()) {
-      this._applyStaticHighlights(now);
-      setTimeout(() => {
-        this.highlightBlockers.clear();
-        this._applyStaticHighlights(performance.now());
+      for (let i = 0; i < this.bayNodes.length; i++) {
+        this.bayNodes[i].root.classList.add('bay-warn');
+      }
+      if (this.bayWarnTimer) clearTimeout(this.bayWarnTimer);
+      this.bayWarnTimer = setTimeout(() => {
+        for (let i = 0; i < this.bayNodes.length; i++) {
+          this.bayNodes[i].root.classList.remove('bay-warn');
+        }
+        this.bayWarnTimer = null;
       }, 650);
     }
   }
 
   showHint(dogId) {
+    this.clearHint();
     this.hintDogId = dogId;
-    this.wake();
-    if (this.isMotionMinimal()) {
-      this._applyStaticHighlights(performance.now());
-    }
+    const ui = this.dogNodes.get(dogId);
+    if (ui) ui.fxRing.classList.add('is-hint');
   }
 
   clearHint() {
-    this.hintDogId = null;
-    if (this.isMotionMinimal()) {
-      this._applyStaticHighlights(performance.now());
-    }
-  }
-
-  _applyStaticHighlights(now) {
-    for (const [dogId, ui] of this.dogNodes.entries()) {
-      const expire = this.highlightBlockers.get(dogId) || 0;
-      if (expire > now) {
-        ui.fxRing.setAttribute('stroke', '#f97316');
-        ui.fxRing.setAttribute('opacity', '1');
-      } else if (this.hintDogId === dogId) {
-        ui.fxRing.setAttribute('stroke', '#38bdf8');
-        ui.fxRing.setAttribute('opacity', '1');
-      } else {
-        ui.fxRing.setAttribute('opacity', '0');
-      }
+    if (this.hintDogId !== null) {
+      const prev = this.dogNodes.get(this.hintDogId);
+      if (prev) prev.fxRing.classList.remove('is-hint');
+      this.hintDogId = null;
     }
   }
 
   _onTick(now) {
-    if (document.hidden || this.isMotionMinimal()) {
+    if (document.hidden) {
       this.rafId = null;
       return;
     }
 
-    let needSync = false;
+    let needBaySync = false;
     for (const [baySlot, exp] of this.pendingBayPets.entries()) {
       if (now >= exp) {
         this.pendingBayPets.delete(baySlot);
-        needSync = true;
+        needBaySync = true;
       }
     }
     for (const [ringIdx, exp] of this.hiddenRingSlots.entries()) {
       if (now >= exp) {
         this.hiddenRingSlots.delete(ringIdx);
-        if (this.ringSlots[ringIdx]) this.ringSlots[ringIdx].node.setAttribute('opacity', '1');
       }
     }
-    if (needSync && this.state) this.syncState(this.state);
-
-    if (this.playback) {
-      this._stepPlayback(now);
+    if (needBaySync && this.state) {
+      this._syncBays(this.state, now);
     }
 
-    const hasBusyFx =
-      Boolean(this.playback) ||
+    // Advance concurrent multi-bowl live simulation!
+    if (!this.isMotionMinimal() || this.inFlightBoardCount > 0 || this.pendingBayPets.size > 0) {
+      this._stepLiveSim(now);
+    }
+
+    const hasActiveMotion =
       this.activeFx.length > 0 ||
-      this.shakeDogs.size > 0 ||
-      this.highlightBlockers.size > 0 ||
-      this.hintDogId !== null ||
-      this.bayPulseExpire > now ||
-      this.bayPopExpire.some((t) => t > now) ||
+      this.particles.length > 0 ||
+      this.pendingBayPets.size > 0 ||
+      this.hiddenRingSlots.size > 0 ||
+      this.inFlightBoardCount > 0 ||
       (now - this.leftPipeSlide.startMs) < this.leftPipeSlide.durMs ||
       (now - this.rightPipeSlide.startMs) < this.rightPipeSlide.durMs ||
       this.leftPipeGlowExpire > now ||
       this.rightPipeGlowExpire > now;
 
+    // If modal is open or motion is minimal, finish active FX/confetti then sleep at 0% CPU!
+    if ((this.isMotionMinimal() || this.modalPaused) && !hasActiveMotion) {
+      if (this.fxCanvasDirty && this.fxCtx) {
+        this.fxCtx.clearRect(0, 0, VB_W, VB_H);
+        this.fxCanvasDirty = false;
+      }
+      this.rafId = null;
+      return;
+    }
+
     const dt = now - this.lastFrameTime;
-    if (!hasBusyFx && dt < IDLE_FRAME_MS) {
+    if (!hasActiveMotion && dt < IDLE_FRAME_MS) {
       this.rafId = requestAnimationFrame(this._onTick);
       return;
     }
@@ -1304,130 +1846,15 @@ export class DoggosRenderer {
     this.lastFrameTime = now;
     const clampedDt = Math.min(dt, 80);
 
-    // Inner belt spins continuously clockwise!
-    const beltSpeed = 0.000068 * (this.speedMultiplier === 2 ? 1.4 : 1);
-    this.beltPhase = (this.beltPhase + clampedDt * beltSpeed) % 1;
-    this._positionRingSlots();
-
-    if (this.beltDashPath) {
-      const dashOffset = -(this.beltPhase * BELT_PERIMETER) % 18;
-      this.beltDashPath.setAttribute('stroke-dashoffset', dashOffset.toFixed(1));
+    // Belt spins smoothly and continuously via GPU sprite blits!
+    if (!this.isMotionMinimal()) {
+      const beltSpeed = 0.000068 * (this.speedMultiplier === 2 ? 1.4 : 1);
+      this.beltPhase = (this.beltPhase + clampedDt * beltSpeed) % 1;
+      this._drawBeltCanvas(now);
     }
 
-    // Smooth pipe conveyor slide & Species Split feed glow
-    if (this.leftPipeGroup) {
-      const tL = (now - this.leftPipeSlide.startMs) / this.leftPipeSlide.durMs;
-      if (tL < 1) {
-        const dx = -(1 - tL) * (this.level.pipeMode === 'single' ? SINGLE_STEP : SPECIES_STEP);
-        this.leftPipeGroup.setAttribute('transform', `translate(${dx.toFixed(1)}, 0)`);
-      } else if (this.leftPipeGroup.getAttribute('transform')) {
-        this.leftPipeGroup.setAttribute('transform', '');
-      }
-    }
-    if (this.rightPipeGroup) {
-      const tR = (now - this.rightPipeSlide.startMs) / this.rightPipeSlide.durMs;
-      if (tR < 1) {
-        const dx = (1 - tR) * SPECIES_STEP;
-        this.rightPipeGroup.setAttribute('transform', `translate(${dx.toFixed(1)}, 0)`);
-      } else if (this.rightPipeGroup.getAttribute('transform')) {
-        this.rightPipeGroup.setAttribute('transform', '');
-      }
-    }
-    if (this.level && this.level.pipeMode === 'species') {
-      if (this.leftPipeShell) {
-        this.leftPipeShell.setAttribute('stroke', this.leftPipeGlowExpire > now ? '#facc15' : 'rgba(250,204,21,0.34)');
-      }
-      if (this.rightPipeShell) {
-        this.rightPipeShell.setAttribute('stroke', this.rightPipeGlowExpire > now ? '#38bdf8' : 'rgba(56,189,248,0.34)');
-      }
-    }
-
-    // Bowl bounce pop
-    for (let s = 0; s < this.bayNodes.length; s++) {
-      const exp = this.bayPopExpire[s];
-      if (exp > now) {
-        const rem = Math.min(1, (exp - now) / 150);
-        const dy = -Math.sin(rem * Math.PI) * 3.8;
-        this.bayNodes[s].inner.setAttribute('transform', `translate(0, ${dy.toFixed(1)})`);
-      } else if (exp > 0) {
-        this.bayPopExpire[s] = 0;
-        this.bayNodes[s].inner.setAttribute('transform', '');
-      }
-    }
-
-    // Shakes
-    for (const [dogId, sh] of this.shakeDogs.entries()) {
-      const ui = this.dogNodes.get(dogId);
-      const t = (now - sh.startMs) / sh.durMs;
-      if (!ui || t >= 1) {
-        if (ui) ui.shakeG.setAttribute('transform', '');
-        this.shakeDogs.delete(dogId);
-      } else {
-        const dx = Math.sin(t * Math.PI * 5) * (1 - t) * 4.5;
-        ui.shakeG.setAttribute('transform', `translate(${dx.toFixed(1)}, 0)`);
-      }
-    }
-
-    // Blocker highlights & hint pulse
-    for (const [dogId, ui] of this.dogNodes.entries()) {
-      const expire = this.highlightBlockers.get(dogId) || 0;
-      if (expire > now) {
-        const pulse = 0.55 + 0.45 * Math.sin(now * 0.025);
-        ui.fxRing.setAttribute('stroke', '#f97316');
-        ui.fxRing.setAttribute('opacity', pulse.toFixed(2));
-      } else {
-        if (expire > 0) this.highlightBlockers.delete(dogId);
-        if (this.hintDogId === dogId) {
-          const pulse = 0.45 + 0.55 * Math.sin(now * 0.008);
-          ui.fxRing.setAttribute('stroke', '#38bdf8');
-          ui.fxRing.setAttribute('opacity', pulse.toFixed(2));
-        } else if (ui.fxRing.getAttribute('opacity') !== '0') {
-          ui.fxRing.setAttribute('opacity', '0');
-        }
-      }
-    }
-
-    // Bay full pulse
-    if (this.bayPulseExpire > now) {
-      const glow = (Math.sin(now * 0.03) > 0) ? '#f97316' : 'rgba(255,255,255,0.22)';
-      for (let i = 0; i < this.bayNodes.length; i++) this.bayNodes[i].bg.setAttribute('stroke', glow);
-    } else if (this.bayPulseExpire > 0) {
-      this.bayPulseExpire = 0;
-      for (let i = 0; i < this.bayNodes.length; i++) this.bayNodes[i].lastDogId = -1;
-      if (this.state) this.syncState(this.state);
-    }
-
-    // Pooled FX flights
-    for (let i = this.activeFx.length - 1; i >= 0; i--) {
-      const fx = this.activeFx[i];
-      if (now < fx.startMs) continue;
-      const t = (now - fx.startMs) / fx.durMs;
-      if (t >= 1) {
-        fx.slot.node.setAttribute('opacity', '0');
-        fx.slot.busy = false;
-        this.activeFx.splice(i, 1);
-      } else {
-        const ease = 1 - Math.pow(1 - t, 3);
-        let x1 = fx.x1;
-        let y1 = fx.y1;
-        if (fx.kind === 'feed') {
-          const livePt = sampleStadiumPoint((fx.targetRingSlot / this.ringSlots.length + this.beltPhase) % 1);
-          x1 = livePt.x;
-          y1 = livePt.y;
-        }
-        const x = fx.x0 + (x1 - fx.x0) * ease;
-        const arcH = fx.kind === 'petHop' ? 28 : fx.kind === 'board' ? 14 : 0;
-        const y = fx.y0 + (y1 - fx.y0) * ease - Math.sin(t * Math.PI) * arcH;
-        const sc = fx.kind === 'petHop'
-          ? (0.85 + Math.sin(t * Math.PI) * 0.28)
-          : fx.kind === 'depart'
-            ? (0.95 + t * 0.25)
-            : (0.94 - t * 0.08);
-        const op = fx.kind === 'depart' ? (1 - t) : 1;
-        fx.slot.node.setAttribute('transform', `translate(${x.toFixed(1)}, ${y.toFixed(1)}) scale(${sc.toFixed(2)})`);
-        fx.slot.node.setAttribute('opacity', op.toFixed(2));
-      }
-    }
+    // Layer 3 FX Canvas (completely skipped when activeFx & particles are empty!)
+    this._drawFxCanvas(now, clampedDt);
 
     this.rafId = requestAnimationFrame(this._onTick);
   }

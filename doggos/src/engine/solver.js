@@ -10,9 +10,9 @@ import {
   createGameState,
   dispatchDog,
   getLegalMoves,
-} from './sim.js';
-import { createRng } from './rng.js';
-import { MAX_COLORS, SOLVER_BUDGET, isCatColor } from './config.js';
+} from './sim.js?v=8';
+import { createRng } from './rng.js?v=8';
+import { MAX_COLORS, SOLVER_BUDGET, isCatColor } from './config.js?v=8';
 
 /**
  * Canonical transposition-table key over settled states.
@@ -295,24 +295,16 @@ export function solveLevel(level, options = {}) {
  *  - randomBot: uniformly picks any legal move.
  *  - greedyBot: myopic player who only picks the legal pet with the most matching snacks currently on the belt.
  */
-export function evaluateBotWinRates(level, playouts = SOLVER_BUDGET.botPlayouts, seed = 1337) {
+export function evaluateBotWinRates(level, playouts = SOLVER_BUDGET.botPlayouts, seed = 1337, options = null) {
   const rng = createRng(seed);
   let randomWins = 0;
   let greedyWins = 0;
 
+  // Run greedy playouts first — if caller supplies a greedy ceiling and this candidate is already way too easy,
+  // skip the random playouts to save ~40-50% CPU during cold mobile level generation!
   for (let p = 0; p < playouts; p++) {
     let st = createGameState(level);
     let guard = 0;
-    while (st.status === 'PLAYING' && guard++ < 120) {
-      const moves = getLegalMoves(st);
-      if (moves.length === 0) break;
-      const pick = moves[Math.floor(rng.next() * moves.length)];
-      st = dispatchDog(st, pick, false).state;
-    }
-    if (st.status === 'WON') randomWins++;
-
-    st = createGameState(level);
-    guard = 0;
     while (st.status === 'PLAYING' && guard++ < 120) {
       const moves = getLegalMoves(st);
       if (moves.length === 0) break;
@@ -340,9 +332,31 @@ export function evaluateBotWinRates(level, playouts = SOLVER_BUDGET.botPlayouts,
     if (st.status === 'WON') greedyWins++;
   }
 
+  const greedyWinRate = playouts > 0 ? greedyWins / playouts : 0;
+
+  if (options && options.skipRandomIfGreedyAbove !== undefined && greedyWinRate > options.skipRandomIfGreedyAbove) {
+    return {
+      playouts,
+      randomWinRate: Math.min(1, greedyWinRate * 0.5),
+      greedyWinRate,
+    };
+  }
+
+  for (let p = 0; p < playouts; p++) {
+    let st = createGameState(level);
+    let guard = 0;
+    while (st.status === 'PLAYING' && guard++ < 120) {
+      const moves = getLegalMoves(st);
+      if (moves.length === 0) break;
+      const pick = moves[Math.floor(rng.next() * moves.length)];
+      st = dispatchDog(st, pick, false).state;
+    }
+    if (st.status === 'WON') randomWins++;
+  }
+
   return {
     playouts,
     randomWinRate: playouts > 0 ? randomWins / playouts : 0,
-    greedyWinRate: playouts > 0 ? greedyWins / playouts : 0,
+    greedyWinRate,
   };
 }

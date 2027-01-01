@@ -26,7 +26,6 @@ const {
 
 const {
   generateCampaignLevel,
-  generateDailyLevel,
 } = await import('../../doggos/src/engine/generator.js');
 
 function percentile(sortedNums, p) {
@@ -435,13 +434,14 @@ function runSuite() {
     if (level.dogs.length > maxPetsSeen) maxPetsSeen = level.dogs.length;
   }
 
-  // 2. Sample higher endless levels up to Level 1000!
+  // 2. Sample unlimited endless levels well beyond Level 1000!
   const extraSamples = [
     { lvl: 75, seed: 'ALPHA1' },
     { lvl: 100, seed: null },
     { lvl: 250, seed: 'CORGI7' },
     { lvl: 500, seed: null },
     { lvl: 1000, seed: null },
+    { lvl: 2500, seed: null },
   ];
   for (const s of extraSamples) {
     const t0 = Date.now();
@@ -451,20 +451,7 @@ function runSuite() {
     recordStat('endless-sample', genMs, meta.peakBayUsage, meta.bots, meta.usedFallback);
   }
 
-  // 3. 7 full days of Daily Doggo (covers all 7 weekday special modifier themes!)
-  const dailyDates = [
-    '2026-12-27', '2026-12-28', '2026-12-29',
-    '2026-12-30', '2026-12-31', '2027-01-01', '2027-01-02',
-  ];
-  for (const d of dailyDates) {
-    const t0 = Date.now();
-    const { level, meta } = generateDailyLevel(d, { computeBots: true, botPlayouts: 16 });
-    const genMs = Date.now() - t0;
-    replayAndAssertWin(level, meta.hintPath, `Daily ${d}`);
-    recordStat('daily', genMs, meta.peakBayUsage, meta.bots, meta.usedFallback);
-  }
-
-  console.log('\n✓ Verified 60 campaign levels + 5 endless custom seeds + 7 daily stages (100% solvable, conserved, acyclic, strict 4/8/16 caps)\n');
+  console.log('\n✓ Verified 60 campaign levels + 6 unlimited endless seeds (L75..L2500) (100% solvable, conserved, acyclic, strict 4/8/16 caps)\n');
   console.log(`Coverage in L1..60: Bosses=${bossCount} (Mega-16=${megaBossCount}), Cats=${catStages}, TwinColor=${twinColorStages}, 3-Bowl=${bowls3}, 5-Bowl=${bowls5}, 1-Pipe=${singlePipes}, SpeciesPipes=${speciesPipes}, KeyGates=${keyGateCount}, Buddies=${buddyCount}, MaxPets=${maxPetsSeen}\n`);
 
   const header = 'Band            | Count | Med ms | p95 ms | Avg Peak | Rand Win% | Greedy Win% | Fallbacks';

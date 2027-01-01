@@ -1,63 +1,32 @@
 /**
  * Doggos — Procedural In-House SVG Theme
- *  - 12 Pet Classes from 6 Ultra-Vivid Hues × 2 Species (Dogs -> Bones, Cats -> Fish):
- *      * 0..5: 6 distinct hues (zero overlap in early levels)
- *      * 6..11: Same-Color Dog + Cat pairs for Hard/Extra-Hard visual mastery!
- *  - Standing (90° vertical) squeezed Bones & Fishies for dense Bus-Fever stacking
- *  - Unmistakable Cat vs. Dog silhouettes + distinct Cat-Ear tile path + bold arrows
+ *  - 12 Pet Classes from 6 Ultra-Vivid, Colorblind-Safe Hues × 2 Species (Dogs -> Bones, Cats -> Fish)
+ *  - Standing (90° vertical) squeezed Bones & Fishies with dual-coded emblems
+ *  - Unmistakable Cat vs. Dog silhouettes + Cat-Ear tile path + bold arrows + classic Key badge
  */
 
 export const SVG_NS = 'http://www.w3.org/2000/svg';
 
-export const PALETTES = {
-  default: [
-    // 0..5: 6 razor-sharp distinct hues
-    // 0: Gold Corgi (Dog -> Bone)
-    { name: 'Gold Corgi', species: 'dog', emblem: 'circle', fill: '#facc15', soft: '#fef9c3', deep: '#854d0e', collar: '#fef08a', ink: '#1c1502', earInner: '#fef9c3', eyeFill: '#0f172a' },
-    // 1: Sky Husky (Dog -> Bone)
-    { name: 'Sky Husky', species: 'dog', emblem: 'diamond', fill: '#38bdf8', soft: '#e0f2fe', deep: '#075985', collar: '#bae6fd', ink: '#061926', earInner: '#e0f2fe', eyeFill: '#0f172a' },
-    // 2: Rose Poodle (Dog -> Bone)
-    { name: 'Rose Poodle', species: 'dog', emblem: 'triangle', fill: '#f43f5e', soft: '#ffe4e6', deep: '#881337', collar: '#fecdd3', ink: '#290610', earInner: '#ffe4e6', eyeFill: '#0f172a' },
-    // 3: Mint Beagle (Dog -> Bone)
-    { name: 'Mint Beagle', species: 'dog', emblem: 'square', fill: '#4ade80', soft: '#dcfce7', deep: '#166534', collar: '#bbf7d0', ink: '#052010', earInner: '#bbf7d0', eyeFill: '#0f172a' },
-    // 4: Violet Cat (Cat -> Fish!)
-    { name: 'Violet Cat', species: 'cat', emblem: 'cross', fill: '#a855f7', soft: '#f3e8ff', deep: '#581c87', collar: '#e9d5ff', ink: '#1c0830', earInner: '#f9a8d4', eyeFill: '#fef08a', whisker: '#ffffff' },
-    // 5: Dalmatian (Dog -> Bone)
-    { name: 'Dalmatian', species: 'dog', emblem: 'star', fill: '#f8fafc', soft: '#ffffff', deep: '#334155', collar: '#ef4444', ink: '#0f172a', earInner: '#cbd5e1', spots: '#1e293b', eyeFill: '#0f172a' },
+export const BREED_STYLES = [
+  // 0..5: 6 razor-sharp distinct hues
+  { name: 'Gold Corgi', species: 'dog', emblem: 'circle', fill: '#facc15', soft: '#fef9c3', deep: '#854d0e', collar: '#fef08a', ink: '#1c1502', earInner: '#fef9c3', eyeFill: '#0f172a' },
+  { name: 'Sky Husky', species: 'dog', emblem: 'diamond', fill: '#38bdf8', soft: '#e0f2fe', deep: '#075985', collar: '#bae6fd', ink: '#061926', earInner: '#e0f2fe', eyeFill: '#0f172a' },
+  { name: 'Rose Poodle', species: 'dog', emblem: 'triangle', fill: '#f43f5e', soft: '#ffe4e6', deep: '#881337', collar: '#fecdd3', ink: '#290610', earInner: '#ffe4e6', eyeFill: '#0f172a' },
+  { name: 'Mint Beagle', species: 'dog', emblem: 'square', fill: '#4ade80', soft: '#dcfce7', deep: '#166534', collar: '#bbf7d0', ink: '#052010', earInner: '#bbf7d0', eyeFill: '#0f172a' },
+  { name: 'Violet Cat', species: 'cat', emblem: 'cross', fill: '#a855f7', soft: '#f3e8ff', deep: '#581c87', collar: '#e9d5ff', ink: '#1c0830', earInner: '#f9a8d4', eyeFill: '#fef08a', whisker: '#ffffff' },
+  { name: 'Dalmatian', species: 'dog', emblem: 'star', fill: '#f8fafc', soft: '#ffffff', deep: '#334155', collar: '#ef4444', ink: '#0f172a', earInner: '#cbd5e1', spots: '#1e293b', eyeFill: '#0f172a' },
 
-    // 6..11: Same-Color Twin Species (Hard / Extra Hard!)
-    // 6: Gold Cat (Cat -> Fish! Same Sunny Gold as Corgi; emerald-mint cat eyes for huge pop!)
-    { name: 'Gold Cat', species: 'cat', emblem: 'ring', fill: '#facc15', soft: '#fef9c3', deep: '#854d0e', collar: '#fef08a', ink: '#1c1502', earInner: '#fb7185', eyeFill: '#34d399', whisker: '#ffffff' },
-    // 7: Rose Cat (Cat -> Fish! Same Berry Rose as Poodle)
-    { name: 'Rose Cat', species: 'cat', emblem: 'hex', fill: '#f43f5e', soft: '#ffe4e6', deep: '#881337', collar: '#fecdd3', ink: '#290610', earInner: '#fbcfe8', eyeFill: '#fef08a', whisker: '#ffffff' },
-    // 8: Sky Cat (Cat -> Fish! Same Ice Sky as Husky)
-    { name: 'Sky Cat', species: 'cat', emblem: 'chevron', fill: '#38bdf8', soft: '#e0f2fe', deep: '#075985', collar: '#bae6fd', ink: '#061926', earInner: '#f9a8d4', eyeFill: '#fef08a', whisker: '#ffffff' },
-    // 9: Violet Pup (Dog -> Bone! Same Royal Purple as Violet Cat)
-    { name: 'Violet Pup', species: 'dog', emblem: 'pentagon', fill: '#a855f7', soft: '#f3e8ff', deep: '#581c87', collar: '#e9d5ff', ink: '#1c0830', earInner: '#e9d5ff', eyeFill: '#0f172a' },
-    // 10: Mint Cat (Cat -> Fish! Same Meadow Mint as Beagle)
-    { name: 'Mint Cat', species: 'cat', emblem: 'bowtie', fill: '#4ade80', soft: '#dcfce7', deep: '#166534', collar: '#bbf7d0', ink: '#052010', earInner: '#f9a8d4', eyeFill: '#fef08a', whisker: '#ffffff' },
-    // 11: Snow Cat (Cat -> Fish! Same Snow White as Dalmatian — dark whiskers & sky-blue eyes!)
-    { name: 'Snow Cat', species: 'cat', emblem: 'crescent', fill: '#f8fafc', soft: '#ffffff', deep: '#334155', collar: '#38bdf8', ink: '#0f172a', earInner: '#f472b6', eyeFill: '#38bdf8', whisker: '#334155' },
-  ],
-  highContrast: [
-    { name: 'Gold Corgi', species: 'dog', emblem: 'circle', fill: '#F0E442', soft: '#FEFCE8', deep: '#854D0E', collar: '#FEF9C3', ink: '#1A1600', earInner: '#FEFCE8', eyeFill: '#0F172A' },
-    { name: 'Sky Husky', species: 'dog', emblem: 'diamond', fill: '#56B4E9', soft: '#E3F5FF', deep: '#0A4F78', collar: '#E0F2FE', ink: '#041824', earInner: '#E3F5FF', eyeFill: '#0F172A' },
-    { name: 'Rose Poodle', species: 'dog', emblem: 'triangle', fill: '#EC4899', soft: '#FCE7F3', deep: '#831843', collar: '#FBCFE8', ink: '#260615', earInner: '#FCE7F3', eyeFill: '#0F172A' },
-    { name: 'Mint Beagle', species: 'dog', emblem: 'square', fill: '#009E73', soft: '#CCFBF1', deep: '#004D38', collar: '#A7F3D0', ink: '#021C15', earInner: '#CCFBF1', eyeFill: '#0F172A' },
-    { name: 'Violet Cat', species: 'cat', emblem: 'cross', fill: '#A78BFA', soft: '#EDE9FE', deep: '#4C1D95', collar: '#DDD6FE', ink: '#180833', earInner: '#F9A8D4', eyeFill: '#FEF08A', whisker: '#FFFFFF' },
-    { name: 'Dalmatian', species: 'dog', emblem: 'star', fill: '#F8FAFC', soft: '#FFFFFF', deep: '#1E293B', collar: '#D55E00', ink: '#0F172A', earInner: '#CBD5E1', spots: '#0F172A', eyeFill: '#0F172A' },
-    { name: 'Gold Cat', species: 'cat', emblem: 'ring', fill: '#F0E442', soft: '#FEFCE8', deep: '#854D0E', collar: '#FEF9C3', ink: '#1A1600', earInner: '#FB7185', eyeFill: '#009E73', whisker: '#FFFFFF' },
-    { name: 'Rose Cat', species: 'cat', emblem: 'hex', fill: '#EC4899', soft: '#FCE7F3', deep: '#831843', collar: '#FBCFE8', ink: '#260615', earInner: '#FBCFE8', eyeFill: '#FEF08A', whisker: '#FFFFFF' },
-    { name: 'Sky Cat', species: 'cat', emblem: 'chevron', fill: '#56B4E9', soft: '#E3F5FF', deep: '#0A4F78', collar: '#E0F2FE', ink: '#041824', earInner: '#F9A8D4', eyeFill: '#FEF08A', whisker: '#FFFFFF' },
-    { name: 'Violet Pup', species: 'dog', emblem: 'pentagon', fill: '#A78BFA', soft: '#EDE9FE', deep: '#4C1D95', collar: '#DDD6FE', ink: '#180833', earInner: '#EDE9FE', eyeFill: '#0F172A' },
-    { name: 'Mint Cat', species: 'cat', emblem: 'bowtie', fill: '#009E73', soft: '#CCFBF1', deep: '#004D38', collar: '#A7F3D0', ink: '#021C15', earInner: '#F9A8D4', eyeFill: '#FEF08A', whisker: '#FFFFFF' },
-    { name: 'Snow Cat', species: 'cat', emblem: 'crescent', fill: '#F8FAFC', soft: '#FFFFFF', deep: '#1E293B', collar: '#56B4E9', ink: '#0F172A', earInner: '#EC4899', eyeFill: '#56B4E9', whisker: '#1E293B' },
-  ],
-};
+  // 6..11: Same-Color Twin Species (Hard / Extra Hard!)
+  { name: 'Gold Cat', species: 'cat', emblem: 'ring', fill: '#facc15', soft: '#fef9c3', deep: '#854d0e', collar: '#fef08a', ink: '#1c1502', earInner: '#fb7185', eyeFill: '#34d399', whisker: '#ffffff' },
+  { name: 'Rose Cat', species: 'cat', emblem: 'hex', fill: '#f43f5e', soft: '#ffe4e6', deep: '#881337', collar: '#fecdd3', ink: '#290610', earInner: '#fbcfe8', eyeFill: '#fef08a', whisker: '#ffffff' },
+  { name: 'Sky Cat', species: 'cat', emblem: 'chevron', fill: '#38bdf8', soft: '#e0f2fe', deep: '#075985', collar: '#bae6fd', ink: '#061926', earInner: '#f9a8d4', eyeFill: '#fef08a', whisker: '#ffffff' },
+  { name: 'Violet Pup', species: 'dog', emblem: 'pentagon', fill: '#a855f7', soft: '#f3e8ff', deep: '#581c87', collar: '#e9d5ff', ink: '#1c0830', earInner: '#e9d5ff', eyeFill: '#0f172a' },
+  { name: 'Mint Cat', species: 'cat', emblem: 'bowtie', fill: '#4ade80', soft: '#dcfce7', deep: '#166534', collar: '#bbf7d0', ink: '#052010', earInner: '#f9a8d4', eyeFill: '#fef08a', whisker: '#ffffff' },
+  { name: 'Snow Cat', species: 'cat', emblem: 'crescent', fill: '#f8fafc', soft: '#ffffff', deep: '#334155', collar: '#38bdf8', ink: '#0f172a', earInner: '#f472b6', eyeFill: '#38bdf8', whisker: '#334155' },
+];
 
-export function getBreedStyle(colorId, paletteName = 'default') {
-  const pal = PALETTES[paletteName] || PALETTES.default;
-  return pal[((colorId % pal.length) + pal.length) % pal.length];
+export function getBreedStyle(colorId) {
+  return BREED_STYLES[((colorId % BREED_STYLES.length) + BREED_STYLES.length) % BREED_STYLES.length];
 }
 
 export function svgEl(tag, attrs = {}) {
@@ -205,8 +174,8 @@ export function createPipeSpeciesIcon(species) {
  *          wide high-contrast whiskers, pink triangle nose, ":3" mouth!
  *  - DOGS: Floppy/chunky ears, big cream rounded muzzle, glossy black button nose, dangling pink tongue!
  */
-export function createDogPortrait(colorId, paletteName = 'default', isBoss = false) {
-  const st = getBreedStyle(colorId, paletteName);
+export function createDogPortrait(colorId, isBoss = false) {
+  const st = getBreedStyle(colorId);
   const g = svgEl('g', { class: st.species === 'cat' ? 'pet-portrait cat' : 'pet-portrait dog' });
 
   if (st.species === 'cat') {
@@ -350,8 +319,8 @@ export function createDogPortrait(colorId, paletteName = 'default', isBoss = fal
  *  - Dogs -> Standing Vertical Cartoon Bone (4 bold round knobs top & bottom!)
  *  - Cats -> Standing Nose-Up Plump Fishie (teardrop body + forked tail!)
  */
-export function createTreatSprite(colorId, paletteName = 'default') {
-  const st = getBreedStyle(colorId, paletteName);
+export function createTreatSprite(colorId) {
+  const st = getBreedStyle(colorId);
   const g = svgEl('g', { class: st.species === 'cat' ? 'treat-sprite fish' : 'treat-sprite bone' });
 
   if (st.species === 'cat') {
@@ -407,6 +376,53 @@ export function createTreatSprite(colorId, paletteName = 'default') {
     g.appendChild(createEmblemNode(st.emblem, st.ink, st.soft, 0.56));
   }
 
+  return g;
+}
+
+/**
+ * Crisp, unmistakable Golden Skeleton Key badge (classic bow ring + shaft + 2 square teeth!).
+ */
+export function createKeyBadge() {
+  const g = svgEl('g');
+  // Bright gold circular coin backing with high-contrast dark rim
+  g.appendChild(svgEl('circle', {
+    cx: 0,
+    cy: 0,
+    r: 7.8,
+    fill: '#fbbf24',
+    stroke: '#1c1204',
+    'stroke-width': 1.35,
+  }));
+  // Classic key silhouette tilted cleanly at -30 deg
+  const k = svgEl('g', { transform: 'rotate(-30)' });
+  // Key bow (round handle ring on left)
+  k.appendChild(svgEl('circle', {
+    cx: -2.7,
+    cy: 0,
+    r: 2.35,
+    fill: 'none',
+    stroke: '#1c1204',
+    'stroke-width': 1.65,
+  }));
+  // Straight key shaft extending right
+  k.appendChild(svgEl('line', {
+    x1: -0.4,
+    y1: 0,
+    x2: 4.8,
+    y2: 0,
+    stroke: '#1c1204',
+    'stroke-width': 1.75,
+    'stroke-linecap': 'round',
+  }));
+  // Two crisp square key teeth pointing down
+  k.appendChild(svgEl('path', {
+    d: 'M 2.2,0.2 V 2.6 M 4.3,0.2 V 2.1',
+    fill: 'none',
+    stroke: '#1c1204',
+    'stroke-width': 1.6,
+    'stroke-linecap': 'square',
+  }));
+  g.appendChild(k);
   return g;
 }
 

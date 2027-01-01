@@ -1,48 +1,45 @@
 /**
- * Doggos — Mobile-First App Controller, Worker Bridge, Hint/Undo, Storage & iOS PWA Support
+ * Doggos — Streamlined Mobile-First App Controller
+ * Unlimited incremental progression (Level 1 -> ∞), Instant Mid-Game State Persistence,
+ * Zero "Level 1" Flash, Lazy Worker Prefetch, Solver Hint, Seed Lock/Share, & iOS PWA Support.
  */
 
 import {
   MAX_COLORS,
   SOLVER_BUDGET,
   getCampaignStageSpec,
-} from '../engine/config.js?v=5';
+} from '../engine/config.js?v=8';
 import {
-  getLocalDateKey,
   formatSeedCode,
   parseSeedCode,
-} from '../engine/rng.js?v=5';
+} from '../engine/rng.js?v=8';
 import {
   createGameState,
   dispatchDog,
+  inspectDogAction,
+  findFreeVisualBaySlot,
+  settleSnapshot,
   getLegalMoves,
-} from '../engine/sim.js?v=5';
-import { solveFromState } from '../engine/solver.js?v=5';
-import {
-  generateCampaignLevel,
-  generateDailyLevel,
-} from '../engine/generator.js?v=5';
+} from '../engine/sim.js?v=8';
+import { solveFromState } from '../engine/solver.js?v=8';
 import {
   getBreedStyle,
   SoundEngine,
-} from './svgTheme.js?v=5';
-import { DoggosRenderer } from './render.js?v=5';
+} from './svgTheme.js?v=8';
+import { DoggosRenderer } from './render.js?v=8';
 
 const STORAGE_KEY = 'doggos_save_v1';
+const ACTIVE_SESSION_KEY = 'doggos_active_session_v1';
+const SESSION_SCHEMA_VERSION = 2;
 
 const DEFAULT_SAVE = {
-  unlockedLevel: 1,
   currentLevel: 1,
-  mode: 'classic', // 'classic' | 'chill'
-  palette: 'default', // 'default' | 'highContrast'
+  lockedSeed: null, // Optional user-locked custom seed (numeric) for replay/sharing
   soundEnabled: false, // Off by default
   speedMultiplier: 1, // 1 = relaxed, 2 = fast
   batterySaver: false,
   reducedMotion: false,
   totalWins: 0,
-  dailyCompleted: {}, // { 'YYYY-MM-DD': true }
-  dailyStreak: 0,
-  lastDailyDate: null,
 };
 
 function loadSave() {
@@ -54,7 +51,8 @@ function loadSave() {
     return {
       ...DEFAULT_SAVE,
       ...parsed,
-      dailyCompleted: parsed && typeof parsed.dailyCompleted === 'object' && parsed.dailyCompleted ? parsed.dailyCompleted : {},
+      currentLevel: Math.max(1, parseInt(parsed.currentLevel, 10) || 1),
+      lockedSeed: typeof parsed.lockedSeed === 'number' && Number.isFinite(parsed.lockedSeed) ? parsed.lockedSeed : null,
     };
   } catch (_) {
     return { ...DEFAULT_SAVE, reducedMotion: prefersReduced };
@@ -70,6 +68,103 @@ function persistSave(save) {
 }
 
 /**
+ * Serialize active level + live mid-game progress (~4-8 KB JSON) so reloading
+ * restores exact progress synchronously in <2ms with zero regeneration or flash!
+ */
+function saveActiveSession(level, state, customSeed) {
+  if (!level || !state || state.status !== 'PLAYING') return;
+  try {
+    const payload = {
+      v: SESSION_SCHEMA_VERSION,
+      levelNumber: level.levelNumber,
+      customSeed: customSeed ?? null,
+      level,
+      state: {
+        dispatched: Array.from(state.dispatched),
+        bays: state.bays,
+        ring: state.ring,
+        ringOccupancy: state.ringOccupancy,
+        leftIdx: state.leftIdx,
+        rightIdx: state.rightIdx,
+        nextQueueTurn: state.nextQueueTurn,
+        nextDockOrder: state.nextDockOrder,
+        unlockedKeyIds: Array.from(state.unlockedKeyIds),
+        completedDogs: state.completedDogs,
+        movesMade: state.movesMade,
+        peakBayUsage: state.peakBayUsage,
+        status: state.status,
+      },
+    };
+    window.localStorage.setItem(ACTIVE_SESSION_KEY, JSON.stringify(payload));
+  } catch (_) {
+    // Fail silently if storage is restricted
+  }
+}
+
+function clearActiveSession() {
+  try {
+    window.localStorage.removeItem(ACTIVE_SESSION_KEY);
+  } catch (_) {}
+}
+
+/**
+ * Hydrate active mid-game session synchronously if it matches `req` and passes schema validation.
+ */
+function loadActiveSession(req) {
+  try {
+    const raw = window.localStorage.getItem(ACTIVE_SESSION_KEY);
+    if (!raw) return null;
+    const data = JSON.parse(raw);
+    if (!data || data.v !== SESSION_SCHEMA_VERSION) return null;
+
+    const reqLevel = Math.max(1, Math.floor(req.levelNumber || 1));
+    const reqSeed = req.customSeed ?? null;
+    if (data.levelNumber !== reqLevel || (data.customSeed ?? null) !== reqSeed) {
+      return null;
+    }
+
+    const lv = data.level;
+    const st = data.state;
+    if (
+      !lv ||
+      !st ||
+      st.status !== 'PLAYING' ||
+      !Array.isArray(lv.dogs) ||
+      !Array.isArray(lv.leftQueue) ||
+      !Array.isArray(lv.rightQueue) ||
+      !Array.isArray(st.dispatched) ||
+      st.dispatched.length !== lv.dogs.length ||
+      !Array.isArray(st.ring) ||
+      st.ring.length !== lv.ringCapacity ||
+      !Array.isArray(st.bays)
+    ) {
+      return null;
+    }
+
+    const hydratedState = {
+      level: lv,
+      dispatched: Uint8Array.from(st.dispatched),
+      bays: st.bays,
+      ring: st.ring,
+      ringOccupancy: st.ringOccupancy,
+      leftIdx: st.leftIdx,
+      rightIdx: st.rightIdx,
+      nextQueueTurn: st.nextQueueTurn,
+      nextDockOrder: st.nextDockOrder,
+      unlockedKeyIds: new Set(Array.isArray(st.unlockedKeyIds) ? st.unlockedKeyIds : []),
+      completedDogs: st.completedDogs || 0,
+      movesMade: st.movesMade || 0,
+      peakBayUsage: st.peakBayUsage || 0,
+      status: 'PLAYING',
+    };
+
+    return { level: lv, state: hydratedState };
+  } catch (_) {
+    return null;
+  }
+}
+
+/**
  * Safe subtle mobile haptic feedback (Android Chrome; silent no-op on iOS/desktop).
  */
 function haptic(pattern) {
@@ -79,18 +174,23 @@ function haptic(pattern) {
 }
 
 /**
- * Worker bridge with transparent main-thread async fallback (works on file:// and restricted Safari).
+ * Lazy Worker bridge with on-demand dynamic-import fallback (zero main-thread generator parse on boot!).
  */
 class LevelLoader {
   constructor() {
     this.worker = null;
+    this.workerFailed = false;
     this.pending = new Map();
     this.nextId = 1;
     this.localCache = new Map();
+    this.prefetchTimer = null;
+  }
 
+  _ensureWorker() {
+    if (this.worker || this.workerFailed) return this.worker;
     try {
       if (typeof Worker !== 'undefined' && window.location.protocol !== 'file:') {
-        this.worker = new Worker('./src/engine/worker.js?v=5', { type: 'module' });
+        this.worker = new Worker('./src/engine/worker.js?v=8', { type: 'module' });
         this.worker.onmessage = (e) => {
           const msg = e.data || {};
           const entry = this.pending.get(msg.requestId);
@@ -103,23 +203,25 @@ class LevelLoader {
           }
         };
         this.worker.onerror = () => {
-          // Gracefully disable worker and resolve pending via main-thread fallback
           this.worker = null;
+          this.workerFailed = true;
           for (const [, entry] of this.pending.entries()) {
             entry.fallback();
           }
           this.pending.clear();
         };
+      } else {
+        this.workerFailed = true;
       }
     } catch (_) {
       this.worker = null;
+      this.workerFailed = true;
     }
+    return this.worker;
   }
 
   _key(req) {
-    return req.mode === 'daily'
-      ? `daily:${req.dateStr}`
-      : `campaign:${req.levelNumber}:${req.customSeed ?? 'default'}`;
+    return `campaign:${req.levelNumber}:${req.customSeed ?? 'default'}`;
   }
 
   load(req) {
@@ -128,21 +230,14 @@ class LevelLoader {
       return Promise.resolve(this.localCache.get(key));
     }
 
-    const runMainThread = () => new Promise((resolve, reject) => {
-      setTimeout(() => {
-        try {
-          const res = req.mode === 'daily'
-            ? generateDailyLevel(req.dateStr)
-            : generateCampaignLevel(req.levelNumber, req.customSeed);
-          this.localCache.set(key, res);
-          resolve(res);
-        } catch (err) {
-          reject(err);
-        }
-      }, 0);
+    const runMainThread = () => import('../engine/generator.js?v=8').then((mod) => {
+      const res = mod.generateCampaignLevel(req.levelNumber, req.customSeed);
+      this.localCache.set(key, res);
+      return res;
     });
 
-    if (!this.worker) {
+    const worker = this._ensureWorker();
+    if (!worker) {
       return runMainThread();
     }
 
@@ -158,42 +253,54 @@ class LevelLoader {
           runMainThread().then(resolve, reject);
         },
       });
-      this.worker.postMessage({ type: 'GET_LEVEL', requestId, ...req });
+      worker.postMessage({ type: 'GET_LEVEL', requestId, ...req });
     });
   }
 
-  prefetch(req) {
+  /**
+   * Schedule off-thread prefetch of Level N+1 AFTER initial paint settles so boot stays uncontended.
+   */
+  schedulePrefetch(req, delayMs = 450) {
     const key = this._key(req);
     if (this.localCache.has(key)) return;
-    if (this.worker) {
-      this.worker.postMessage({ type: 'PREFETCH', ...req });
-    }
+    if (this.prefetchTimer) clearTimeout(this.prefetchTimer);
+    this.prefetchTimer = setTimeout(() => {
+      this.prefetchTimer = null;
+      if (document.hidden) return;
+      const worker = this._ensureWorker();
+      if (worker) {
+        worker.postMessage({ type: 'PREFETCH', ...req });
+      }
+    }, delayMs);
   }
 }
 
 /**
- * Hydrate iOS Safari 180x180 PNG apple-touch-icon from our in-house logo.svg
- * so iPhone "Add to Home Screen" gets a crisp full-bleed icon with zero binary assets in repo.
+ * Hydrate iOS Safari 180x180 PNG apple-touch-icon ONLY on iOS devices (zero waste on Android/desktop!).
  */
 function hydrateIosTouchIcon() {
   try {
+    const isIos = /iPad|iPhone|iPod/.test(navigator.userAgent) && !window.MSStream;
+    if (!isIos) return;
     const link = document.getElementById('appleTouchIcon');
     if (!link) return;
-    const img = new Image();
-    img.onload = () => {
-      try {
-        const canvas = document.createElement('canvas');
-        canvas.width = 180;
-        canvas.height = 180;
-        const ctx = canvas.getContext('2d');
-        if (!ctx) return;
-        ctx.fillStyle = '#0e1118';
-        ctx.fillRect(0, 0, 180, 180);
-        ctx.drawImage(img, 0, 0, 180, 180);
-        link.href = canvas.toDataURL('image/png');
-      } catch (_) {}
-    };
-    img.src = './logo.svg';
+    setTimeout(() => {
+      const img = new Image();
+      img.onload = () => {
+        try {
+          const canvas = document.createElement('canvas');
+          canvas.width = 180;
+          canvas.height = 180;
+          const ctx = canvas.getContext('2d');
+          if (!ctx) return;
+          ctx.fillStyle = '#0e1118';
+          ctx.fillRect(0, 0, 180, 180);
+          ctx.drawImage(img, 0, 0, 180, 180);
+          link.href = canvas.toDataURL('image/png');
+        } catch (_) {}
+      };
+      img.src = './logo.svg';
+    }, 600);
   } catch (_) {}
 }
 
@@ -222,20 +329,36 @@ class DoggosApp {
     this.level = null;
     this.levelMeta = null;
     this.state = null;
+    this.activeHintDogId = null;
     this.hintsUsed = 0;
     this.isBusy = false;
     this.toastTimer = null;
     this.deferredInstallPrompt = null;
 
     this._bindDom();
-    this.renderer = new DoggosRenderer(this.el.svgBoard, {
-      palette: this.save.palette,
-      reducedMotion: this.save.reducedMotion,
-      batterySaver: this.save.batterySaver,
-      speedMultiplier: this.save.speedMultiplier || 1,
-      sound: this.sound,
-      onDogTap: (dogId) => this.handleDogTap(dogId),
-    });
+    this.renderer = new DoggosRenderer(
+      this.el.boardStage,
+      this.el.svgBoard,
+      this.el.beltCanvas,
+      this.el.fxCanvas,
+      {
+        reducedMotion: this.save.reducedMotion,
+        batterySaver: this.save.batterySaver,
+        speedMultiplier: this.save.speedMultiplier || 1,
+        sound: this.sound,
+        onDogTap: (dogId) => this.handleDogTap(dogId),
+        onProgress: (done, total) => this._updateProgressBar(done, total),
+        onSettledStatus: (status) => {
+          this._updateDockControls();
+          if (status === 'WON') this._handleWin();
+          else if (status === 'LOST') this._handleLoss();
+        },
+        onUnlockGate: () => {
+          haptic([10, 20, 12]);
+          this._showToast('Gate unlocked! 🔑', 1500);
+        },
+      }
+    );
 
     this._applyBodyPrefs();
     this._bindEvents();
@@ -243,34 +366,40 @@ class DoggosApp {
     hydrateIosTouchIcon();
     registerPwaServiceWorker();
 
-    // Boot from URL params or saved progress
+    // Synchronous header init — eliminates "Level 1 EASY" flash completely!
     const initialReq = this._parseUrlRequest();
-    this.startRequest(initialReq);
+    this._updateStageHeaderFromSpec(getCampaignStageSpec(initialReq.levelNumber));
+
+    // Try instant synchronous mid-game session hydration from cache (<2ms, zero Worker wait!)
+    const cached = loadActiveSession(initialReq);
+    if (cached) {
+      this._mountHydratedSession(initialReq, cached);
+    } else {
+      this.startRequest(initialReq);
+    }
   }
 
   _bindDom() {
     const q = (id) => document.getElementById(id);
     this.el = {
+      boardStage: q('boardStage'),
       svgBoard: q('svgBoard'),
+      beltCanvas: q('beltCanvas'),
+      fxCanvas: q('fxCanvas'),
       stageBadge: q('stageBadge'),
       stageTitle: q('stageTitle'),
-      stageBanner: q('stageBanner'),
-      stageBannerText: q('stageBannerText'),
+      progressFill: q('progressFill'),
       toast: q('gameToast'),
       loadingOverlay: q('loadingOverlay'),
 
-      btnBrandMenu: q('btnBrandMenu'),
       btnSpeed: q('btnSpeed'),
-      btnDaily: q('btnDaily'),
-      dailyDot: q('dailyDot'),
       btnSound: q('btnSound'),
       iconSoundOn: q('iconSoundOn'),
       iconSoundOff: q('iconSoundOff'),
-      btnMenu: q('btnMenu'),
+      btnSettings: q('btnSettings'),
 
       btnHint: q('btnHint'),
       btnRestart: q('btnRestart'),
-      btnStages: q('btnStages'),
 
       // Result modal
       resultModal: q('resultModal'),
@@ -281,27 +410,25 @@ class DoggosApp {
       btnResultPrimary: q('btnResultPrimary'),
       btnResultRetry: q('btnResultRetry'),
 
-      // Menu / Settings / Levels modal
-      menuModal: q('menuModal'),
-      btnCloseMenu: q('btnCloseMenu'),
-      jumpLevelInput: q('jumpLevelInput'),
-      btnJumpLevel: q('btnJumpLevel'),
-      toggleContrast: q('toggleContrast'),
-      toggleBattery: q('toggleBattery'),
-      toggleReduced: q('toggleReduced'),
-      seedDisplay: q('seedDisplay'),
+      // Settings sheet
+      settingsModal: q('settingsModal'),
+      btnCloseSettings: q('btnCloseSettings'),
+      seedStatusBadge: q('seedStatusBadge'),
+      seedInput: q('seedInput'),
+      btnApplySeed: q('btnApplySeed'),
       btnCopyLink: q('btnCopyLink'),
       btnNewSeed: q('btnNewSeed'),
-      levelGrid: q('levelGrid'),
-      dailySummary: q('dailySummary'),
-      btnPlayDailyFromMenu: q('btnPlayDailyFromMenu'),
+      btnResetSeed: q('btnResetSeed'),
+      toggleBattery: q('toggleBattery'),
+      toggleReduced: q('toggleReduced'),
+      jumpLevelInput: q('jumpLevelInput'),
+      btnJumpLevel: q('btnJumpLevel'),
       iosInstallBox: q('iosInstallBox'),
       btnInstallPwa: q('btnInstallPwa'),
     };
   }
 
   _applyBodyPrefs() {
-    document.body.classList.toggle('high-contrast', this.save.palette === 'highContrast');
     document.body.classList.toggle('reduced-motion', this.save.reducedMotion || this.save.batterySaver);
     this.el.iconSoundOn.classList.toggle('hidden', !this.save.soundEnabled);
     this.el.iconSoundOff.classList.toggle('hidden', this.save.soundEnabled);
@@ -309,16 +436,13 @@ class DoggosApp {
     const isFast = (this.save.speedMultiplier || 1) >= 2;
     this.el.btnSpeed.textContent = isFast ? '2×' : '1×';
     this.el.btnSpeed.classList.toggle('fast', isFast);
-    this.el.toggleContrast.checked = this.save.palette === 'highContrast';
     this.el.toggleBattery.checked = this.save.batterySaver;
     this.el.toggleReduced.checked = this.save.reducedMotion;
+  }
 
-    const today = getLocalDateKey();
-    const dailyDone = Boolean(this.save.dailyCompleted[today]);
-    this.el.dailyDot.classList.toggle('hidden', dailyDone);
-    this.el.dailySummary.textContent = dailyDone
-      ? `Today solved! Streak: ${this.save.dailyStreak}`
-      : `Fresh special puzzle · Streak: ${this.save.dailyStreak}`;
+  _updateProgressBar(done, total) {
+    const pct = total > 0 ? Math.min(100, Math.round((done / total) * 100)) : 0;
+    this.el.progressFill.style.width = `${pct}%`;
   }
 
   _parseUrlRequest() {
@@ -326,25 +450,20 @@ class DoggosApp {
       const search = new URLSearchParams(window.location.search);
       const hashStr = window.location.hash.replace(/^#/, '');
       const hash = new URLSearchParams(hashStr.includes('=') ? hashStr : '');
-      const daily = search.get('daily') || hash.get('daily');
-      if (daily && /^\d{4}-\d{2}-\d{2}$/.test(daily)) {
-        return { mode: 'daily', dateStr: daily };
-      }
       const lvlRaw = search.get('level') || hash.get('level');
       const seedRaw = search.get('seed') || hash.get('seed');
       if (lvlRaw) {
-        const lvl = Math.max(1, Math.min(1000, parseInt(lvlRaw, 10) || 1));
+        const lvl = Math.max(1, parseInt(lvlRaw, 10) || 1);
+        const parsedSeed = seedRaw ? parseSeedCode(seedRaw) : null;
         return {
-          mode: 'campaign',
           levelNumber: lvl,
-          customSeed: seedRaw ? parseSeedCode(seedRaw) : null,
+          customSeed: parsedSeed,
         };
       }
     } catch (_) {}
     return {
-      mode: 'campaign',
       levelNumber: Math.max(1, this.save.currentLevel || 1),
-      customSeed: null,
+      customSeed: this.save.lockedSeed,
     };
   }
 
@@ -352,18 +471,12 @@ class DoggosApp {
     if (!this.level) return;
     try {
       const url = new URL(window.location.href);
-      if (this.level.isDaily) {
-        url.searchParams.delete('level');
-        url.searchParams.delete('seed');
-        url.searchParams.set('daily', this.level.dailyDate);
+      url.searchParams.delete('daily');
+      url.searchParams.set('level', String(this.level.levelNumber));
+      if (this.currentReq && this.currentReq.customSeed !== null && this.currentReq.customSeed !== undefined) {
+        url.searchParams.set('seed', formatSeedCode(this.level.seed));
       } else {
-        url.searchParams.delete('daily');
-        url.searchParams.set('level', String(this.level.levelNumber));
-        if (this.currentReq && this.currentReq.customSeed) {
-          url.searchParams.set('seed', formatSeedCode(this.level.seed));
-        } else {
-          url.searchParams.delete('seed');
-        }
+        url.searchParams.delete('seed');
       }
       window.history.replaceState(null, '', url.toString());
     } catch (_) {
@@ -371,37 +484,66 @@ class DoggosApp {
     }
   }
 
+  _mountHydratedSession(req, cached) {
+    this.currentReq = {
+      levelNumber: Math.max(1, Math.floor(req.levelNumber || 1)),
+      customSeed: req.customSeed ?? null,
+    };
+    this.level = cached.level;
+    this.levelMeta = null;
+    this.state = cached.state;
+    this.activeHintDogId = null;
+    this.hintsUsed = 0;
+
+    this.save.currentLevel = this.level.levelNumber;
+    persistSave(this.save);
+
+    this._updateStageHeader();
+    this._updateSeedControls();
+    this._updateDockControls();
+    this.renderer.mountLevel(this.level, this.state);
+    this._syncUrl();
+
+    // Gently prefetch next level off-thread after first paint completes
+    this.loader.schedulePrefetch({
+      levelNumber: this.level.levelNumber + 1,
+      customSeed: null,
+    }, 550);
+  }
+
   async startRequest(req) {
     this.isBusy = true;
-    this.currentReq = req;
+    this.currentReq = {
+      levelNumber: Math.max(1, Math.floor(req.levelNumber || 1)),
+      customSeed: req.customSeed ?? null,
+    };
     this._closeModals();
+    this._updateStageHeaderFromSpec(getCampaignStageSpec(this.currentReq.levelNumber));
     this.el.loadingOverlay.classList.remove('hidden');
 
     try {
-      const result = await this.loader.load(req);
+      const result = await this.loader.load(this.currentReq);
       this.level = result.level;
       this.levelMeta = result.meta;
       this.state = createGameState(this.level);
+      this.activeHintDogId = null;
       this.hintsUsed = 0;
 
-      if (!this.level.isDaily) {
-        this.save.currentLevel = this.level.levelNumber;
-        persistSave(this.save);
-      }
+      this.save.currentLevel = this.level.levelNumber;
+      persistSave(this.save);
+      saveActiveSession(this.level, this.state, this.currentReq.customSeed);
 
       this._updateStageHeader();
+      this._updateSeedControls();
       this._updateDockControls();
       this.renderer.mountLevel(this.level, this.state);
       this._syncUrl();
 
-      // Prefetch next campaign level off-thread
-      if (!this.level.isDaily) {
-        this.loader.prefetch({
-          mode: 'campaign',
-          levelNumber: this.level.levelNumber + 1,
-          customSeed: null,
-        });
-      }
+      // Prefetch next incremental level off-thread after initial paint settles
+      this.loader.schedulePrefetch({
+        levelNumber: this.level.levelNumber + 1,
+        customSeed: null,
+      }, 450);
     } catch (err) {
       this._showToast('Could not load stage — tap Restart', 2500);
     } finally {
@@ -410,52 +552,40 @@ class DoggosApp {
     }
   }
 
+  _updateStageHeaderFromSpec(spec) {
+    if (!spec) return;
+    this.el.stageTitle.textContent = `Level ${spec.levelNumber}`;
+    this.el.stageBadge.classList.remove('hidden');
+    if (spec.hasBoss) {
+      this.el.stageBadge.textContent = 'BOSS';
+      this.el.stageBadge.dataset.kind = 'boss';
+    } else if (spec.role === 'extra-hard') {
+      this.el.stageBadge.textContent = 'X-HARD';
+      this.el.stageBadge.dataset.kind = 'special';
+    } else if (spec.role === 'hard') {
+      this.el.stageBadge.textContent = 'HARD';
+      this.el.stageBadge.dataset.kind = 'hard';
+    } else if (spec.role === 'medium') {
+      this.el.stageBadge.textContent = 'MED';
+      this.el.stageBadge.dataset.kind = 'fish';
+    } else {
+      this.el.stageBadge.textContent = 'EASY';
+      this.el.stageBadge.dataset.kind = 'normal';
+    }
+  }
+
   _updateStageHeader() {
-    const lv = this.level;
-    if (!lv) return;
+    if (!this.level) return;
+    this._updateStageHeaderFromSpec(this.level);
+  }
 
-    if (lv.isDaily) {
-      this.el.stageTitle.textContent = 'Daily Doggo';
-      this.el.stageBadge.textContent = lv.dailyDate.slice(5);
-      this.el.stageBadge.dataset.kind = 'daily';
-    } else {
-      this.el.stageTitle.textContent = `Level ${lv.levelNumber}`;
-      if (lv.hasBoss) {
-        this.el.stageBadge.textContent = 'BOSS';
-        this.el.stageBadge.dataset.kind = 'boss';
-      } else if (lv.role === 'extra-hard') {
-        this.el.stageBadge.textContent = 'X-HARD';
-        this.el.stageBadge.dataset.kind = 'special';
-      } else if (lv.role === 'hard') {
-        this.el.stageBadge.textContent = 'HARD';
-        this.el.stageBadge.dataset.kind = 'hard';
-      } else if (lv.role === 'medium') {
-        this.el.stageBadge.textContent = 'MED';
-        this.el.stageBadge.dataset.kind = 'fish';
-      } else {
-        this.el.stageBadge.textContent = 'EASY';
-        this.el.stageBadge.dataset.kind = 'normal';
-      }
-    }
-
-    const chips = [];
-    if (lv.subtitle) chips.push(lv.subtitle);
-    if (lv.pipeMode === 'species') {
-      chips.push('🦴 Left = Dogs · 🐟 Right = Cats');
-    } else if (lv.hasTwinColorSpecies && !lv.subtitle.toLowerCase().includes('twin')) {
-      chips.push('Same-Color Dogs & Cats');
-    } else if (lv.hasCats && !lv.subtitle.toLowerCase().includes('cat')) {
-      chips.push('🐱 Cats eat Fish');
-    }
-
-    if (chips.length > 0) {
-      this.el.stageBannerText.textContent = chips.join(' · ');
-      this.el.stageBanner.classList.remove('hidden');
-    } else {
-      this.el.stageBanner.classList.add('hidden');
-    }
-
-    this.el.seedDisplay.textContent = formatSeedCode(lv.seed);
+  _updateSeedControls() {
+    if (!this.level) return;
+    const isCustom = this.currentReq && this.currentReq.customSeed !== null && this.currentReq.customSeed !== undefined;
+    this.el.seedInput.value = formatSeedCode(this.level.seed);
+    this.el.seedStatusBadge.textContent = isCustom ? 'Locked' : 'Default';
+    this.el.seedStatusBadge.classList.toggle('locked', isCustom);
+    this.el.btnResetSeed.classList.toggle('hidden', !isCustom);
   }
 
   _updateDockControls() {
@@ -465,68 +595,121 @@ class DoggosApp {
   handleDogTap(dogId) {
     if (this.isBusy || !this.state || this.state.status !== 'PLAYING') return;
     this.sound.unlock();
-    // Flush any previous turn's remaining animation so rapid taps stay crisp
-    this.renderer.flushPlayback();
 
-    const prev = this.state;
-    const res = dispatchDog(prev, dogId, true);
-
-    if (!res.ok) {
-      this.sound.blocked();
-      haptic([16, 26, 16]);
-      this.renderer.showBlockedFeedback(dogId, res.blockedInfo);
-      this._announceBlocked(res.blockedInfo);
+    // Motion-minimal (Battery Saver / Reduced Motion): crisp instant settle
+    if (this.renderer.isMotionMinimal()) {
+      const res = dispatchDog(this.state, dogId, true);
+      if (!res.ok) {
+        if (res.blockedInfo && res.blockedInfo.reason === 'ALREADY_DISPATCHED') return;
+        this.sound.blocked();
+        this.renderer.showBlockedFeedback(dogId, res.blockedInfo);
+        this._announceBlocked(res.blockedInfo);
+        return;
+      }
+      haptic(8);
+      this.state = res.state;
+      this.activeHintDogId = null;
+      this.renderer.clearHint();
+      this.renderer.syncState(this.state, { yard: true, bays: true, counts: true });
+      this._updateDockControls();
+      if (this.state.status === 'PLAYING') {
+        saveActiveSession(this.level, this.state, this.currentReq ? this.currentReq.customSeed : null);
+      } else {
+        clearActiveSession();
+        if (this.state.status === 'WON') this._handleWin();
+        else if (this.state.status === 'LOST') this._handleLoss();
+      }
       return;
     }
 
-    haptic(10);
-    this.state = res.state;
-    this.renderer.clearHint();
+    // Concurrent Multi-Bowl Live Stepper: dispatch IMMEDIATELY into any free bowl without waiting!
+    const info = inspectDogAction(this.state, dogId);
+    if (!info.canTap) {
+      if (info.reason === 'ALREADY_DISPATCHED') return;
+      this.sound.blocked();
+      this.renderer.showBlockedFeedback(dogId, info);
+      this._announceBlocked(info);
+      return;
+    }
+
+    haptic(8);
+    const group = info.buddyId !== null && !this.state.dispatched[info.buddyId]
+      ? [dogId, info.buddyId]
+      : [dogId];
+    const dispatchedBays = [];
+
+    for (let i = 0; i < group.length; i++) {
+      const id = group[i];
+      const d = this.level.dogs[id];
+      this.state.dispatched[id] = 1;
+      const slotIndex = findFreeVisualBaySlot(this.state.bays, this.level.maxBays);
+      const bay = {
+        dogId: id,
+        color: d.color,
+        capacity: d.capacity,
+        filled: 0,
+        displayFilled: 0,
+        dockOrder: this.state.nextDockOrder++,
+        slotIndex,
+        isBoss: Boolean(d.isBoss),
+        isKey: Boolean(d.isKey),
+      };
+      this.state.bays.push(bay);
+      dispatchedBays.push(bay);
+    }
+
+    this.state.movesMade++;
+    if (this.state.bays.length > this.state.peakBayUsage) {
+      this.state.peakBayUsage = this.state.bays.length;
+    }
+
+    this.activeHintDogId = null;
+    this.renderer.dispatchLivePets(dispatchedBays);
     this._updateDockControls();
 
-    const finalStatus = this.state.status;
-    this.renderer.playTransition(
-      prev,
-      this.state,
-      res.events,
-      () => {
-        if (finalStatus === 'WON') {
-          this._handleWin();
-        } else if (finalStatus === 'LOST') {
-          this._handleLoss();
-        }
-      },
-      () => {
-        haptic([12, 22, 18]);
-        this._showToast('Gate unlocked! 🔑', 1500);
-      }
-    );
+    // Persist a 100% conserved settled snapshot to localStorage (zero impact on live animations!)
+    const snap = settleSnapshot(this.state);
+    if (snap.status === 'PLAYING') {
+      saveActiveSession(this.level, snap, this.currentReq ? this.currentReq.customSeed : null);
+    } else {
+      clearActiveSession();
+    }
   }
 
   _announceBlocked(info) {
     if (!info) return;
     if (info.reason === 'LOCKED_GATE') {
       const keyDog = this.level.dogs[info.lockedBy];
-      const st = keyDog ? getBreedStyle(keyDog.color, this.save.palette) : null;
-      this._showToast(`Fenced! Feed the Key ${st ? st.name : 'Dog'} first 🔑`);
+      const st = keyDog ? getBreedStyle(keyDog.color) : null;
+      this._showToast(`Fenced! Feed the Key ${st ? st.name : 'Pet'} first 🔑`);
     } else if (info.reason === 'NEED_TWO_BOWLS') {
       this._showToast('Best Buddies need 2 open bowls 🪢');
     } else if (info.reason === 'BOWLS_FULL') {
       this._showToast(`All ${this.level.maxBays} bowls are full!`);
     } else if (info.blockerIds && info.blockerIds.length > 0) {
       const blocker = this.level.dogs[info.blockerIds[0]];
-      const st = blocker ? getBreedStyle(blocker.color, this.save.palette) : null;
+      const st = blocker ? getBreedStyle(blocker.color) : null;
       const prefix = info.reason === 'BUDDY_BLOCKED' ? 'Buddy path blocked' : 'Path blocked';
-      this._showToast(`${prefix} by ${st ? st.name : 'another dog'}!`);
+      this._showToast(`${prefix} by ${st ? st.name : 'another pet'}!`);
     }
   }
 
   handleHint() {
     if (this.isBusy || !this.state || this.state.status !== 'PLAYING') return;
     this.sound.unlock();
-    this.renderer.flushPlayback();
 
-    const solveRes = solveFromState(this.state, {
+    if (this.activeHintDogId !== null && !this.state.dispatched[this.activeHintDogId]) {
+      const dog = this.level.dogs[this.activeHintDogId];
+      const st = getBreedStyle(dog.color);
+      this.renderer.showHint(this.activeHintDogId);
+      this._showToast(`Hint: tap the ${dog.isBoss ? 'Boss ' : ''}${st.name}!`, 2200);
+      this.sound.board(0.8);
+      return;
+    }
+
+    // Evaluate solver on a clean settled snapshot without disturbing live flights!
+    const evalState = settleSnapshot(this.state);
+    const solveRes = solveFromState(evalState, {
       maxNodes: SOLVER_BUDGET.hintMaxNodes,
       maxTimeMs: SOLVER_BUDGET.hintMaxMs,
     });
@@ -534,7 +717,8 @@ class DoggosApp {
     if (solveRes.solvable && solveRes.moves && solveRes.moves.length > 0) {
       const targetId = solveRes.moves[0];
       const dog = this.level.dogs[targetId];
-      const st = getBreedStyle(dog.color, this.save.palette);
+      const st = getBreedStyle(dog.color);
+      this.activeHintDogId = targetId;
       this.hintsUsed++;
       this.renderer.showHint(targetId);
       this._showToast(`Hint: tap the ${dog.isBoss ? 'Boss ' : ''}${st.name}!`, 2400);
@@ -543,15 +727,16 @@ class DoggosApp {
       this._showToast('No winning path left — tap Restart!', 2600);
       this.sound.blocked();
     } else {
-      const legal = getLegalMoves(this.state);
+      const legal = getLegalMoves(evalState);
       if (legal.length > 0) {
         const ringCounts = new Int16Array(MAX_COLORS);
-        for (const t of this.state.ring) {
+        for (const t of evalState.ring) {
           if (t) ringCounts[t.color] += t.value;
         }
         legal.sort((a, b) => ringCounts[this.level.dogs[b].color] - ringCounts[this.level.dogs[a].color]);
         const pick = legal[0];
-        const st = getBreedStyle(this.level.dogs[pick].color, this.save.palette);
+        const st = getBreedStyle(this.level.dogs[pick].color);
+        this.activeHintDogId = pick;
         this.renderer.showHint(pick);
         this._showToast(`Try the ${st.name}!`, 2200);
       }
@@ -560,73 +745,94 @@ class DoggosApp {
 
   handleRestartSameSeed() {
     if (this.isBusy || !this.level) return;
-    this.renderer.flushPlayback();
     this._closeModals();
     this.state = createGameState(this.level);
+    this.activeHintDogId = null;
     this.hintsUsed = 0;
+    saveActiveSession(this.level, this.state, this.currentReq ? this.currentReq.customSeed : null);
     this.renderer.mountLevel(this.level, this.state);
     this._updateDockControls();
     this._showToast('Level restarted', 1200);
   }
 
+  handleApplyLockedSeed(rawCode) {
+    if (this.isBusy || !this.level) return;
+    const parsed = parseSeedCode(rawCode);
+    if (!parsed) {
+      this._showToast('Enter a valid seed code', 1600);
+      return;
+    }
+    this.save.lockedSeed = parsed;
+    persistSave(this.save);
+    clearActiveSession();
+    this.startRequest({
+      levelNumber: this.level.levelNumber,
+      customSeed: parsed,
+    });
+    this._showToast(`Seed ${formatSeedCode(parsed)} locked!`, 1600);
+  }
+
   handleNewSeed() {
     if (this.isBusy || !this.level) return;
     const freshSeed = ((Date.now() ^ (Math.random() * 0xffffffff)) >>> 0) || 42;
-    const lvlNum = this.level.isDaily ? Math.max(1, this.save.currentLevel || 1) : this.level.levelNumber;
+    this.save.lockedSeed = freshSeed;
+    persistSave(this.save);
+    clearActiveSession();
     this.startRequest({
-      mode: 'campaign',
-      levelNumber: lvlNum,
+      levelNumber: this.level.levelNumber,
       customSeed: freshSeed,
     });
   }
 
+  handleResetSeed() {
+    if (this.isBusy || !this.level) return;
+    this.save.lockedSeed = null;
+    persistSave(this.save);
+    clearActiveSession();
+    this.startRequest({
+      levelNumber: this.level.levelNumber,
+      customSeed: null,
+    });
+    this._showToast('Back to default seed', 1400);
+  }
+
   _handleWin() {
     this.sound.win();
-    haptic([18, 36, 30]);
+    haptic([14, 30, 22]);
+    this.renderer.celebrateWin();
+    clearActiveSession();
     this.save.totalWins = (this.save.totalWins || 0) + 1;
-
-    if (this.level.isDaily) {
-      const dateStr = this.level.dailyDate;
-      if (!this.save.dailyCompleted[dateStr]) {
-        this.save.dailyCompleted[dateStr] = true;
-        // Increment daily streak if yesterday or first daily
-        const prevDate = this.save.lastDailyDate;
-        if (prevDate && this._isConsecutiveDay(prevDate, dateStr)) {
-          this.save.dailyStreak = (this.save.dailyStreak || 0) + 1;
-        } else {
-          this.save.dailyStreak = 1;
-        }
-        this.save.lastDailyDate = dateStr;
-      }
-    } else if (this.level.levelNumber >= this.save.unlockedLevel) {
-      this.save.unlockedLevel = this.level.levelNumber + 1;
-    }
+    this.save.lockedSeed = null;
+    this.save.currentLevel = this.level.levelNumber + 1;
     persistSave(this.save);
-    this._applyBodyPrefs();
 
+    const winLevel = this.level.levelNumber;
     setTimeout(() => {
+      if (!this.level || this.level.levelNumber !== winLevel) return;
       this.el.resultIcon.textContent = this.level.hasBoss ? '👑' : '🐾';
-      this.el.resultHeading.textContent = this.level.isDaily
-        ? 'Daily Doggo Fed!'
-        : this.level.hasBoss
-          ? `${this.level.bossTitle || 'Boss'} Happy!`
-          : `Level ${this.level.levelNumber} Clear!`;
+      this.el.resultHeading.textContent = this.level.hasBoss
+        ? `${this.level.bossTitle || 'Boss'} Happy!`
+        : `Level ${this.level.levelNumber} Clear!`;
       this.el.resultBody.textContent = 'Every good doggo & kitty got their treats.';
       this.el.resultMeta.textContent = `Moves: ${this.state.movesMade} · Peak bowls: ${this.state.peakBayUsage}/${this.level.maxBays}`;
 
-      this.el.btnResultPrimary.textContent = this.level.isDaily
-        ? `Play Level ${this.save.currentLevel}`
-        : `Next · Level ${this.level.levelNumber + 1}`;
+      this.el.btnResultPrimary.textContent = `Next · Level ${this.level.levelNumber + 1}`;
       this.el.btnResultRetry.textContent = 'Replay Level';
       this.el.btnResultPrimary.classList.remove('hidden');
       this.el.btnResultRetry.className = 'btn-secondary';
       this.el.resultModal.classList.remove('hidden');
-    }, 180);
+      this.renderer.setModalPaused(true);
+    }, 420);
   }
 
   _handleLoss() {
     this.sound.lose();
+    clearActiveSession();
+    // Let the player clearly see the full bowls & spinning belt before sliding up the sheet
+    this.renderer.showJammedBowls(750);
+    const lossLevel = this.level ? this.level.levelNumber : null;
     setTimeout(() => {
+      if (!this.level || this.level.levelNumber !== lossLevel || !this.state || this.state.status !== 'LOST') return;
       this.el.resultIcon.textContent = '🥣';
       this.el.resultHeading.textContent = 'Bowls Jammed!';
       this.el.resultBody.textContent = 'No matching snacks on the belt right now. Plan a fresh line and retry!';
@@ -636,52 +842,21 @@ class DoggosApp {
       this.el.btnResultRetry.className = 'btn-primary';
       this.el.btnResultPrimary.classList.add('hidden');
       this.el.resultModal.classList.remove('hidden');
-    }, 140);
+      this.renderer.setModalPaused(true);
+    }, 750);
   }
 
-  _isConsecutiveDay(prevStr, nextStr) {
-    const a = new Date(`${prevStr}T00:00:00`);
-    const b = new Date(`${nextStr}T00:00:00`);
-    const diffDays = Math.round((b - a) / 86400000);
-    return diffDays === 1;
-  }
-
-  _openMenu() {
-    this._renderLevelGrid();
+  _openSettings() {
+    this._updateSeedControls();
     this._updateInstallUi();
-    this.el.menuModal.classList.remove('hidden');
+    this.el.settingsModal.classList.remove('hidden');
+    this.renderer.setModalPaused(true);
   }
 
   _closeModals() {
     this.el.resultModal.classList.add('hidden');
-    this.el.menuModal.classList.add('hidden');
-  }
-
-  _renderLevelGrid() {
-    const grid = this.el.levelGrid;
-    grid.textContent = '';
-    const maxShow = Math.max(60, this.save.unlockedLevel + 10);
-    for (let i = 1; i <= maxShow; i++) {
-      const spec = getCampaignStageSpec(i);
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'lvl-chip';
-      if (this.level && !this.level.isDaily && this.level.levelNumber === i) {
-        btn.classList.add('current');
-      } else if (i < this.save.unlockedLevel) {
-        btn.classList.add('done');
-      }
-      if (spec.hasBoss) btn.classList.add('is-boss');
-      else if (spec.role === 'extra-hard') btn.classList.add('is-xhard');
-
-      const tag = spec.hasBoss ? '👑' : spec.maxBays === 3 ? '🔥' : spec.maxBays === 5 ? '🐾' : spec.pipeMode === 'species' ? '🐟' : spec.keyGates > 0 ? '🔑' : spec.buddyPairs > 0 ? '🪢' : '';
-      btn.textContent = tag ? `${i} ${tag}` : String(i);
-      btn.setAttribute('aria-label', `Play Level ${i} (${spec.subtitle || spec.role})`);
-      btn.addEventListener('click', () => {
-        this.startRequest({ mode: 'campaign', levelNumber: i, customSeed: null });
-      });
-      grid.appendChild(btn);
-    }
+    this.el.settingsModal.classList.add('hidden');
+    this.renderer.setModalPaused(false);
   }
 
   _initPwaInstallHook() {
@@ -710,18 +885,12 @@ class DoggosApp {
   }
 
   _bindEvents() {
-    this.el.btnBrandMenu.addEventListener('click', () => this._openMenu());
-
     this.el.btnSpeed.addEventListener('click', () => {
       this.save.speedMultiplier = (this.save.speedMultiplier || 1) >= 2 ? 1 : 2;
       persistSave(this.save);
       this._applyBodyPrefs();
       this.renderer.setPreferences({ speedMultiplier: this.save.speedMultiplier });
       this._showToast(this.save.speedMultiplier === 2 ? 'Speed: 2× Fast' : 'Speed: 1× Relaxed', 1200);
-    });
-
-    this.el.btnDaily.addEventListener('click', () => {
-      this.startRequest({ mode: 'daily', dateStr: getLocalDateKey() });
     });
 
     this.el.btnSound.addEventListener('click', () => {
@@ -732,29 +901,57 @@ class DoggosApp {
       if (this.save.soundEnabled) this.sound.tap();
     });
 
-    this.el.btnMenu.addEventListener('click', () => this._openMenu());
-    this.el.btnStages.addEventListener('click', () => this._openMenu());
-    this.el.btnCloseMenu.addEventListener('click', () => this._closeModals());
+    this.el.btnSettings.addEventListener('click', () => this._openSettings());
+    this.el.btnCloseSettings.addEventListener('click', () => this._closeModals());
 
     this.el.btnHint.addEventListener('click', () => this.handleHint());
     this.el.btnRestart.addEventListener('click', () => this.handleRestartSameSeed());
 
     this.el.btnResultPrimary.addEventListener('click', () => {
-      const nextLvl = this.level && !this.level.isDaily
-        ? this.level.levelNumber + 1
-        : Math.max(1, this.save.currentLevel || 1);
-      this.startRequest({ mode: 'campaign', levelNumber: nextLvl, customSeed: null });
+      const nextLvl = this.level ? this.level.levelNumber + 1 : Math.max(1, this.save.currentLevel || 1);
+      this.startRequest({ levelNumber: nextLvl, customSeed: null });
     });
     this.el.btnResultRetry.addEventListener('click', () => this.handleRestartSameSeed());
 
-    this.el.btnPlayDailyFromMenu.addEventListener('click', () => {
-      this.startRequest({ mode: 'daily', dateStr: getLocalDateKey() });
+    // Board Seed lock / swap / reset / share
+    this.el.btnApplySeed.addEventListener('click', () => {
+      this.handleApplyLockedSeed(this.el.seedInput.value);
+    });
+    this.el.seedInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') this.handleApplyLockedSeed(this.el.seedInput.value);
+    });
+    this.el.btnNewSeed.addEventListener('click', () => this.handleNewSeed());
+    this.el.btnResetSeed.addEventListener('click', () => this.handleResetSeed());
+
+    this.el.btnCopyLink.addEventListener('click', async () => {
+      if (!this.level) return;
+      const url = new URL(window.location.href);
+      url.searchParams.delete('daily');
+      url.searchParams.set('level', String(this.level.levelNumber));
+      url.searchParams.set('seed', formatSeedCode(this.level.seed));
+      const shareUrl = url.toString();
+      try {
+        if (navigator.share) {
+          await navigator.share({ title: `Doggos · Level ${this.level.levelNumber}`, text: `Try this Doggos puzzle!`, url: shareUrl });
+          return;
+        }
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          await navigator.clipboard.writeText(shareUrl);
+          this._showToast('Seed link copied!', 1600);
+          return;
+        }
+      } catch (_) {}
+      this._showToast(`Seed: ${formatSeedCode(this.level.seed)}`, 1800);
     });
 
+    // Testing quick jump (unlimited incremental levels 1+)
     const doJump = () => {
       const n = parseInt(this.el.jumpLevelInput.value, 10);
-      if (Number.isFinite(n) && n >= 1 && n <= 1000) {
-        this.startRequest({ mode: 'campaign', levelNumber: n, customSeed: null });
+      if (Number.isFinite(n) && n >= 1) {
+        this.save.lockedSeed = null;
+        persistSave(this.save);
+        clearActiveSession();
+        this.startRequest({ levelNumber: n, customSeed: null });
       }
     };
     this.el.btnJumpLevel.addEventListener('click', doJump);
@@ -764,15 +961,13 @@ class DoggosApp {
     document.querySelectorAll('.quick-chip').forEach((chip) => {
       chip.addEventListener('click', () => {
         const n = parseInt(chip.dataset.jump, 10);
-        if (n >= 1) this.startRequest({ mode: 'campaign', levelNumber: n, customSeed: null });
+        if (n >= 1) {
+          this.save.lockedSeed = null;
+          persistSave(this.save);
+          clearActiveSession();
+          this.startRequest({ levelNumber: n, customSeed: null });
+        }
       });
-    });
-
-    this.el.toggleContrast.addEventListener('change', (e) => {
-      this.save.palette = e.target.checked ? 'highContrast' : 'default';
-      persistSave(this.save);
-      this._applyBodyPrefs();
-      this.renderer.setPreferences({ palette: this.save.palette });
     });
 
     this.el.toggleBattery.addEventListener('change', (e) => {
@@ -789,25 +984,6 @@ class DoggosApp {
       this.renderer.setPreferences({ reducedMotion: this.save.reducedMotion });
     });
 
-    this.el.btnNewSeed.addEventListener('click', () => this.handleNewSeed());
-
-    this.el.btnCopyLink.addEventListener('click', async () => {
-      this._syncUrl();
-      const shareUrl = window.location.href;
-      try {
-        if (navigator.share) {
-          await navigator.share({ title: 'Doggos Puzzle', text: `Try this Doggos puzzle!`, url: shareUrl });
-          return;
-        }
-        if (navigator.clipboard && navigator.clipboard.writeText) {
-          await navigator.clipboard.writeText(shareUrl);
-          this._showToast('Seed link copied!', 1600);
-          return;
-        }
-      } catch (_) {}
-      this._showToast(`Seed: ${formatSeedCode(this.level ? this.level.seed : 0)}`, 1800);
-    });
-
     this.el.btnInstallPwa.addEventListener('click', async () => {
       if (!this.deferredInstallPrompt) return;
       this.deferredInstallPrompt.prompt();
@@ -818,18 +994,16 @@ class DoggosApp {
       this._updateInstallUi();
     });
 
-    // Backdrop click closes menu
-    this.el.menuModal.addEventListener('click', (e) => {
-      if (e.target === this.el.menuModal) this._closeModals();
+    this.el.settingsModal.addEventListener('click', (e) => {
+      if (e.target === this.el.settingsModal) this._closeModals();
     });
 
-    // Full keyboard accessibility (Z Undo, H Hint, R Restart, Arrow focus across dogs, Esc close)
     window.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') {
         this._closeModals();
         return;
       }
-      if (!this.el.menuModal.classList.contains('hidden') || !this.el.resultModal.classList.contains('hidden')) {
+      if (!this.el.settingsModal.classList.contains('hidden') || !this.el.resultModal.classList.contains('hidden')) {
         return;
       }
       const k = e.key.toLowerCase();
