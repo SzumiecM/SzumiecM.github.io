@@ -14,50 +14,52 @@
 import {
   svgEl,
   getBreedStyle,
+  buildCatCardPath,
   createEmblemNode,
   createMiniFoodBadge,
+  createPipeSpeciesIcon,
   createDogPortrait,
   createTreatSprite,
   createBoldArrow,
-} from './svgTheme.js';
+} from './svgTheme.js?v=5';
 import {
   buildGridMap,
   inspectDogAction,
   getNextFeedSide,
   cloneState,
-} from '../engine/sim.js';
+} from '../engine/sim.js?v=5';
 
 const VB_W = 380;
 const VB_H = 584;
 
-// Top Feeder Pipe geometry (standing vertical snacks pack 2x tighter!)
+// Top Feeder Pipe geometry (tightly-squeezed standing vertical snacks!)
 const PIPE_Y = 23;
-const SINGLE_PEEK_COUNT = 18;
-const SINGLE_STEP = 16.5;
-const DUAL_PEEK_COUNT = 9;
-const DUAL_STEP = 16.5;
-const SINGLE_MOUTH = { x: 344, y: 46 };
-const LEFT_MOUTH = { x: 170, y: 46 };
-const RIGHT_MOUTH = { x: 210, y: 46 };
+const SINGLE_PEEK_COUNT = 20;
+const SINGLE_STEP = 14.4;
+const SPECIES_PEEK_COUNT = 10;
+const SPECIES_STEP = 14.5;
+const SINGLE_MOUTH = { x: 322, y: 54 };
+const LEFT_MOUTH = { x: 172, y: 54 };
+const RIGHT_MOUTH = { x: 208, y: 54 };
 
-// Compact, tightly-packed Spinning Oval Belt (standing snacks sit shoulder-to-shoulder!)
+// Compact, densely-packed Spinning Oval Belt (standing snacks sit shoulder-to-shoulder!)
 const BELT_CX = 190;
-const BELT_CY = 109;
+const BELT_CY = 105;
 const BELT_HALF_STRAIGHT = 94;
-const BELT_RADIUS = 38;
+const BELT_RADIUS = 33;
 const BELT_STRAIGHT_LEN = BELT_HALF_STRAIGHT * 2;
 const BELT_ARC_LEN = Math.PI * BELT_RADIUS;
 const BELT_PERIMETER = BELT_STRAIGHT_LEN * 2 + BELT_ARC_LEN * 2;
 
 // Dynamic 3 / 4 / 5 Feeding Bowls
-const BAY_Y = 174;
+const BAY_Y = 166;
 const BAY_H = 72;
 
-// Kennel Yard departure grid
+// Roomier Kennel Yard departure grid (extra +12px vertical room for crisp 7x7 tiles!)
 const YARD_X = 10;
-const YARD_Y = 258;
+const YARD_Y = 248;
 const YARD_W = VB_W - 20;
-const YARD_H = 316;
+const YARD_H = 328;
 
 const IDLE_FRAME_MS = 33;
 
@@ -130,6 +132,8 @@ export class DoggosRenderer {
     this.pendingBayPets = new Map();
     this.leftPipeSlide = { startMs: 0, durMs: 120 };
     this.rightPipeSlide = { startMs: 0, durMs: 120 };
+    this.leftPipeGlowExpire = 0;
+    this.rightPipeGlowExpire = 0;
 
     this.playback = null;
     this.hintDogId = null;
@@ -251,31 +255,33 @@ export class DoggosRenderer {
     this.rightPeekNodes = [];
     this.leftNextGlow = null;
     this.rightNextGlow = null;
+    this.leftPipeShell = null;
+    this.rightPipeShell = null;
 
     if (level.pipeMode === 'single') {
-      // SINGLE CRYSTAL-CLEAR PIPE: 18 tightly-squeezed STANDING snacks marching left -> right!
+      // SINGLE CRYSTAL-CLEAR PIPE: 20 tightly-squeezed STANDING snacks marching left -> right!
       g.appendChild(svgEl('path', {
-        d: 'M 14,6 L 348,6 Q 360,6 360,18 L 360,57 L 330,57 L 330,40 L 14,40 Q 8,40 8,34 L 8,12 Q 8,6 14,6 Z',
+        d: 'M 14,6 L 326,6 Q 336,6 336,16 L 336,61 L 308,61 L 308,40 L 14,40 Q 8,40 8,34 L 8,12 Q 8,6 14,6 Z',
         fill: '#151c2c',
         stroke: 'rgba(255,255,255,0.14)',
         'stroke-width': 1.3,
         'stroke-linejoin': 'round',
       }));
 
-      // Subtle track rails & NEXT highlight box on slot 0 (rightmost before drop)
+      // NEXT highlight box on slot 0 (rightmost before drop)
       this.leftNextGlow = svgEl('rect', {
-        x: 334,
+        x: 313,
         y: 9,
-        width: 20,
+        width: 18,
         height: 28,
-        rx: 6,
+        rx: 5.5,
         fill: 'rgba(251,191,36,0.16)',
         stroke: '#fbbf24',
         'stroke-width': 1.4,
       });
       g.appendChild(this.leftNextGlow);
       g.appendChild(svgEl('path', {
-        d: 'M 339,44 L 344,50 L 349,44',
+        d: 'M 317,45 L 322,51 L 327,45',
         fill: 'none',
         stroke: '#fbbf24',
         'stroke-width': 2.2,
@@ -286,45 +292,52 @@ export class DoggosRenderer {
       this.leftPipeGroup = svgEl('g', { class: 'pipe-slide-left' });
       g.appendChild(this.leftPipeGroup);
       for (let i = 0; i < SINGLE_PEEK_COUNT; i++) {
-        const x = 344 - i * SINGLE_STEP;
+        const x = 322 - i * SINGLE_STEP;
         const slot = svgEl('g', { transform: `translate(${x.toFixed(1)}, ${PIPE_Y})` });
         this.leftPipeGroup.appendChild(slot);
         this.leftPeekNodes.push(slot);
       }
 
       // Tail count pill on far left
-      const pill = svgEl('g', { transform: `translate(28, ${PIPE_Y})` });
-      pill.appendChild(svgEl('rect', { x: -17, y: -10, width: 34, height: 20, rx: 6, fill: '#0b101b', stroke: 'rgba(255,255,255,0.16)', 'stroke-width': 1 }));
-      this.leftCountText = svgEl('text', { x: 0, y: 3.4, 'text-anchor': 'middle', 'font-size': 8.5, 'font-weight': 800, fill: '#cbd5e1' });
+      const pill = svgEl('g', { transform: `translate(24, ${PIPE_Y})` });
+      pill.appendChild(svgEl('rect', { x: -15, y: -10, width: 30, height: 20, rx: 6, fill: '#0b101b', stroke: 'rgba(255,255,255,0.16)', 'stroke-width': 1 }));
+      this.leftCountText = svgEl('text', { x: 0, y: 3.3, 'text-anchor': 'middle', 'font-size': 8.2, 'font-weight': 800, fill: '#cbd5e1' });
       pill.appendChild(this.leftCountText);
       g.appendChild(pill);
       this.rightCountText = null;
       this.rightPipeGroup = null;
     } else {
-      // TWIN DISTINCT PIPES MODIFIER: 9 standing snacks each, NEVER mirrored, glowing NEXT indicator!
-      g.appendChild(svgEl('path', {
-        d: 'M 12,6 L 174,6 Q 184,6 184,16 L 184,57 L 158,57 L 158,40 L 12,40 Q 6,40 6,34 L 6,12 Q 6,6 12,6 Z',
-        fill: '#151c2c',
-        stroke: 'rgba(255,255,255,0.14)',
-        'stroke-width': 1.3,
+      // SPECIES SPLIT PIPES MODIFIER:
+      //  Left Pipe  = BONES ONLY (Dogs) -> refills whenever a Dog eats a Bone!
+      //  Right Pipe = FISH ONLY  (Cats) -> refills whenever a Cat eats a Fish!
+      this.leftPipeShell = svgEl('path', {
+        d: 'M 10,6 L 176,6 Q 185,6 185,15 L 185,56 L 159,56 L 159,40 L 10,40 Q 5,40 5,34 L 5,12 Q 5,6 10,6 Z',
+        fill: '#171c2b',
+        stroke: 'rgba(250,204,21,0.34)',
+        'stroke-width': 1.4,
         'stroke-linejoin': 'round',
-      }));
-      g.appendChild(svgEl('path', {
-        d: 'M 368,6 L 206,6 Q 196,6 196,16 L 196,57 L 222,57 L 222,40 L 368,40 Q 374,40 374,34 L 374,12 Q 374,6 368,6 Z',
-        fill: '#151c2c',
-        stroke: 'rgba(255,255,255,0.14)',
-        'stroke-width': 1.3,
-        'stroke-linejoin': 'round',
-      }));
+      });
+      g.appendChild(this.leftPipeShell);
 
-      this.leftNextGlow = svgEl('g');
-      this.leftNextGlow.appendChild(svgEl('rect', { x: 161, y: 9, width: 19, height: 28, rx: 6, fill: 'rgba(251,191,36,0.16)', stroke: '#fbbf24', 'stroke-width': 1.5 }));
-      this.leftNextGlow.appendChild(svgEl('path', { d: 'M 165.5,44 L 170.5,50 L 175.5,44', fill: 'none', stroke: '#fbbf24', 'stroke-width': 2.2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }));
+      this.rightPipeShell = svgEl('path', {
+        d: 'M 370,6 L 204,6 Q 195,6 195,15 L 195,56 L 221,56 L 221,40 L 370,40 Q 375,40 375,34 L 375,12 Q 375,6 370,6 Z',
+        fill: '#131d2d',
+        stroke: 'rgba(56,189,248,0.34)',
+        'stroke-width': 1.4,
+        'stroke-linejoin': 'round',
+      });
+      g.appendChild(this.rightPipeShell);
+
+      // Left Bone Drop indicator (warm gold)
+      this.leftNextGlow = svgEl('g', { opacity: 0.72 });
+      this.leftNextGlow.appendChild(svgEl('rect', { x: 163, y: 9, width: 18, height: 28, rx: 5.5, fill: 'rgba(250,204,21,0.14)', stroke: '#facc15', 'stroke-width': 1.4 }));
+      this.leftNextGlow.appendChild(svgEl('path', { d: 'M 167,43.5 L 172,49.5 L 177,43.5', fill: 'none', stroke: '#facc15', 'stroke-width': 2.2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }));
       g.appendChild(this.leftNextGlow);
 
-      this.rightNextGlow = svgEl('g');
-      this.rightNextGlow.appendChild(svgEl('rect', { x: 200, y: 9, width: 19, height: 28, rx: 6, fill: 'rgba(251,191,36,0.16)', stroke: '#fbbf24', 'stroke-width': 1.5 }));
-      this.rightNextGlow.appendChild(svgEl('path', { d: 'M 204.5,44 L 209.5,50 L 214.5,44', fill: 'none', stroke: '#fbbf24', 'stroke-width': 2.2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }));
+      // Right Fish Drop indicator (cool sky cyan)
+      this.rightNextGlow = svgEl('g', { opacity: 0.72 });
+      this.rightNextGlow.appendChild(svgEl('rect', { x: 199, y: 9, width: 18, height: 28, rx: 5.5, fill: 'rgba(56,189,248,0.14)', stroke: '#38bdf8', 'stroke-width': 1.4 }));
+      this.rightNextGlow.appendChild(svgEl('path', { d: 'M 203,43.5 L 208,49.5 L 213,43.5', fill: 'none', stroke: '#38bdf8', 'stroke-width': 2.2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }));
       g.appendChild(this.rightNextGlow);
 
       this.leftPipeGroup = svgEl('g', { class: 'pipe-slide-left' });
@@ -332,9 +345,9 @@ export class DoggosRenderer {
       g.appendChild(this.leftPipeGroup);
       g.appendChild(this.rightPipeGroup);
 
-      for (let i = 0; i < DUAL_PEEK_COUNT; i++) {
-        const lx = 170.5 - i * DUAL_STEP;
-        const rx = 209.5 + i * DUAL_STEP;
+      for (let i = 0; i < SPECIES_PEEK_COUNT; i++) {
+        const lx = 172 - i * SPECIES_STEP;
+        const rx = 208 + i * SPECIES_STEP;
         const lSlot = svgEl('g', { transform: `translate(${lx.toFixed(1)}, ${PIPE_Y})` });
         const rSlot = svgEl('g', { transform: `translate(${rx.toFixed(1)}, ${PIPE_Y})` });
         this.leftPipeGroup.appendChild(lSlot);
@@ -343,16 +356,20 @@ export class DoggosRenderer {
         this.rightPeekNodes.push(rSlot);
       }
 
-      const makeCountBadge = (x) => {
+      // Species label pills tucked neatly under Left (BONES) and Right (FISH) pipes!
+      const makeSpeciesPill = (x, species, accent) => {
         const b = svgEl('g', { transform: `translate(${x}, 49)` });
-        b.appendChild(svgEl('rect', { x: -16, y: -7.5, width: 32, height: 15, rx: 6, fill: '#0b101b', stroke: 'rgba(255,255,255,0.14)', 'stroke-width': 1 }));
-        const txt = svgEl('text', { x: 0, y: 3, 'text-anchor': 'middle', 'font-size': 8.2, 'font-weight': 800, fill: '#cbd5e1' });
+        b.appendChild(svgEl('rect', { x: -34, y: -7.5, width: 68, height: 15, rx: 6, fill: '#0b101b', stroke: accent, 'stroke-width': 1 }));
+        const icon = createPipeSpeciesIcon(species);
+        icon.setAttribute('transform', 'translate(-20, 0) scale(0.85)');
+        b.appendChild(icon);
+        const txt = svgEl('text', { x: 8, y: 3, 'text-anchor': 'middle', 'font-size': 7.8, 'font-weight': 800, fill: '#e2e8f0' });
         b.appendChild(txt);
         g.appendChild(b);
         return txt;
       };
-      this.leftCountText = makeCountBadge(26);
-      this.rightCountText = makeCountBadge(354);
+      this.leftCountText = makeSpeciesPill(40, 'dog', 'rgba(250,204,21,0.45)');
+      this.rightCountText = makeSpeciesPill(340, 'cat', 'rgba(56,189,248,0.45)');
     }
 
     // COMPACT, PACKED SPINNING OVAL TREAT BELT (standing snacks sit shoulder-to-shoulder!)
@@ -604,30 +621,48 @@ export class DoggosRenderer {
       shakeG.appendChild(bodyG);
 
       const radius = compact ? 9 : 11;
-      bodyG.appendChild(svgEl('rect', { x: 0, y: 2.5, width: w, height: h, rx: radius, fill: st.deep, opacity: 0.78 }));
-
-      // Cat tiles get a subtly darker sleek obsidian interior + cat-ear top accent bar so Cats pop instantly from Dogs!
-      const cardRect = svgEl('rect', {
-        x: 0,
-        y: 0,
-        width: w,
-        height: h,
-        rx: radius,
-        fill: isCat ? '#131629' : '#1d2638',
-        stroke: st.fill,
-        'stroke-width': compact ? 2.1 : 2.4,
-      });
-      bodyG.appendChild(cardRect);
-
-      bodyG.appendChild(svgEl('rect', {
-        x: 1.5,
-        y: 1.5,
-        width: w - 3,
-        height: h - 3,
-        rx: radius - 1.5,
-        fill: st.fill,
-        opacity: isCat ? 0.22 : 0.14,
-      }));
+      let cardRect;
+      if (isCat) {
+        // CAT TILE: Unmistakable pointed Cat-Ear top silhouette + sleek deep obsidian frame!
+        const catPath = buildCatCardPath(w, h, radius);
+        bodyG.appendChild(svgEl('path', { d: catPath, transform: 'translate(0, 2.5)', fill: st.deep, opacity: 0.82 }));
+        cardRect = svgEl('path', {
+          d: catPath,
+          fill: '#0f1324',
+          stroke: st.fill,
+          'stroke-width': compact ? 2.2 : 2.5,
+          'stroke-linejoin': 'round',
+        });
+        bodyG.appendChild(cardRect);
+        bodyG.appendChild(svgEl('path', {
+          d: catPath,
+          fill: st.fill,
+          opacity: 0.24,
+        }));
+      } else {
+        // DOG TILE: Cozy rounded pillow frame + warm slate backing!
+        bodyG.appendChild(svgEl('rect', { x: 0, y: 2.5, width: w, height: h, rx: radius, fill: st.deep, opacity: 0.78 }));
+        cardRect = svgEl('rect', {
+          x: 0,
+          y: 0,
+          width: w,
+          height: h,
+          rx: radius,
+          fill: '#1e273a',
+          stroke: st.fill,
+          'stroke-width': compact ? 2.1 : 2.4,
+        });
+        bodyG.appendChild(cardRect);
+        bodyG.appendChild(svgEl('rect', {
+          x: 1.5,
+          y: 1.5,
+          width: w - 3,
+          height: h - 3,
+          rx: radius - 1.5,
+          fill: st.fill,
+          opacity: 0.14,
+        }));
+      }
 
       // Pet portrait shifted cleanly away from exit arrow
       let faceOffX = 0;
@@ -712,13 +747,13 @@ export class DoggosRenderer {
       });
       shakeG.appendChild(fxRing);
 
-      // LARGE UN-DIMMED DIRECTIONAL ARROW mounted right on the exit edge (ALWAYS crisp!)
+      // LARGE UN-DIMMED DIRECTIONAL ARROW mounted cleanly on the exit edge (ALWAYS crisp!)
       let arrX = w / 2;
-      let arrY = 4;
-      if (dog.dir === 'S') { arrX = w / 2; arrY = h - 4; }
-      else if (dog.dir === 'E') { arrX = w - 4; arrY = h / 2; }
-      else if (dog.dir === 'W') { arrX = 4; arrY = h / 2; }
-      const arrowScale = dog.isBoss ? 1.1 : (compact ? 0.86 : 0.98);
+      let arrY = 3.5;
+      if (dog.dir === 'S') { arrX = w / 2; arrY = h - 3.5; }
+      else if (dog.dir === 'E') { arrX = w - 3.5; arrY = h / 2; }
+      else if (dog.dir === 'W') { arrX = 3.5; arrY = h / 2; }
+      const arrowScale = dog.isBoss ? 1.12 : (compact ? 0.9 : 1.0);
       const arrowWrap = svgEl('g', {
         transform: `translate(${arrX.toFixed(1)}, ${arrY.toFixed(1)}) scale(${arrowScale})`,
         class: 'dog-arrow',
@@ -802,20 +837,25 @@ export class DoggosRenderer {
 
     if (this.level.pipeMode === 'single') {
       this.leftCountText.textContent = leftRem > SINGLE_PEEK_COUNT ? `+${leftRem - SINGLE_PEEK_COUNT}` : String(leftRem);
-      this._syncPeekSlots(this.leftPeekNodes, this.level.leftQueue, state.leftIdx, 0.92);
+      this._syncPeekSlots(this.leftPeekNodes, this.level.leftQueue, state.leftIdx, 0.88);
     } else {
-      this.leftCountText.textContent = leftRem > DUAL_PEEK_COUNT ? `+${leftRem - DUAL_PEEK_COUNT}` : String(leftRem);
-      this.rightCountText.textContent = rightRem > DUAL_PEEK_COUNT ? `+${rightRem - DUAL_PEEK_COUNT}` : String(rightRem);
-      this._syncPeekSlots(this.leftPeekNodes, this.level.leftQueue, state.leftIdx, 0.9);
-      this._syncPeekSlots(this.rightPeekNodes, this.level.rightQueue, state.rightIdx, 0.9);
+      this.leftCountText.textContent = `BONES ${leftRem}`;
+      this.rightCountText.textContent = `FISH ${rightRem}`;
+      this._syncPeekSlots(this.leftPeekNodes, this.level.leftQueue, state.leftIdx, 0.86);
+      this._syncPeekSlots(this.rightPeekNodes, this.level.rightQueue, state.rightIdx, 0.86);
 
-      const nextSide = getNextFeedSide(state);
-      if (this.leftNextGlow) this.leftNextGlow.setAttribute('opacity', nextSide === 'L' ? '1' : '0.16');
-      if (this.rightNextGlow) this.rightNextGlow.setAttribute('opacity', nextSide === 'R' ? '1' : '0.16');
+      if (this.level.pipeMode === 'species') {
+        if (this.leftNextGlow) this.leftNextGlow.setAttribute('opacity', leftRem > 0 ? (this.leftPipeGlowExpire > now ? '1' : '0.68') : '0.16');
+        if (this.rightNextGlow) this.rightNextGlow.setAttribute('opacity', rightRem > 0 ? (this.rightPipeGlowExpire > now ? '1' : '0.68') : '0.16');
+      } else {
+        const nextSide = getNextFeedSide(state);
+        if (this.leftNextGlow) this.leftNextGlow.setAttribute('opacity', nextSide === 'L' ? '1' : '0.16');
+        if (this.rightNextGlow) this.rightNextGlow.setAttribute('opacity', nextSide === 'R' ? '1' : '0.16');
+      }
     }
 
     // Sync tightly-packed standing belt snacks
-    const ringScale = this.level.ringCapacity >= 22 ? 0.88 : 0.95;
+    const ringScale = this.level.ringCapacity >= 20 ? 0.94 : 1.0;
     for (let i = 0; i < this.ringSlots.length; i++) {
       const slot = this.ringSlots[i];
       const treat = state.ring[i];
@@ -908,18 +948,24 @@ export class DoggosRenderer {
       if (info.canTap) {
         ui.root.setAttribute('tabindex', '0');
         ui.bodyG.setAttribute('opacity', '1');
-        ui.cardRect.setAttribute('stroke-width', '2.5');
+        ui.cardRect.setAttribute('stroke-width', '2.6');
         ui.arrowWrap.setAttribute('opacity', '1');
-        if (ui.arrowBg) ui.arrowBg.setAttribute('stroke', st.fill);
+        if (ui.arrowBg) {
+          ui.arrowBg.setAttribute('fill', '#070a12');
+          ui.arrowBg.setAttribute('stroke', st.fill);
+        }
         if (ui.arrowGlyph) ui.arrowGlyph.setAttribute('fill', '#ffffff');
       } else {
         ui.root.setAttribute('tabindex', '0');
         ui.bodyG.setAttribute('opacity', isUnlocked ? '0.56' : '0.46');
-        ui.cardRect.setAttribute('stroke-width', '1.4');
+        ui.cardRect.setAttribute('stroke-width', '1.5');
         // Keep arrow crisp & unmistakable even when blocked so players can plan 3 moves ahead!
-        ui.arrowWrap.setAttribute('opacity', '0.88');
-        if (ui.arrowBg) ui.arrowBg.setAttribute('stroke', 'rgba(255,255,255,0.28)');
-        if (ui.arrowGlyph) ui.arrowGlyph.setAttribute('fill', '#cbd5e1');
+        ui.arrowWrap.setAttribute('opacity', '0.94');
+        if (ui.arrowBg) {
+          ui.arrowBg.setAttribute('fill', '#090d16');
+          ui.arrowBg.setAttribute('stroke', 'rgba(226,232,240,0.42)');
+        }
+        if (ui.arrowGlyph) ui.arrowGlyph.setAttribute('fill', '#e2e8f0');
       }
     }
 
@@ -1060,9 +1106,11 @@ export class DoggosRenderer {
       if (ev.side === 'L') {
         vs.leftIdx = Math.min(vs.level.leftQueue.length, vs.leftIdx + 1);
         this.leftPipeSlide = { startMs: now, durMs: Math.round(125 / spd) };
+        this.leftPipeGlowExpire = now + 340;
       } else {
         vs.rightIdx = Math.min(vs.level.rightQueue.length, vs.rightIdx + 1);
         this.rightPipeSlide = { startMs: now, durMs: Math.round(125 / spd) };
+        this.rightPipeGlowExpire = now + 340;
       }
       vs.ring[ev.slot] = { id: ev.treat.id, color: ev.treat.color, value: ev.treat.value };
       vs.ringOccupancy++;
@@ -1243,7 +1291,9 @@ export class DoggosRenderer {
       this.bayPulseExpire > now ||
       this.bayPopExpire.some((t) => t > now) ||
       (now - this.leftPipeSlide.startMs) < this.leftPipeSlide.durMs ||
-      (now - this.rightPipeSlide.startMs) < this.rightPipeSlide.durMs;
+      (now - this.rightPipeSlide.startMs) < this.rightPipeSlide.durMs ||
+      this.leftPipeGlowExpire > now ||
+      this.rightPipeGlowExpire > now;
 
     const dt = now - this.lastFrameTime;
     if (!hasBusyFx && dt < IDLE_FRAME_MS) {
@@ -1264,11 +1314,11 @@ export class DoggosRenderer {
       this.beltDashPath.setAttribute('stroke-dashoffset', dashOffset.toFixed(1));
     }
 
-    // Smooth pipe conveyor slide
+    // Smooth pipe conveyor slide & Species Split feed glow
     if (this.leftPipeGroup) {
       const tL = (now - this.leftPipeSlide.startMs) / this.leftPipeSlide.durMs;
       if (tL < 1) {
-        const dx = -(1 - tL) * (this.level.pipeMode === 'single' ? SINGLE_STEP : DUAL_STEP);
+        const dx = -(1 - tL) * (this.level.pipeMode === 'single' ? SINGLE_STEP : SPECIES_STEP);
         this.leftPipeGroup.setAttribute('transform', `translate(${dx.toFixed(1)}, 0)`);
       } else if (this.leftPipeGroup.getAttribute('transform')) {
         this.leftPipeGroup.setAttribute('transform', '');
@@ -1277,10 +1327,18 @@ export class DoggosRenderer {
     if (this.rightPipeGroup) {
       const tR = (now - this.rightPipeSlide.startMs) / this.rightPipeSlide.durMs;
       if (tR < 1) {
-        const dx = (1 - tR) * DUAL_STEP;
+        const dx = (1 - tR) * SPECIES_STEP;
         this.rightPipeGroup.setAttribute('transform', `translate(${dx.toFixed(1)}, 0)`);
       } else if (this.rightPipeGroup.getAttribute('transform')) {
         this.rightPipeGroup.setAttribute('transform', '');
+      }
+    }
+    if (this.level && this.level.pipeMode === 'species') {
+      if (this.leftPipeShell) {
+        this.leftPipeShell.setAttribute('stroke', this.leftPipeGlowExpire > now ? '#facc15' : 'rgba(250,204,21,0.34)');
+      }
+      if (this.rightPipeShell) {
+        this.rightPipeShell.setAttribute('stroke', this.rightPipeGlowExpire > now ? '#38bdf8' : 'rgba(56,189,248,0.34)');
       }
     }
 

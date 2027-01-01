@@ -6,27 +6,27 @@ import {
   MAX_COLORS,
   SOLVER_BUDGET,
   getCampaignStageSpec,
-} from '../engine/config.js';
+} from '../engine/config.js?v=5';
 import {
   getLocalDateKey,
   formatSeedCode,
   parseSeedCode,
-} from '../engine/rng.js';
+} from '../engine/rng.js?v=5';
 import {
   createGameState,
   dispatchDog,
   getLegalMoves,
-} from '../engine/sim.js';
-import { solveFromState } from '../engine/solver.js';
+} from '../engine/sim.js?v=5';
+import { solveFromState } from '../engine/solver.js?v=5';
 import {
   generateCampaignLevel,
   generateDailyLevel,
-} from '../engine/generator.js';
+} from '../engine/generator.js?v=5';
 import {
   getBreedStyle,
   SoundEngine,
-} from './svgTheme.js';
-import { DoggosRenderer } from './render.js';
+} from './svgTheme.js?v=5';
+import { DoggosRenderer } from './render.js?v=5';
 
 const STORAGE_KEY = 'doggos_save_v1';
 
@@ -70,6 +70,15 @@ function persistSave(save) {
 }
 
 /**
+ * Safe subtle mobile haptic feedback (Android Chrome; silent no-op on iOS/desktop).
+ */
+function haptic(pattern) {
+  try {
+    if (navigator.vibrate) navigator.vibrate(pattern);
+  } catch (_) {}
+}
+
+/**
  * Worker bridge with transparent main-thread async fallback (works on file:// and restricted Safari).
  */
 class LevelLoader {
@@ -81,7 +90,7 @@ class LevelLoader {
 
     try {
       if (typeof Worker !== 'undefined' && window.location.protocol !== 'file:') {
-        this.worker = new Worker('./src/engine/worker.js', { type: 'module' });
+        this.worker = new Worker('./src/engine/worker.js?v=5', { type: 'module' });
         this.worker.onmessage = (e) => {
           const msg = e.data || {};
           const entry = this.pending.get(msg.requestId);
@@ -431,7 +440,13 @@ class DoggosApp {
 
     const chips = [];
     if (lv.subtitle) chips.push(lv.subtitle);
-    if (lv.hasCats && !lv.subtitle.toLowerCase().includes('cat')) chips.push('🐱 Cats eat Fish');
+    if (lv.pipeMode === 'species') {
+      chips.push('🦴 Left = Dogs · 🐟 Right = Cats');
+    } else if (lv.hasTwinColorSpecies && !lv.subtitle.toLowerCase().includes('twin')) {
+      chips.push('Same-Color Dogs & Cats');
+    } else if (lv.hasCats && !lv.subtitle.toLowerCase().includes('cat')) {
+      chips.push('🐱 Cats eat Fish');
+    }
 
     if (chips.length > 0) {
       this.el.stageBannerText.textContent = chips.join(' · ');
@@ -458,11 +473,13 @@ class DoggosApp {
 
     if (!res.ok) {
       this.sound.blocked();
+      haptic([16, 26, 16]);
       this.renderer.showBlockedFeedback(dogId, res.blockedInfo);
       this._announceBlocked(res.blockedInfo);
       return;
     }
 
+    haptic(10);
     this.state = res.state;
     this.renderer.clearHint();
     this._updateDockControls();
@@ -480,6 +497,7 @@ class DoggosApp {
         }
       },
       () => {
+        haptic([12, 22, 18]);
         this._showToast('Gate unlocked! 🔑', 1500);
       }
     );
@@ -564,6 +582,7 @@ class DoggosApp {
 
   _handleWin() {
     this.sound.win();
+    haptic([18, 36, 30]);
     this.save.totalWins = (this.save.totalWins || 0) + 1;
 
     if (this.level.isDaily) {
@@ -655,7 +674,7 @@ class DoggosApp {
       if (spec.hasBoss) btn.classList.add('is-boss');
       else if (spec.role === 'extra-hard') btn.classList.add('is-xhard');
 
-      const tag = spec.hasBoss ? '👑' : spec.maxBays === 3 ? '🔥' : spec.maxBays === 5 ? '🐾' : spec.keyGates > 0 ? '🔑' : spec.buddyPairs > 0 ? '🪢' : '';
+      const tag = spec.hasBoss ? '👑' : spec.maxBays === 3 ? '🔥' : spec.maxBays === 5 ? '🐾' : spec.pipeMode === 'species' ? '🐟' : spec.keyGates > 0 ? '🔑' : spec.buddyPairs > 0 ? '🪢' : '';
       btn.textContent = tag ? `${i} ${tag}` : String(i);
       btn.setAttribute('aria-label', `Play Level ${i} (${spec.subtitle || spec.role})`);
       btn.addEventListener('click', () => {

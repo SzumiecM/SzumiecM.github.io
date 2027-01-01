@@ -21,6 +21,10 @@ const {
 } = await import('../../doggos/src/engine/sim.js');
 
 const {
+  isCatColor,
+} = await import('../../doggos/src/engine/config.js');
+
+const {
   generateCampaignLevel,
   generateDailyLevel,
 } = await import('../../doggos/src/engine/generator.js');
@@ -270,7 +274,94 @@ function runUnitTests() {
     assert.equal(st.status, 'WON');
   }
 
-  console.log('✓ All simulation unit tests passed (settle-before-loss, closest-to-full, key-gate, buddies, x2 mega-fish)');
+  // 5. Same-Color Dog vs. Cat Non-Crossover (Gold Corgi [0] eats Gold Bones ONLY; Gold Cat [6] eats Gold Fish ONLY!)
+  {
+    const level = {
+      levelNumber: 995,
+      seed: 5,
+      pipeMode: 'single',
+      rows: 1,
+      cols: 2,
+      colors: 7,
+      maxBays: 4,
+      ringCapacity: 4,
+      dogs: [
+        { id: 0, row: 0, col: 0, cells: [[0, 0]], dir: 'N', color: 0, capacity: 4, isBoss: false, isKey: false, lockedByKeyId: null, buddyId: null }, // Gold Corgi (Dog)
+        { id: 1, row: 0, col: 1, cells: [[0, 1]], dir: 'N', color: 6, capacity: 4, isBoss: false, isKey: false, lockedByKeyId: null, buddyId: null }, // Gold Cat (Cat)
+      ],
+      // First 4 snacks on belt are Gold Fish (6), followed by 4 Gold Bones (0)
+      leftQueue: [
+        { id: 0, color: 6, value: 1 },
+        { id: 1, color: 6, value: 1 },
+        { id: 2, color: 6, value: 1 },
+        { id: 3, color: 6, value: 1 },
+        { id: 4, color: 0, value: 1 },
+        { id: 5, color: 0, value: 1 },
+        { id: 6, color: 0, value: 1 },
+        { id: 7, color: 0, value: 1 },
+      ],
+      rightQueue: [],
+      initialRing: [],
+    };
+    assert.equal(verifyConservation(level).ok, true);
+    let st = createGameState(level);
+    // Dispatch Gold Corgi (0) while belt only has Gold Fish (6) -> MUST eat ZERO Gold Fish!
+    st = dispatchDog(st, 0).state;
+    assert.equal(st.bays.length, 1);
+    assert.equal(st.bays[0].filled, 0, 'Same-color crossover bug: Gold Corgi ate Gold Fish!');
+    // Now dispatch Gold Cat (6) -> eats all 4 Gold Fish, departs, refills 4 Gold Bones -> feeds Gold Corgi -> WON!
+    st = dispatchDog(st, 1).state;
+    assert.equal(st.status, 'WON');
+  }
+
+  // 6. Species Split Pipes invariant (Left = Bones ONLY, Right = Fish ONLY; Bone boards -> pulls Left, Fish boards -> pulls Right!)
+  {
+    const level = {
+      levelNumber: 994,
+      seed: 6,
+      pipeMode: 'species',
+      rows: 1,
+      cols: 2,
+      colors: 7,
+      maxBays: 4,
+      ringCapacity: 4,
+      dogs: [
+        { id: 0, row: 0, col: 0, cells: [[0, 0]], dir: 'N', color: 0, capacity: 4, isBoss: false, isKey: false, lockedByKeyId: null, buddyId: null }, // Dog
+        { id: 1, row: 0, col: 1, cells: [[0, 1]], dir: 'N', color: 4, capacity: 4, isBoss: false, isKey: false, lockedByKeyId: null, buddyId: null }, // Cat
+      ],
+      leftQueue: [
+        { id: 0, color: 0, value: 1 },
+        { id: 1, color: 0, value: 1 },
+        { id: 2, color: 0, value: 1 },
+        { id: 3, color: 0, value: 1 },
+      ],
+      rightQueue: [
+        { id: 4, color: 4, value: 1 },
+        { id: 5, color: 4, value: 1 },
+        { id: 6, color: 4, value: 1 },
+        { id: 7, color: 4, value: 1 },
+      ],
+      initialRing: [],
+    };
+    assert.equal(verifyConservation(level).ok, true);
+    let st = createGameState(level);
+    // Initial 4-slot belt draws 2 Bones (L) and 2 Fish (R)
+    assert.equal(st.leftIdx, 2);
+    assert.equal(st.rightIdx, 2);
+    // Dispatch Dog -> boards 2 Bones, MUST pull remaining 2 Bones ONLY from Left Pipe (rightIdx stays 2!)
+    const resDog = dispatchDog(st, 0, true);
+    assert.equal(resDog.ok, true);
+    const dogFeeds = resDog.events.filter((e) => e.type === 'FEED');
+    assert.ok(dogFeeds.length >= 2);
+    assert.equal(dogFeeds.slice(0, 2).every((e) => e.side === 'L'), true, 'Species Split bug: Dog eating Bone did not pull from Bone Pipe!');
+    assert.equal(resDog.state.leftIdx, 4);
+    assert.equal(resDog.state.rightIdx, 4, 'After Left Pipe runs dry, remaining 2 freed slots must refill from Right Pipe');
+    // Dispatch Cat -> eats all 4 Fish -> WON!
+    const resCat = dispatchDog(resDog.state, 1, true);
+    assert.equal(resCat.state.status, 'WON');
+  }
+
+  console.log('✓ All simulation unit tests passed (settle-before-loss, closest-to-full, key-gate, buddies, x2 mega-fish, same-color species isolation, species split pipes)');
 }
 
 function runSuite() {
@@ -301,9 +392,11 @@ function runSuite() {
   let bossCount = 0;
   let megaBossCount = 0;
   let catStages = 0;
+  let twinColorStages = 0;
   let bowls3 = 0;
   let bowls5 = 0;
   let singlePipes = 0;
+  let speciesPipes = 0;
   let keyGateCount = 0;
   let buddyCount = 0;
   let maxPetsSeen = 0;
@@ -317,11 +410,13 @@ function runSuite() {
     for (const d of level.dogs) {
       assert.ok([4, 8, 16].includes(d.capacity), `L${lvl}: unexpected capacity ${d.capacity}`);
     }
-    // Verify dual-pipe queues are NEVER exact mirrors of each other!
-    if (level.pipeMode === 'dual' && level.leftQueue.length >= 6 && level.rightQueue.length >= 6) {
-      const lHead = level.leftQueue.slice(0, 6).map((t) => t.color).join(',');
-      const rHead = level.rightQueue.slice(0, 6).map((t) => t.color).join(',');
-      assert.notEqual(lHead, rHead, `L${lvl}: dual pipes mirrored (${lHead})`);
+    // Verify Species Split Pipes strictly separate Bones (leftQueue) and Fish (rightQueue)!
+    if (level.pipeMode === 'species') {
+      assert.equal(level.leftQueue.every((t) => !isCatColor(t.color)), true, `L${lvl}: Fish leaked into Left Bone Pipe!`);
+      assert.equal(level.rightQueue.every((t) => isCatColor(t.color)), true, `L${lvl}: Bone leaked into Right Fish Pipe!`);
+    } else {
+      assert.equal(level.pipeMode, 'single', `L${lvl}: unexpected pipeMode ${level.pipeMode}`);
+      assert.equal(level.rightQueue.length, 0, `L${lvl}: single pipe should have empty rightQueue`);
     }
 
     replayAndAssertWin(level, meta.hintPath, `Campaign L${lvl}`);
@@ -330,9 +425,11 @@ function runSuite() {
     if (level.hasBoss) bossCount++;
     if (level.dogs.some((d) => d.capacity === 16)) megaBossCount++;
     if (level.hasCats) catStages++;
+    if (level.hasTwinColorSpecies) twinColorStages++;
     if (level.maxBays === 3) bowls3++;
     if (level.maxBays === 5) bowls5++;
     if (level.pipeMode === 'single') singlePipes++;
+    if (level.pipeMode === 'species') speciesPipes++;
     if (level.hasKeyGate) keyGateCount++;
     if (level.hasBuddies) buddyCount++;
     if (level.dogs.length > maxPetsSeen) maxPetsSeen = level.dogs.length;
@@ -368,7 +465,7 @@ function runSuite() {
   }
 
   console.log('\n✓ Verified 60 campaign levels + 5 endless custom seeds + 7 daily stages (100% solvable, conserved, acyclic, strict 4/8/16 caps)\n');
-  console.log(`Coverage in L1..60: Bosses=${bossCount} (Mega-16=${megaBossCount}), Cats=${catStages}, 3-Bowl=${bowls3}, 5-Bowl=${bowls5}, 1-Pipe=${singlePipes}, KeyGates=${keyGateCount}, Buddies=${buddyCount}, MaxPets=${maxPetsSeen}\n`);
+  console.log(`Coverage in L1..60: Bosses=${bossCount} (Mega-16=${megaBossCount}), Cats=${catStages}, TwinColor=${twinColorStages}, 3-Bowl=${bowls3}, 5-Bowl=${bowls5}, 1-Pipe=${singlePipes}, SpeciesPipes=${speciesPipes}, KeyGates=${keyGateCount}, Buddies=${buddyCount}, MaxPets=${maxPetsSeen}\n`);
 
   const header = 'Band            | Count | Med ms | p95 ms | Avg Peak | Rand Win% | Greedy Win% | Fallbacks';
   console.log(header);

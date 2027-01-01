@@ -6,7 +6,7 @@
 
 'use strict';
 
-const CACHE_NAME = 'doggos-shell-v4';
+const CACHE_NAME = 'doggos-shell-v5';
 const CACHE_PREFIX = 'doggos-shell-';
 
 const SHELL_ASSETS = [
@@ -67,19 +67,16 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Static app assets: cache-first with background refresh
+  // Static app assets: network-first (prevents stale mixed ES modules on update) with instant offline cache fallback
   event.respondWith(
-    caches.match(req, { ignoreSearch: true }).then((cached) => {
-      const networkFetch = fetch(req)
-        .then((res) => {
-          if (res && res.ok && res.type === 'basic') {
-            const copy = res.clone();
-            caches.open(CACHE_NAME).then((c) => c.put(req, copy)).catch(() => {});
-          }
-          return res;
-        })
-        .catch(() => cached);
-      return cached || networkFetch;
-    })
+    fetch(req)
+      .then((res) => {
+        if (res && res.ok && res.type === 'basic') {
+          const copy = res.clone();
+          caches.open(CACHE_NAME).then((c) => c.put(req, copy)).catch(() => {});
+        }
+        return res;
+      })
+      .catch(() => caches.match(req, { ignoreSearch: true }))
   );
 });

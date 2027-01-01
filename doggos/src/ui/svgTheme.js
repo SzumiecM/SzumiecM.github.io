@@ -1,40 +1,57 @@
 /**
  * Doggos — Procedural In-House SVG Theme
+ *  - 12 Pet Classes from 6 Ultra-Vivid Hues × 2 Species (Dogs -> Bones, Cats -> Fish):
+ *      * 0..5: 6 distinct hues (zero overlap in early levels)
+ *      * 6..11: Same-Color Dog + Cat pairs for Hard/Extra-Hard visual mastery!
  *  - Standing (90° vertical) squeezed Bones & Fishies for dense Bus-Fever stacking
- *  - 8 Vivid Breeds (5 Dogs eating Bones + 3 Cats eating Fish) with unmistakable silhouettes
- *  - Crisp mini-bone / mini-fish tile tags & large, always-readable directional arrows
+ *  - Unmistakable Cat vs. Dog silhouettes + distinct Cat-Ear tile path + bold arrows
  */
 
 export const SVG_NS = 'http://www.w3.org/2000/svg';
 
 export const PALETTES = {
   default: [
-    // 0: Corgi (Dog -> Bone) — Sunny Gold
-    { name: 'Corgi', species: 'dog', emblem: 'circle', fill: '#facc15', soft: '#fef9c3', deep: '#854d0e', collar: '#fef08a', ink: '#1c1502', earInner: '#fef9c3' },
-    // 1: Husky (Dog -> Bone) — Ice Sky Blue
-    { name: 'Husky', species: 'dog', emblem: 'diamond', fill: '#38bdf8', soft: '#e0f2fe', deep: '#075985', collar: '#bae6fd', ink: '#061926', earInner: '#e0f2fe' },
-    // 2: Poodle (Dog -> Bone) — Hot Berry Rose
-    { name: 'Poodle', species: 'dog', emblem: 'triangle', fill: '#f43f5e', soft: '#ffe4e6', deep: '#881337', collar: '#fecdd3', ink: '#290610', earInner: '#ffe4e6' },
-    // 3: Beagle (Dog -> Bone) — Meadow Lime
-    { name: 'Beagle', species: 'dog', emblem: 'square', fill: '#4ade80', soft: '#dcfce7', deep: '#166534', collar: '#bbf7d0', ink: '#052010', earInner: '#bbf7d0' },
-    // 4: Violet Cat (Cat -> Fish!) — Royal Purple
-    { name: 'Violet Cat', species: 'cat', emblem: 'cross', fill: '#a855f7', soft: '#f3e8ff', deep: '#581c87', collar: '#e9d5ff', ink: '#1c0830', earInner: '#f9a8d4' },
-    // 5: Dalmatian (Dog -> Bone) — Snow White + Crimson Collar + Spots
-    { name: 'Dalmatian', species: 'dog', emblem: 'star', fill: '#f8fafc', soft: '#ffffff', deep: '#334155', collar: '#ef4444', ink: '#0f172a', earInner: '#cbd5e1', spots: '#1e293b' },
-    // 6: Ginger Cat (Cat -> Fish!) — Tangerine Orange
-    { name: 'Ginger Cat', species: 'cat', emblem: 'ring', fill: '#fb923c', soft: '#ffedd5', deep: '#9a3412', collar: '#fed7aa', ink: '#240d02', earInner: '#fbcfe8' },
-    // 7: Teal Cat (Cat -> Fish!) — Deep Teal Cyan
-    { name: 'Teal Cat', species: 'cat', emblem: 'hex', fill: '#14b8a6', soft: '#ccfbf1', deep: '#115e59', collar: '#99f6e4', ink: '#042220', earInner: '#f9a8d4' },
+    // 0..5: 6 razor-sharp distinct hues
+    // 0: Gold Corgi (Dog -> Bone)
+    { name: 'Gold Corgi', species: 'dog', emblem: 'circle', fill: '#facc15', soft: '#fef9c3', deep: '#854d0e', collar: '#fef08a', ink: '#1c1502', earInner: '#fef9c3', eyeFill: '#0f172a' },
+    // 1: Sky Husky (Dog -> Bone)
+    { name: 'Sky Husky', species: 'dog', emblem: 'diamond', fill: '#38bdf8', soft: '#e0f2fe', deep: '#075985', collar: '#bae6fd', ink: '#061926', earInner: '#e0f2fe', eyeFill: '#0f172a' },
+    // 2: Rose Poodle (Dog -> Bone)
+    { name: 'Rose Poodle', species: 'dog', emblem: 'triangle', fill: '#f43f5e', soft: '#ffe4e6', deep: '#881337', collar: '#fecdd3', ink: '#290610', earInner: '#ffe4e6', eyeFill: '#0f172a' },
+    // 3: Mint Beagle (Dog -> Bone)
+    { name: 'Mint Beagle', species: 'dog', emblem: 'square', fill: '#4ade80', soft: '#dcfce7', deep: '#166534', collar: '#bbf7d0', ink: '#052010', earInner: '#bbf7d0', eyeFill: '#0f172a' },
+    // 4: Violet Cat (Cat -> Fish!)
+    { name: 'Violet Cat', species: 'cat', emblem: 'cross', fill: '#a855f7', soft: '#f3e8ff', deep: '#581c87', collar: '#e9d5ff', ink: '#1c0830', earInner: '#f9a8d4', eyeFill: '#fef08a', whisker: '#ffffff' },
+    // 5: Dalmatian (Dog -> Bone)
+    { name: 'Dalmatian', species: 'dog', emblem: 'star', fill: '#f8fafc', soft: '#ffffff', deep: '#334155', collar: '#ef4444', ink: '#0f172a', earInner: '#cbd5e1', spots: '#1e293b', eyeFill: '#0f172a' },
+
+    // 6..11: Same-Color Twin Species (Hard / Extra Hard!)
+    // 6: Gold Cat (Cat -> Fish! Same Sunny Gold as Corgi; emerald-mint cat eyes for huge pop!)
+    { name: 'Gold Cat', species: 'cat', emblem: 'ring', fill: '#facc15', soft: '#fef9c3', deep: '#854d0e', collar: '#fef08a', ink: '#1c1502', earInner: '#fb7185', eyeFill: '#34d399', whisker: '#ffffff' },
+    // 7: Rose Cat (Cat -> Fish! Same Berry Rose as Poodle)
+    { name: 'Rose Cat', species: 'cat', emblem: 'hex', fill: '#f43f5e', soft: '#ffe4e6', deep: '#881337', collar: '#fecdd3', ink: '#290610', earInner: '#fbcfe8', eyeFill: '#fef08a', whisker: '#ffffff' },
+    // 8: Sky Cat (Cat -> Fish! Same Ice Sky as Husky)
+    { name: 'Sky Cat', species: 'cat', emblem: 'chevron', fill: '#38bdf8', soft: '#e0f2fe', deep: '#075985', collar: '#bae6fd', ink: '#061926', earInner: '#f9a8d4', eyeFill: '#fef08a', whisker: '#ffffff' },
+    // 9: Violet Pup (Dog -> Bone! Same Royal Purple as Violet Cat)
+    { name: 'Violet Pup', species: 'dog', emblem: 'pentagon', fill: '#a855f7', soft: '#f3e8ff', deep: '#581c87', collar: '#e9d5ff', ink: '#1c0830', earInner: '#e9d5ff', eyeFill: '#0f172a' },
+    // 10: Mint Cat (Cat -> Fish! Same Meadow Mint as Beagle)
+    { name: 'Mint Cat', species: 'cat', emblem: 'bowtie', fill: '#4ade80', soft: '#dcfce7', deep: '#166534', collar: '#bbf7d0', ink: '#052010', earInner: '#f9a8d4', eyeFill: '#fef08a', whisker: '#ffffff' },
+    // 11: Snow Cat (Cat -> Fish! Same Snow White as Dalmatian — dark whiskers & sky-blue eyes!)
+    { name: 'Snow Cat', species: 'cat', emblem: 'crescent', fill: '#f8fafc', soft: '#ffffff', deep: '#334155', collar: '#38bdf8', ink: '#0f172a', earInner: '#f472b6', eyeFill: '#38bdf8', whisker: '#334155' },
   ],
   highContrast: [
-    { name: 'Corgi', species: 'dog', emblem: 'circle', fill: '#F0E442', soft: '#FEFCE8', deep: '#854D0E', collar: '#FEF9C3', ink: '#1A1600', earInner: '#FEFCE8' },
-    { name: 'Husky', species: 'dog', emblem: 'diamond', fill: '#56B4E9', soft: '#E3F5FF', deep: '#0A4F78', collar: '#E0F2FE', ink: '#041824', earInner: '#E3F5FF' },
-    { name: 'Poodle', species: 'dog', emblem: 'triangle', fill: '#EC4899', soft: '#FCE7F3', deep: '#831843', collar: '#FBCFE8', ink: '#260615', earInner: '#FCE7F3' },
-    { name: 'Beagle', species: 'dog', emblem: 'square', fill: '#009E73', soft: '#CCFBF1', deep: '#004D38', collar: '#A7F3D0', ink: '#021C15', earInner: '#CCFBF1' },
-    { name: 'Violet Cat', species: 'cat', emblem: 'cross', fill: '#A78BFA', soft: '#EDE9FE', deep: '#4C1D95', collar: '#DDD6FE', ink: '#180833', earInner: '#F9A8D4' },
-    { name: 'Dalmatian', species: 'dog', emblem: 'star', fill: '#F8FAFC', soft: '#FFFFFF', deep: '#1E293B', collar: '#D55E00', ink: '#0F172A', earInner: '#CBD5E1', spots: '#0F172A' },
-    { name: 'Ginger Cat', species: 'cat', emblem: 'ring', fill: '#E69F00', soft: '#FFF0C2', deep: '#7A4F00', collar: '#FDE68A', ink: '#1A1000', earInner: '#FBCFE8' },
-    { name: 'Teal Cat', species: 'cat', emblem: 'hex', fill: '#2DD4BF', soft: '#CCFBF1', deep: '#115E59', collar: '#99F6E4', ink: '#042220', earInner: '#F9A8D4' },
+    { name: 'Gold Corgi', species: 'dog', emblem: 'circle', fill: '#F0E442', soft: '#FEFCE8', deep: '#854D0E', collar: '#FEF9C3', ink: '#1A1600', earInner: '#FEFCE8', eyeFill: '#0F172A' },
+    { name: 'Sky Husky', species: 'dog', emblem: 'diamond', fill: '#56B4E9', soft: '#E3F5FF', deep: '#0A4F78', collar: '#E0F2FE', ink: '#041824', earInner: '#E3F5FF', eyeFill: '#0F172A' },
+    { name: 'Rose Poodle', species: 'dog', emblem: 'triangle', fill: '#EC4899', soft: '#FCE7F3', deep: '#831843', collar: '#FBCFE8', ink: '#260615', earInner: '#FCE7F3', eyeFill: '#0F172A' },
+    { name: 'Mint Beagle', species: 'dog', emblem: 'square', fill: '#009E73', soft: '#CCFBF1', deep: '#004D38', collar: '#A7F3D0', ink: '#021C15', earInner: '#CCFBF1', eyeFill: '#0F172A' },
+    { name: 'Violet Cat', species: 'cat', emblem: 'cross', fill: '#A78BFA', soft: '#EDE9FE', deep: '#4C1D95', collar: '#DDD6FE', ink: '#180833', earInner: '#F9A8D4', eyeFill: '#FEF08A', whisker: '#FFFFFF' },
+    { name: 'Dalmatian', species: 'dog', emblem: 'star', fill: '#F8FAFC', soft: '#FFFFFF', deep: '#1E293B', collar: '#D55E00', ink: '#0F172A', earInner: '#CBD5E1', spots: '#0F172A', eyeFill: '#0F172A' },
+    { name: 'Gold Cat', species: 'cat', emblem: 'ring', fill: '#F0E442', soft: '#FEFCE8', deep: '#854D0E', collar: '#FEF9C3', ink: '#1A1600', earInner: '#FB7185', eyeFill: '#009E73', whisker: '#FFFFFF' },
+    { name: 'Rose Cat', species: 'cat', emblem: 'hex', fill: '#EC4899', soft: '#FCE7F3', deep: '#831843', collar: '#FBCFE8', ink: '#260615', earInner: '#FBCFE8', eyeFill: '#FEF08A', whisker: '#FFFFFF' },
+    { name: 'Sky Cat', species: 'cat', emblem: 'chevron', fill: '#56B4E9', soft: '#E3F5FF', deep: '#0A4F78', collar: '#E0F2FE', ink: '#041824', earInner: '#F9A8D4', eyeFill: '#FEF08A', whisker: '#FFFFFF' },
+    { name: 'Violet Pup', species: 'dog', emblem: 'pentagon', fill: '#A78BFA', soft: '#EDE9FE', deep: '#4C1D95', collar: '#DDD6FE', ink: '#180833', earInner: '#EDE9FE', eyeFill: '#0F172A' },
+    { name: 'Mint Cat', species: 'cat', emblem: 'bowtie', fill: '#009E73', soft: '#CCFBF1', deep: '#004D38', collar: '#A7F3D0', ink: '#021C15', earInner: '#F9A8D4', eyeFill: '#FEF08A', whisker: '#FFFFFF' },
+    { name: 'Snow Cat', species: 'cat', emblem: 'crescent', fill: '#F8FAFC', soft: '#FFFFFF', deep: '#1E293B', collar: '#56B4E9', ink: '#0F172A', earInner: '#EC4899', eyeFill: '#56B4E9', whisker: '#1E293B' },
   ],
 };
 
@@ -49,6 +66,31 @@ export function svgEl(tag, attrs = {}) {
     if (v !== undefined && v !== null) el.setAttribute(k, String(v));
   }
   return el;
+}
+
+/**
+ * Custom Cat-Ear Notched Tile Card SVG path!
+ * Gives every Cat tile two unmistakable pointed ear peaks at the top corners
+ * so Cats vs Dogs read instantly even when they share the exact same color.
+ */
+export function buildCatCardPath(w, h, r) {
+  const earW = Math.min(11, Math.max(7.5, w * 0.24));
+  const earDip = 3.2;
+  const earPeakY = -2.2;
+  const br = Math.min(r, w / 3, h / 3);
+  return [
+    `M 0,${(r * 0.85).toFixed(1)}`,
+    `L 1.5,${earPeakY}`,
+    `L ${earW.toFixed(1)},${earDip}`,
+    `L ${(w - earW).toFixed(1)},${earDip}`,
+    `L ${(w - 1.5).toFixed(1)},${earPeakY}`,
+    `L ${w},${(r * 0.85).toFixed(1)}`,
+    `L ${w},${(h - br).toFixed(1)}`,
+    `Q ${w},${h} ${(w - br).toFixed(1)},${h}`,
+    `L ${br.toFixed(1)},${h}`,
+    `Q 0,${h} 0,${(h - br).toFixed(1)}`,
+    'Z',
+  ].join(' ');
 }
 
 export function createEmblemNode(emblem, fill = '#0f172a', stroke = 'none', scale = 1) {
@@ -80,6 +122,24 @@ export function createEmblemNode(emblem, fill = '#0f172a', stroke = 'none', scal
     case 'hex':
       g.appendChild(svgEl('polygon', { points: '0,-3.6 3.1,-1.8 3.1,1.8 0,3.6 -3.1,1.8 -3.1,-1.8', ...common }));
       break;
+    case 'chevron':
+      g.appendChild(svgEl('path', {
+        d: 'M-3.3,2.2 L0,-2.6 L3.3,2.2 L1.6,3.2 L0,0.6 L-1.6,3.2 Z',
+        ...common,
+      }));
+      break;
+    case 'pentagon':
+      g.appendChild(svgEl('polygon', { points: '0,-3.7 3.5,-1.1 2.2,3.1 -2.2,3.1 -3.5,-1.1', ...common }));
+      break;
+    case 'bowtie':
+      g.appendChild(svgEl('polygon', { points: '-3.5,-2.8 0,-0.6 3.5,-2.8 3.5,2.8 0,0.6 -3.5,2.8', ...common }));
+      break;
+    case 'crescent':
+      g.appendChild(svgEl('path', {
+        d: 'M1.8,-3.3 A3.5,3.5 0 1,0 1.8,3.3 A2.6,2.6 0 1,1 1.8,-3.3 Z',
+        ...common,
+      }));
+      break;
     case 'star':
     default:
       g.appendChild(svgEl('polygon', {
@@ -92,110 +152,139 @@ export function createEmblemNode(emblem, fill = '#0f172a', stroke = 'none', scal
 }
 
 /**
- * Tiny unmistakable mini-Bone or mini-Fish corner badge for pet tiles so Dogs vs Cats read in 0.05s!
+ * Unmistakable mini-Bone or mini-Fish corner badge on pet tiles!
  */
 export function createMiniFoodBadge(species, accentColor) {
   const g = svgEl('g');
-  g.appendChild(svgEl('circle', { cx: 0, cy: 0, r: 6.4, fill: '#0b101b', stroke: accentColor, 'stroke-width': 1.1 }));
+  g.appendChild(svgEl('circle', {
+    cx: 0,
+    cy: 0,
+    r: 6.8,
+    fill: '#070b14',
+    stroke: species === 'cat' ? accentColor : 'rgba(255,255,255,0.75)',
+    'stroke-width': 1.25,
+  }));
   if (species === 'cat') {
-    // Mini crisp Fish silhouette
-    g.appendChild(svgEl('polygon', { points: '-1.5,0 -4.8,-2.8 -3.8,0 -4.8,2.8', fill: accentColor }));
-    g.appendChild(svgEl('ellipse', { cx: 1.4, cy: 0, rx: 3.4, ry: 2.4, fill: accentColor }));
-    g.appendChild(svgEl('circle', { cx: 3.2, cy: -0.5, r: 0.75, fill: '#0b101b' }));
+    // Crisp Fish silhouette in bright breed color
+    g.appendChild(svgEl('polygon', { points: '-1.3,0 -5.0,-3.1 -3.9,0 -5.0,3.1', fill: accentColor }));
+    g.appendChild(svgEl('ellipse', { cx: 1.5, cy: 0, rx: 3.6, ry: 2.6, fill: accentColor }));
+    g.appendChild(svgEl('circle', { cx: 3.4, cy: -0.5, r: 0.85, fill: '#070b14' }));
   } else {
-    // Mini crisp Bone silhouette
-    g.appendChild(svgEl('circle', { cx: -3.0, cy: -1.4, r: 1.5, fill: '#f8fafc' }));
-    g.appendChild(svgEl('circle', { cx: -3.0, cy: 1.4, r: 1.5, fill: '#f8fafc' }));
-    g.appendChild(svgEl('circle', { cx: 3.0, cy: -1.4, r: 1.5, fill: '#f8fafc' }));
-    g.appendChild(svgEl('circle', { cx: 3.0, cy: 1.4, r: 1.5, fill: '#f8fafc' }));
-    g.appendChild(svgEl('rect', { x: -3.0, y: -1.3, width: 6.0, height: 2.6, fill: '#f8fafc' }));
+    // Crisp Bone silhouette in bright white
+    g.appendChild(svgEl('circle', { cx: -3.2, cy: -1.5, r: 1.65, fill: '#f8fafc' }));
+    g.appendChild(svgEl('circle', { cx: -3.2, cy: 1.5, r: 1.65, fill: '#f8fafc' }));
+    g.appendChild(svgEl('circle', { cx: 3.2, cy: -1.5, r: 1.65, fill: '#f8fafc' }));
+    g.appendChild(svgEl('circle', { cx: 3.2, cy: 1.5, r: 1.65, fill: '#f8fafc' }));
+    g.appendChild(svgEl('rect', { x: -3.2, y: -1.35, width: 6.4, height: 2.7, fill: '#f8fafc' }));
+  }
+  return g;
+}
+
+/**
+ * Pipe Header Icon ('bone' for Left Pipe | 'fish' for Right Pipe in Species Split mode).
+ */
+export function createPipeSpeciesIcon(species) {
+  const g = svgEl('g');
+  if (species === 'cat') {
+    g.appendChild(svgEl('polygon', { points: '-2.2,0 -7.2,-4.0 -5.6,0 -7.2,4.0', fill: '#38bdf8' }));
+    g.appendChild(svgEl('ellipse', { cx: 2.0, cy: 0, rx: 5.0, ry: 3.4, fill: '#38bdf8' }));
+    g.appendChild(svgEl('circle', { cx: 4.6, cy: -0.8, r: 1.1, fill: '#0b101b' }));
+  } else {
+    g.appendChild(svgEl('circle', { cx: -4.4, cy: -2.1, r: 2.2, fill: '#facc15' }));
+    g.appendChild(svgEl('circle', { cx: -4.4, cy: 2.1, r: 2.2, fill: '#facc15' }));
+    g.appendChild(svgEl('circle', { cx: 4.4, cy: -2.1, r: 2.2, fill: '#facc15' }));
+    g.appendChild(svgEl('circle', { cx: 4.4, cy: 2.1, r: 2.2, fill: '#facc15' }));
+    g.appendChild(svgEl('rect', { x: -4.4, y: -1.8, width: 8.8, height: 3.6, fill: '#facc15' }));
   }
   return g;
 }
 
 /**
  * Distinct Dog vs. Cat geometric SVG portraits:
- *  - CATS: Tall sharp triangular ears, sleek angular face, glowing golden slit eyes, bold bright-white whiskers, pink triangle nose!
- *  - DOGS: Broad round muzzle, big black button nose, happy red tongue, fluffy/floppy dog ears!
+ *  - CATS: Extra-tall sharp triangular ears, tapered angular feline face, luminous almond slit eyes,
+ *          wide high-contrast whiskers, pink triangle nose, ":3" mouth!
+ *  - DOGS: Floppy/chunky ears, big cream rounded muzzle, glossy black button nose, dangling pink tongue!
  */
 export function createDogPortrait(colorId, paletteName = 'default', isBoss = false) {
   const st = getBreedStyle(colorId, paletteName);
   const g = svgEl('g', { class: st.species === 'cat' ? 'pet-portrait cat' : 'pet-portrait dog' });
 
   if (st.species === 'cat') {
-    // Sharp tall triangular Cat ears (unmistakably taller & pointier than dogs!)
-    g.appendChild(svgEl('polygon', { points: '-12,-2 -15,-20 -1.5,-10', fill: st.fill, stroke: st.deep, 'stroke-width': 1.4, 'stroke-linejoin': 'round' }));
-    g.appendChild(svgEl('polygon', { points: '12,-2 15,-20 1.5,-10', fill: st.fill, stroke: st.deep, 'stroke-width': 1.4, 'stroke-linejoin': 'round' }));
-    g.appendChild(svgEl('polygon', { points: '-10.5,-5 -12.5,-15.5 -4.5,-9.5', fill: '#f9a8d4' }));
-    g.appendChild(svgEl('polygon', { points: '10.5,-5 12.5,-15.5 4.5,-9.5', fill: '#f9a8d4' }));
+    // Tall sharp triangular Cat ears
+    g.appendChild(svgEl('polygon', { points: '-12,-2 -16,-21.5 -1.5,-10', fill: st.fill, stroke: st.deep, 'stroke-width': 1.4, 'stroke-linejoin': 'round' }));
+    g.appendChild(svgEl('polygon', { points: '12,-2 16,-21.5 1.5,-10', fill: st.fill, stroke: st.deep, 'stroke-width': 1.4, 'stroke-linejoin': 'round' }));
+    g.appendChild(svgEl('polygon', { points: '-10.5,-5 -13,-16.5 -4.5,-9.5', fill: st.earInner || '#f9a8d4' }));
+    g.appendChild(svgEl('polygon', { points: '10.5,-5 13,-16.5 4.5,-9.5', fill: st.earInner || '#f9a8d4' }));
 
-    // Sleek cat face (slightly wider cheeks, tapered chin!)
+    // Tapered angular feline head
     const s = isBoss ? 1.12 : 1;
     g.appendChild(svgEl('path', {
-      d: `M ${(-12.5 * s).toFixed(1)},${(-2 * s).toFixed(1)} Q ${(-13 * s).toFixed(1)},${(-11 * s).toFixed(1)} 0,${(-10.5 * s).toFixed(1)} Q ${(13 * s).toFixed(1)},${(-11 * s).toFixed(1)} ${(12.5 * s).toFixed(1)},${(-2 * s).toFixed(1)} Q ${(12 * s).toFixed(1)},${(9 * s).toFixed(1)} 0,${(12 * s).toFixed(1)} Q ${(-12 * s).toFixed(1)},${(9 * s).toFixed(1)} ${(-12.5 * s).toFixed(1)},${(-2 * s).toFixed(1)} Z`,
+      d: `M ${(-12.6 * s).toFixed(1)},${(-2 * s).toFixed(1)} Q ${(-13 * s).toFixed(1)},${(-11 * s).toFixed(1)} 0,${(-10.5 * s).toFixed(1)} Q ${(13 * s).toFixed(1)},${(-11 * s).toFixed(1)} ${(12.6 * s).toFixed(1)},${(-2 * s).toFixed(1)} Q ${(11.5 * s).toFixed(1)},${(8.5 * s).toFixed(1)} 0,${(12.2 * s).toFixed(1)} Q ${(-11.5 * s).toFixed(1)},${(8.5 * s).toFixed(1)} ${(-12.6 * s).toFixed(1)},${(-2 * s).toFixed(1)} Z`,
       fill: st.fill,
       stroke: st.deep,
-      'stroke-width': 1.4,
-    }));
-
-    // Tabby M-stripes on forehead
-    g.appendChild(svgEl('path', {
-      d: 'M-4,-9 L-3,-4.5 M0,-9.8 L0,-4 M4,-9 L3,-4.5',
-      stroke: st.deep,
-      'stroke-width': 1.6,
-      'stroke-linecap': 'round',
-      opacity: colorId === 6 ? 0.95 : 0.55,
-    }));
-
-    // Bold bright-white Cat Whiskers extending wide!
-    g.appendChild(svgEl('path', {
-      d: 'M-8.5,1.5 L-18,-0.5 M-8.5,4 L-18.5,4.3 M-8,6.5 L-17,8.8 M8.5,1.5 L18,-0.5 M8.5,4 L18.5,4.3 M8,6.5 L17,8.8',
-      stroke: '#ffffff',
       'stroke-width': 1.45,
+    }));
+
+    // Forehead tabby M-stripes
+    g.appendChild(svgEl('path', {
+      d: 'M-4.2,-9.2 L-3,-4.5 M0,-10 L0,-4 M4.2,-9.2 L3,-4.5',
+      stroke: st.deep,
+      'stroke-width': 1.65,
+      'stroke-linecap': 'round',
+      opacity: 0.72,
+    }));
+
+    // Bold high-contrast Cat Whiskers extending wide!
+    const whiskerCol = st.whisker || '#ffffff';
+    g.appendChild(svgEl('path', {
+      d: 'M-8.5,1.2 L-19,-1.2 M-8.5,4.0 L-19.5,4.4 M-8,6.8 L-17.8,9.4 M8.5,1.2 L19,-1.2 M8.5,4.0 L19.5,4.4 M8,6.8 L17.8,9.4',
+      stroke: whiskerCol,
+      'stroke-width': 1.65,
       'stroke-linecap': 'round',
     }));
 
-    // Glowing golden almond Cat Eyes with sharp vertical slit pupils!
-    g.appendChild(svgEl('ellipse', { cx: -5.0, cy: -0.8, rx: 3.1, ry: 2.5, fill: '#fef08a', stroke: '#0f172a', 'stroke-width': 1 }));
-    g.appendChild(svgEl('ellipse', { cx: 5.0, cy: -0.8, rx: 3.1, ry: 2.5, fill: '#fef08a', stroke: '#0f172a', 'stroke-width': 1 }));
-    g.appendChild(svgEl('ellipse', { cx: -5.0, cy: -0.8, rx: 0.95, ry: 2.1, fill: '#0f172a' }));
-    g.appendChild(svgEl('ellipse', { cx: 5.0, cy: -0.8, rx: 0.95, ry: 2.1, fill: '#0f172a' }));
+    // Glowing almond Cat Eyes with sharp vertical slit pupils!
+    const eyeCol = st.eyeFill || '#fef08a';
+    g.appendChild(svgEl('ellipse', { cx: -5.2, cy: -0.8, rx: 3.4, ry: 2.7, fill: eyeCol, stroke: '#0f172a', 'stroke-width': 1.1 }));
+    g.appendChild(svgEl('ellipse', { cx: 5.2, cy: -0.8, rx: 3.4, ry: 2.7, fill: eyeCol, stroke: '#0f172a', 'stroke-width': 1.1 }));
+    g.appendChild(svgEl('ellipse', { cx: -5.2, cy: -0.8, rx: 1.0, ry: 2.3, fill: '#0f172a' }));
+    g.appendChild(svgEl('ellipse', { cx: 5.2, cy: -0.8, rx: 1.0, ry: 2.3, fill: '#0f172a' }));
 
-    // Tiny pink triangle cat nose & crisp ":3" mouth
-    g.appendChild(svgEl('polygon', { points: '-2.4,2.4 2.4,2.4 0,5.0', fill: '#fb7185' }));
+    // Tiny pink triangle cat nose & crisp ":3" smile
+    g.appendChild(svgEl('polygon', { points: '-2.5,2.4 2.5,2.4 0,5.2', fill: '#fb7185' }));
     g.appendChild(svgEl('path', {
-      d: 'M-4.6,6.6 Q-2.2,9.2 0,6.4 Q2.2,9.2 4.6,6.6',
+      d: 'M-4.8,6.8 Q-2.3,9.5 0,6.5 Q2.3,9.5 4.8,6.8',
       fill: 'none',
       stroke: '#0f172a',
-      'stroke-width': 1.5,
+      'stroke-width': 1.55,
       'stroke-linecap': 'round',
       'stroke-linejoin': 'round',
     }));
   } else {
-    // DOG BREEDS — Cozy rounded ears + prominent pale snout + big dark nose + happy pink tongue!
+    // DOG BREEDS — Cozy floppy/rounded ears + big cream snout + black nose + happy pink tongue!
     if (colorId === 0) {
-      // Corgi rounded floppy-tipped ears
-      g.appendChild(svgEl('ellipse', { cx: -11, cy: -11, rx: 5, ry: 8.5, transform: 'rotate(-20 -11 -11)', fill: st.fill, stroke: st.deep, 'stroke-width': 1.3 }));
-      g.appendChild(svgEl('ellipse', { cx: 11, cy: -11, rx: 5, ry: 8.5, transform: 'rotate(20 11 -11)', fill: st.fill, stroke: st.deep, 'stroke-width': 1.3 }));
-      g.appendChild(svgEl('ellipse', { cx: -11, cy: -10.5, rx: 2.6, ry: 5, transform: 'rotate(-20 -11 -10.5)', fill: st.earInner }));
-      g.appendChild(svgEl('ellipse', { cx: 11, cy: -10.5, rx: 2.6, ry: 5, transform: 'rotate(20 11 -10.5)', fill: st.earInner }));
+      // Gold Corgi rounded perk ears
+      g.appendChild(svgEl('ellipse', { cx: -11, cy: -10.5, rx: 5, ry: 8.2, transform: 'rotate(-22 -11 -10.5)', fill: st.fill, stroke: st.deep, 'stroke-width': 1.3 }));
+      g.appendChild(svgEl('ellipse', { cx: 11, cy: -10.5, rx: 5, ry: 8.2, transform: 'rotate(22 11 -10.5)', fill: st.fill, stroke: st.deep, 'stroke-width': 1.3 }));
+      g.appendChild(svgEl('ellipse', { cx: -11, cy: -10, rx: 2.6, ry: 4.8, transform: 'rotate(-22 -11 -10)', fill: st.earInner }));
+      g.appendChild(svgEl('ellipse', { cx: 11, cy: -10, rx: 2.6, ry: 4.8, transform: 'rotate(22 11 -10)', fill: st.earInner }));
     } else if (colorId === 1) {
-      // Husky thick fur ears
-      g.appendChild(svgEl('path', { d: 'M-12,-4 Q-13,-17 -3,-11 Z', fill: st.deep }));
-      g.appendChild(svgEl('path', { d: 'M12,-4 Q13,-17 3,-11 Z', fill: st.deep }));
-      g.appendChild(svgEl('path', { d: 'M-10,-6 Q-10.5,-13 -5,-9.5 Z', fill: st.soft }));
-      g.appendChild(svgEl('path', { d: 'M10,-6 Q10.5,-13 5,-9.5 Z', fill: st.soft }));
+      // Sky Husky soft fur ears
+      g.appendChild(svgEl('path', { d: 'M-12,-4 Q-13,-16 -3,-10.5 Z', fill: st.deep }));
+      g.appendChild(svgEl('path', { d: 'M12,-4 Q13,-16 3,-10.5 Z', fill: st.deep }));
+      g.appendChild(svgEl('path', { d: 'M-10,-6 Q-10.5,-12.5 -5,-9 Z', fill: st.soft }));
+      g.appendChild(svgEl('path', { d: 'M10,-6 Q10.5,-12.5 5,-9 Z', fill: st.soft }));
     } else if (colorId === 2) {
-      // Poodle fluffy cloud ears + top puff
+      // Rose Poodle fluffy cloud ears + top puff
       g.appendChild(svgEl('circle', { cx: -14, cy: 0, r: 6.0, fill: st.deep }));
       g.appendChild(svgEl('circle', { cx: -13.5, cy: 5.5, r: 4.5, fill: st.deep }));
       g.appendChild(svgEl('circle', { cx: 14, cy: 0, r: 6.0, fill: st.deep }));
       g.appendChild(svgEl('circle', { cx: 13.5, cy: 5.5, r: 4.5, fill: st.deep }));
       g.appendChild(svgEl('circle', { cx: 0, cy: -12.5, r: 6.0, fill: st.soft, stroke: st.deep, 'stroke-width': 1 }));
-    } else if (colorId === 3) {
-      // Beagle long drooping ears
-      g.appendChild(svgEl('ellipse', { cx: -13.5, cy: 4, rx: 5.4, ry: 10.5, transform: 'rotate(10 -13.5 4)', fill: st.deep }));
-      g.appendChild(svgEl('ellipse', { cx: 13.5, cy: 4, rx: 5.4, ry: 10.5, transform: 'rotate(-10 13.5 4)', fill: st.deep }));
+    } else if (colorId === 3 || colorId === 9) {
+      // Mint Beagle / Violet Pup long drooping floppy ears!
+      g.appendChild(svgEl('ellipse', { cx: -13.8, cy: 4.2, rx: 5.6, ry: 10.6, transform: 'rotate(11 -13.8 4.2)', fill: st.deep }));
+      g.appendChild(svgEl('ellipse', { cx: 13.8, cy: 4.2, rx: 5.6, ry: 10.6, transform: 'rotate(-11 13.8 4.2)', fill: st.deep }));
     } else {
       // Dalmatian spotted floppy ears
       g.appendChild(svgEl('ellipse', { cx: -13.5, cy: 2.5, rx: 5.2, ry: 9.5, transform: 'rotate(14 -13.5 2.5)', fill: st.spots || '#1e293b' }));
@@ -214,10 +303,10 @@ export function createDogPortrait(colorId, paletteName = 'default', isBoss = fal
     }));
 
     // Prominent big pale Dog snout/muzzle!
-    g.appendChild(svgEl('ellipse', { cx: 0, cy: 5.4, rx: 8.6, ry: 6.0, fill: st.soft }));
+    g.appendChild(svgEl('ellipse', { cx: 0, cy: 5.4, rx: 8.8, ry: 6.1, fill: st.soft }));
     if (colorId === 1) {
       g.appendChild(svgEl('path', { d: 'M-9,-1 Q-5,-7 0,-3 Q5,-7 9,-1 Q9,8 0,11 Q-9,8 -9,-1 Z', fill: st.soft }));
-    } else if (colorId === 3) {
+    } else if (colorId === 3 || colorId === 9) {
       g.appendChild(svgEl('rect', { x: -2.2, y: -8, width: 4.4, height: 10, rx: 2, fill: st.soft }));
     } else if (colorId === 5) {
       g.appendChild(svgEl('circle', { cx: -6.5, cy: -4.5, r: 2.5, fill: st.spots || '#1e293b' }));
@@ -227,21 +316,21 @@ export function createDogPortrait(colorId, paletteName = 'default', isBoss = fal
     }
 
     // Round puppy eyes
-    g.appendChild(svgEl('circle', { cx: -4.8, cy: -1.5, r: 2.3, fill: '#0f172a' }));
-    g.appendChild(svgEl('circle', { cx: 4.8, cy: -1.5, r: 2.3, fill: '#0f172a' }));
+    g.appendChild(svgEl('circle', { cx: -4.8, cy: -1.5, r: 2.35, fill: '#0f172a' }));
+    g.appendChild(svgEl('circle', { cx: 4.8, cy: -1.5, r: 2.35, fill: '#0f172a' }));
     g.appendChild(svgEl('circle', { cx: -5.5, cy: -2.2, r: 0.85, fill: '#ffffff' }));
     g.appendChild(svgEl('circle', { cx: 4.1, cy: -2.2, r: 0.85, fill: '#ffffff' }));
 
     // Big glossy Dog nose + happy dangling pink tongue!
-    g.appendChild(svgEl('ellipse', { cx: 0, cy: 3.2, rx: 3.4, ry: 2.3, fill: '#0f172a' }));
+    g.appendChild(svgEl('ellipse', { cx: 0, cy: 3.2, rx: 3.5, ry: 2.4, fill: '#0f172a' }));
     g.appendChild(svgEl('ellipse', { cx: -1.0, cy: 2.5, rx: 1.0, ry: 0.6, fill: '#ffffff', opacity: 0.55 }));
-    g.appendChild(svgEl('path', { d: 'M-3.4,6.4 Q0,9.0 3.4,6.4', fill: 'none', stroke: '#0f172a', 'stroke-width': 1.4, 'stroke-linecap': 'round' }));
-    g.appendChild(svgEl('path', { d: 'M-2.2,7.2 Q0,12.2 2.2,7.2 Z', fill: '#f43f5e', stroke: '#9f1239', 'stroke-width': 0.6 }));
+    g.appendChild(svgEl('path', { d: 'M-3.5,6.4 Q0,9.1 3.5,6.4', fill: 'none', stroke: '#0f172a', 'stroke-width': 1.45, 'stroke-linecap': 'round' }));
+    g.appendChild(svgEl('path', { d: 'M-2.3,7.2 Q0,12.5 2.3,7.2 Z', fill: '#f43f5e', stroke: '#9f1239', 'stroke-width': 0.6 }));
   }
 
   // Boss Golden Crown!
   if (isBoss) {
-    const crown = svgEl('g', { transform: 'translate(0, -16.5)' });
+    const crown = svgEl('g', { transform: 'translate(0, -16.8)' });
     crown.appendChild(svgEl('path', {
       d: 'M-8.5,4 L-10,-3.5 L-4,0.5 L0,-6 L4,0.5 L10,-3.5 L8.5,4 Z',
       fill: '#fbbf24',
@@ -259,7 +348,7 @@ export function createDogPortrait(colorId, paletteName = 'default', isBoss = fal
 /**
  * STANDING (90° VERTICAL) SQUEEZED SNACKS — packs 2x tighter shoulder-to-shoulder!
  *  - Dogs -> Standing Vertical Cartoon Bone (4 bold round knobs top & bottom!)
- *  - Cats -> Standing Nose-Up Plump Fishie (teardrop head + V tail!)
+ *  - Cats -> Standing Nose-Up Plump Fishie (teardrop body + forked tail!)
  */
 export function createTreatSprite(colorId, paletteName = 'default') {
   const st = getBreedStyle(colorId, paletteName);
@@ -267,39 +356,33 @@ export function createTreatSprite(colorId, paletteName = 'default') {
 
   if (st.species === 'cat') {
     // Standing Nose-Up Plump Fishie (~12px wide x 23px tall)
-    // Forked tail fin at bottom
     g.appendChild(svgEl('polygon', {
-      points: '0,5.0 -5.6,11.8 0,9.4 5.6,11.8',
+      points: '0,4.8 -5.8,12.0 0,9.4 5.8,12.0',
       fill: st.fill,
       stroke: '#0b101b',
-      'stroke-width': 1.3,
+      'stroke-width': 1.35,
       'stroke-linejoin': 'round',
     }));
-    // Side fin
     g.appendChild(svgEl('path', {
       d: 'M-4.8,-1.5 Q-8.4,0.5 -4.6,3.2 Z',
       fill: st.deep,
       stroke: '#0b101b',
       'stroke-width': 1.0,
     }));
-    // Plump vertical fish body
     g.appendChild(svgEl('ellipse', {
       cx: 0,
       cy: -2.0,
-      rx: 5.5,
-      ry: 8.2,
+      rx: 5.6,
+      ry: 8.3,
       fill: st.fill,
       stroke: '#0b101b',
       'stroke-width': 1.5,
     }));
-    // Cute bright round eye near top nose
-    g.appendChild(svgEl('circle', { cx: 1.9, cy: -6.2, r: 1.8, fill: '#ffffff' }));
-    g.appendChild(svgEl('circle', { cx: 2.0, cy: -6.6, r: 0.9, fill: '#0f172a' }));
-    // Gill arc
-    g.appendChild(svgEl('path', { d: 'M-3.0,-3.8 Q0,-2.4 3.0,-3.8', fill: 'none', stroke: st.deep, 'stroke-width': 1.1, 'stroke-linecap': 'round' }));
-    // Dual-coded emblem on fish belly
+    g.appendChild(svgEl('circle', { cx: 2.0, cy: -6.3, r: 1.85, fill: '#ffffff' }));
+    g.appendChild(svgEl('circle', { cx: 2.1, cy: -6.7, r: 0.95, fill: '#0f172a' }));
+    g.appendChild(svgEl('path', { d: 'M-3.0,-3.8 Q0,-2.4 3.0,-3.8', fill: 'none', stroke: st.deep, 'stroke-width': 1.15, 'stroke-linecap': 'round' }));
     const emb = createEmblemNode(st.emblem, st.ink, st.soft, 0.56);
-    emb.setAttribute('transform', 'translate(0, 1.4) scale(0.56)');
+    emb.setAttribute('transform', 'translate(0, 1.5) scale(0.56)');
     g.appendChild(emb);
   } else {
     // Standing Vertical 4-Knuckle Cartoon Dog Bone (~12.5px wide x 23px tall)
@@ -319,7 +402,6 @@ export function createTreatSprite(colorId, paletteName = 'default') {
     body.appendChild(svgEl('rect', { x: -3.1, y: -7.8, width: 6.2, height: 15.6 }));
     g.appendChild(body);
 
-    // Glossy vertical shine so bone silhouette reads instantly
     g.appendChild(svgEl('circle', { cx: -3.8, cy: -8.5, r: 1.15, fill: '#ffffff', opacity: 0.6 }));
     g.appendChild(svgEl('rect', { x: -2.0, y: -4.8, width: 1.3, height: 9.6, rx: 0.65, fill: '#ffffff', opacity: 0.4 }));
     g.appendChild(createEmblemNode(st.emblem, st.ink, st.soft, 0.56));
@@ -329,26 +411,24 @@ export function createTreatSprite(colorId, paletteName = 'default') {
 }
 
 /**
- * LARGE, ZERO-DOUBT DIRECTIONAL ARROWHEAD (stays sharp even on blocked tiles!).
+ * LARGE, ZERO-DOUBT DIRECTIONAL ARROWHEAD (un-dimmed even on blocked tiles!).
  */
 export function createBoldArrow(dir) {
   const rot = dir === 'N' ? 0 : dir === 'E' ? 90 : dir === 'S' ? 180 : 270;
   const g = svgEl('g', { transform: `rotate(${rot})` });
-  // Bold high-contrast dark pill backing
   g.appendChild(svgEl('rect', {
-    x: -9.5,
-    y: -7.2,
-    width: 19,
-    height: 14.4,
-    rx: 7.2,
+    x: -10.2,
+    y: -7.6,
+    width: 20.4,
+    height: 15.2,
+    rx: 7.6,
     fill: '#070a12',
-    stroke: 'rgba(255,255,255,0.45)',
-    'stroke-width': 1.2,
+    stroke: 'rgba(255,255,255,0.5)',
+    'stroke-width': 1.35,
     class: 'arrow-bg',
   }));
-  // Chunky bright filled arrow triangle + stem
   g.appendChild(svgEl('path', {
-    d: 'M 0,-4.8 L 6.2,1.2 L 2.4,1.2 L 2.4,4.8 L -2.4,4.8 L -2.4,1.2 L -6.2,1.2 Z',
+    d: 'M 0,-5.4 L 6.8,1.4 L 2.6,1.4 L 2.6,5.2 L -2.6,5.2 L -2.6,1.4 L -6.8,1.4 Z',
     fill: '#ffffff',
     class: 'arrow-glyph',
   }));

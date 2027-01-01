@@ -5,13 +5,19 @@
  * Invariants guaranteed here:
  *  1. Acyclic 2D departure grid supporting 1-cell dogs and 2-cell Boss Dogs.
  *  2. Exact bite/capacity conservation across all colors (including x2 Mega-Fish).
- *  3. Two-side alternating feeder queues (Left / Right) into fixed ring capacity R.
+ *  3. Feeder Pipes into fixed ring capacity R:
+ *       - 'single' (default): ONE ordered queue (leftQueue).
+ *       - 'species' (modifier): Left Pipe = Bones (Dogs), Right Pipe = Fish (Cats);
+ *         boarding a Bone pulls the next Bone, boarding a Fish pulls the next Fish!
+ *       - 'dual' (legacy/test): alternating L/R queues.
  *  4. Boarding priority: matching treats always board the bowl CLOSEST TO FULL
  *     (tie-break: Key Dog first, then oldest docked bowl).
  *  5. Settle-before-loss: never trigger loss while treats can still refill and board.
- *  6. Special mechanics: 2-cell Boss Dogs, x2 Mega-Fish, Key Dog -> Fenced Gate unlocks,
+ *  6. Special mechanics: 2-cell Boss Pets, x2 Mega-Fish, Key Pet -> Fenced Gate unlocks,
  *     and Leashed Best Buddies (paired dispatch requiring 2 open bowls).
  */
+
+import { isCatColor } from './config.js';
 
 export const DIR_VECTORS = {
   N: [-1, 0],
@@ -209,13 +215,14 @@ export function pickBoardingBayIndex(bays, treat) {
 }
 
 /**
- * Return which feeder pipe ('L' | 'R' | null) will supply the very next snack.
- * Allows UI to display an unambiguous NEXT indicator for player calculation.
+ * Return which feeder pipe ('L' | 'R' | 'SPECIES' | null) will supply the very next snack.
  */
 export function getNextFeedSide(state) {
   const hasLeft = state.leftIdx < state.level.leftQueue.length;
   const hasRight = state.rightIdx < state.level.rightQueue.length;
   if (!hasLeft && !hasRight) return null;
+  if (state.level.pipeMode === 'species') return 'SPECIES';
+  if (state.level.pipeMode === 'single') return hasLeft ? 'L' : null;
   if (state.nextQueueTurn === 0) return hasLeft ? 'L' : 'R';
   return hasRight ? 'R' : 'L';
 }
@@ -233,14 +240,18 @@ function findEntrySlot(ring, entryIndex) {
 }
 
 /**
- * Pull from alternating L/R queues until ring is full or both queues are empty.
+ * Pull from feeder queue(s) until ring is full or both queues are empty.
+ * In 'species' mode, when `preferredSide` ('L' for Bone, 'R' for Fish) is passed,
+ * the freed slot refills from that exact species pipe (falling back only if empty).
  */
-function feedRing(state, events) {
+function feedRing(state, events, preferredSide = null) {
   const { level, ring } = state;
   const R = ring.length;
+  const isSpecies = level.pipeMode === 'species';
   const leftEntry = 0;
   const rightEntry = Math.floor(R / 2);
   let fed = 0;
+  let pref = preferredSide;
 
   while (state.ringOccupancy < R) {
     const hasLeft = state.leftIdx < level.leftQueue.length;
@@ -248,7 +259,14 @@ function feedRing(state, events) {
     if (!hasLeft && !hasRight) break;
 
     let side;
-    if (state.nextQueueTurn === 0) {
+    if (isSpecies && pref) {
+      if (pref === 'L') {
+        side = hasLeft ? 'L' : 'R';
+      } else {
+        side = hasRight ? 'R' : 'L';
+      }
+      pref = null;
+    } else if (state.nextQueueTurn === 0) {
       if (hasLeft) {
         side = 'L';
         state.nextQueueTurn = 1;
@@ -280,7 +298,7 @@ function feedRing(state, events) {
 
 /**
  * Run deterministic settling to fixed point:
- *  - Feed L/R queues into open ring slots.
+ *  - Feed pipe(s) into open ring slots (species-matched in 'species' mode).
  *  - Board any matching ring treats onto closest-to-full docked bowls.
  *  - Depart full bowls immediately (and trigger key-gate unlocks).
  *  - Repeat until no feeds and no boardings are possible.
@@ -291,9 +309,11 @@ export function settleState(state, events = null) {
 
   let guard = 0;
   const maxSteps = 2000;
+  let pendingFeedSide = null;
 
   while (guard++ < maxSteps) {
-    feedRing(state, events);
+    feedRing(state, events, pendingFeedSide);
+    pendingFeedSide = null;
 
     let boardedAny = false;
     for (let s = 0; s < R; s++) {
@@ -307,6 +327,7 @@ export function settleState(state, events = null) {
       state.ringOccupancy--;
       bay.filled += treat.value;
       boardedAny = true;
+      pendingFeedSide = isCatColor(treat.color) ? 'R' : 'L';
 
       if (events) {
         events.push({

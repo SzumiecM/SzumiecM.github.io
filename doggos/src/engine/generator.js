@@ -1,11 +1,16 @@
 /**
- * Doggos — On-the-Fly Bus-Fever Level Generator (Dogs + Cats, 4/8/16 Capacities, 3–5 Bowls, Single/Dual Pipes)
+ * Doggos — On-the-Fly Bus-Fever Level Generator
+ *  - Up to 12 Pet Classes (6 vivid hues × Dogs/Cats -> Same-Color Pairs on Hard/Extra Hard!)
+ *  - Idiot-proof capacities: 4 (standard), 8 (Big Boss), 16 (Mega Boss)
+ *  - Single Pipe default + Species Split Pipes modifier (Left = Bones ONLY, Right = Fish ONLY!)
+ *  - Topological Burial Bias & Appetite Chunk Splitting for genuine tactical planning!
  */
 
 import { createRng, deriveLevelSeed, deriveDailySeed } from './rng.js';
 import {
   BREEDS,
   STANDARD_CAPACITY,
+  isCatColor,
   getCampaignStageSpec,
   getDailyStageSpec,
   SOLVER_BUDGET,
@@ -85,7 +90,6 @@ function rayHitsTargetCell(rows, cols, cellA, dirA, cellB) {
 
 /**
  * Reverse-placed acyclic kennel grid supporting 1x1 Dogs/Cats, 2-cell Bosses, and Best Buddies.
- * Strongly rewards multi-layer blocking so interior animals require strategic unblocking.
  */
 function buildAcyclicGrid(spec, rng) {
   const { rows, cols } = spec;
@@ -243,7 +247,7 @@ function buildAcyclicGrid(spec, rng) {
           r,
           c,
           dir: chosenDir,
-          score: (blocks > 0 ? 5.5 + Math.min(4, blocks) * 1.8 : 0.6) + centerBias + rng.next() * 2.4,
+          score: (blocks > 0 ? 5.8 + Math.min(4, blocks) * 1.9 : 0.5) + centerBias + rng.next() * 2.2,
         });
       }
     }
@@ -289,6 +293,59 @@ function buildAcyclicGrid(spec, rng) {
     lockedByKeyId: null,
     buddyId: p.buddyTempId !== null ? tempToFinal.get(p.buddyTempId) : null,
   }));
+}
+
+/**
+ * Compute topological wave depth for every pet (0 = unblocked at start, 1 = blocked by wave 0, etc.).
+ */
+function computeTopologicalDepths(rows, cols, dogs) {
+  const n = dogs.length;
+  const depths = new Int16Array(n);
+  depths.fill(-1);
+  const dispatched = new Uint8Array(n);
+  let wave = 0;
+  let drained = 0;
+
+  while (drained < n && wave <= n) {
+    const map = buildGridMap(rows, cols, dogs, dispatched);
+    const readyThisWave = [];
+
+    for (let i = 0; i < n; i++) {
+      if (dispatched[i]) continue;
+      const dog = dogs[i];
+      if (dog.buddyId !== null && dog.buddyId < i && !dispatched[dog.buddyId]) continue;
+
+      const group = dog.buddyId !== null && !dispatched[dog.buddyId] ? [i, dog.buddyId] : [i];
+      let ok = true;
+      for (const idx of group) {
+        const m = dogs[idx];
+        if (m.lockedByKeyId !== null && !dispatched[m.lockedByKeyId]) {
+          ok = false;
+          break;
+        }
+        const hits = getRayBlockers(rows, cols, dogs, dispatched, idx, map);
+        for (const h of hits) {
+          if (!group.includes(h)) {
+            ok = false;
+            break;
+          }
+        }
+        if (!ok) break;
+      }
+      if (ok) readyThisWave.push(group);
+    }
+
+    if (readyThisWave.length === 0) break;
+    for (const grp of readyThisWave) {
+      for (const idx of grp) {
+        dispatched[idx] = 1;
+        depths[idx] = wave;
+        drained++;
+      }
+    }
+    wave++;
+  }
+  return depths;
 }
 
 function sampleTopologicalExitOrder(rows, cols, dogs, rng) {
@@ -340,13 +397,32 @@ function sampleTopologicalExitOrder(rows, cols, dogs, rng) {
 }
 
 /**
- * Assign 8-color Dog/Cat breeds, idiot-proof capacities (4 / 8 / 16), and Key Dog -> Fenced Gate.
+ * Assign up to 12 Dog/Cat classes (including Same-Color Dog+Cat pairs!),
+ * idiot-proof capacities (4 / 8 / 16), and Key Pet -> Fenced Gate.
  */
 function decorateDogs(spec, dogs, rng) {
   const n = dogs.length;
   const colorPool = [];
-  for (let i = 0; i < n; i++) {
-    colorPool.push(i % spec.colors);
+
+  // In 'species' pipe mode, ensure a balanced mix of Dogs & Cats so both pipes stay lively!
+  if (spec.pipeMode === 'species' && spec.colors >= 5) {
+    const dogClasses = [];
+    const catClasses = [];
+    for (let c = 0; c < spec.colors; c++) {
+      if (isCatColor(c)) catClasses.push(c);
+      else dogClasses.push(c);
+    }
+    const targetCats = Math.max(catClasses.length, Math.round(n * 0.44));
+    for (let i = 0; i < targetCats; i++) {
+      colorPool.push(catClasses[i % catClasses.length]);
+    }
+    for (let i = targetCats; i < n; i++) {
+      colorPool.push(dogClasses[(i - targetCats) % dogClasses.length]);
+    }
+  } else {
+    for (let i = 0; i < n; i++) {
+      colorPool.push(i % spec.colors);
+    }
   }
   rng.shuffle(colorPool);
 
@@ -355,7 +431,7 @@ function decorateDogs(spec, dogs, rng) {
     dogs[i].capacity = dogs[i].isBoss ? spec.bossCapacity : STANDARD_CAPACITY;
   }
 
-  // If stage calls for a Cat Boss (or Dog Boss), make sure the Boss has a matching breed color!
+  // If stage calls for a Cat Boss (or Dog Boss), make sure the Boss has a matching species class!
   if (spec.hasBoss && spec.bossSpecies) {
     const boss = dogs.find((d) => d.isBoss);
     if (boss) {
@@ -371,7 +447,7 @@ function decorateDogs(spec, dogs, rng) {
     }
   }
 
-  // Ensure leashed buddies get distinct colors
+  // Ensure leashed buddies get distinct classes
   for (let i = 0; i < n; i++) {
     const bId = dogs[i].buddyId;
     if (bId !== null && bId > i && dogs[i].color === dogs[bId].color && spec.colors > 1) {
@@ -424,41 +500,71 @@ function decorateDogs(spec, dogs, rng) {
 }
 
 /**
- * Split pet appetite (4, 8, or 16) into clean wave chunks (size 2 or 4).
- * Splitting 4 -> [2, 2] on Hard/Extra Hard forces genuine multi-bowl juggling!
+ * Split pet appetite (4, 8, or 16) into wave chunks.
+ * On Hard / Extra Hard, splitting 4 -> [2, 2] or [1, 2, 1] prevents trivial 1-tap completions
+ * and forces real bowl juggling + top-pipe planning!
  */
-function splitAppetiteChunks(capacity, splitPairs) {
-  if (capacity === 16) return [4, 4, 4, 4];
-  if (capacity === 8) return splitPairs ? [3, 3, 2] : [4, 4];
-  return splitPairs ? [2, 2] : [4];
+function splitAppetiteChunks(capacity, splitMode) {
+  if (capacity === 16) return splitMode >= 2 ? [3, 3, 2, 4, 2, 2] : [4, 4, 4, 4];
+  if (capacity === 8) return splitMode >= 1 ? [3, 3, 2] : [4, 4];
+  if (splitMode === 2) return [1, 2, 1];
+  if (splitMode === 1) return [2, 2];
+  return [4];
 }
 
 /**
  * Synthesize feeder queues:
  *  - 'single': ONE crystal-clear ordered queue (leftQueue holds all snacks, rightQueue empty).
- *  - 'dual': TWO genuinely distinct, NON-MIRRORED waves (whole color chunks dealt to Left vs Right!).
+ *  - 'species': Left Pipe = BONES ONLY (Dogs), Right Pipe = FISH ONLY (Cats).
+ *
+ * Uses `burialBias` to push the finishing chunks of depth-0 rim pets slightly deeper behind
+ * depth-1/2 interior pets' opening chunks — creating authentic Bus-Fever unblocking puzzles!
  */
-function synthesizeQueues(spec, dogs, windowRadius, clumpChance, rng) {
+function synthesizeQueues(spec, dogs, windowRadius, burialBias, rng) {
   const exitOrder = sampleTopologicalExitOrder(spec.rows, spec.cols, dogs, rng);
   if (!exitOrder) return null;
 
+  const depths = computeTopologicalDepths(spec.rows, spec.cols, dogs);
   const chunks = [];
+
   for (let i = 0; i < exitOrder.length; i++) {
     const dog = dogs[exitOrder[i]];
-    const splitPairs = windowRadius >= 2 && rng.chance(windowRadius >= 4 ? 0.72 : 0.45);
-    const parts = splitAppetiteChunks(dog.capacity, splitPairs);
+    const dDepth = depths[dog.id];
+    let splitMode = 0;
+    if (windowRadius >= 6 && rng.chance(0.32)) {
+      splitMode = 2; // [1, 2, 1]
+    } else if (windowRadius >= 2 && rng.chance(windowRadius >= 4 ? 0.82 : 0.5)) {
+      splitMode = 1; // [2, 2]
+    }
+    const parts = splitAppetiteChunks(dog.capacity, splitMode);
     for (let p = 0; p < parts.length; p++) {
-      chunks.push({ color: dog.color, count: parts[p] });
+      chunks.push({
+        color: dog.color,
+        count: parts[p],
+        depth: dDepth,
+        partIdx: p,
+        totalParts: parts.length,
+        baseOrder: i,
+      });
     }
   }
 
   let orderedChunks = chunks;
   if (windowRadius > 0) {
-    const spreadChunks = Math.min(Math.max(2.5, windowRadius * 1.65), 14);
-    const keyed = chunks.map((ch, idx) => ({
-      ch,
-      key: idx + (rng.next() * 2 - 1) * spreadChunks,
-    }));
+    const spreadChunks = Math.min(Math.max(2.6, windowRadius * 1.95), 17);
+    const keyed = chunks.map((ch, idx) => {
+      let shift = (rng.next() * 2 - 1) * spreadChunks;
+      // Topological Burial Bias: delay the finishing chunk of outer (depth=0) pets slightly
+      // and pull inner (depth>=1) pets' first chunk slightly earlier so players must unblock & juggle!
+      if (burialBias > 0.3) {
+        if (ch.depth === 0 && ch.partIdx > 0) {
+          shift += burialBias * (2.6 + rng.next() * 3.8);
+        } else if (ch.depth >= 1 && ch.partIdx === 0) {
+          shift -= burialBias * (1.8 + rng.next() * 2.8);
+        }
+      }
+      return { ch, key: idx + shift };
+    });
     keyed.sort((a, b) => a.key - b.key);
     orderedChunks = keyed.map((item) => item.ch);
   }
@@ -467,52 +573,46 @@ function synthesizeQueues(spec, dogs, windowRadius, clumpChance, rng) {
   const rightQueue = [];
   let nextTreatId = 0;
 
-  if (spec.pipeMode === 'single') {
+  if (spec.pipeMode === 'species') {
+    // Left Pipe = Bones ONLY (Dogs); Right Pipe = Fish ONLY (Cats)!
+    for (let i = 0; i < orderedChunks.length; i++) {
+      const ch = orderedChunks[i];
+      const dest = isCatColor(ch.color) ? rightQueue : leftQueue;
+      for (let k = 0; k < ch.count; k++) {
+        dest.push({ id: nextTreatId++, color: ch.color, value: 1 });
+      }
+    }
+  } else {
+    // Default 'single' pipe: ONE ordered queue
     for (let i = 0; i < orderedChunks.length; i++) {
       const ch = orderedChunks[i];
       for (let k = 0; k < ch.count; k++) {
         leftQueue.push({ id: nextTreatId++, color: ch.color, value: 1 });
       }
     }
-  } else {
-    // Deal WHOLE chunks to Left vs Right so the two pipes carry genuinely distinct, non-mirrored color waves!
-    let side = 0;
-    for (let i = 0; i < orderedChunks.length; i++) {
-      const ch = orderedChunks[i];
-      if (leftQueue.length - rightQueue.length >= 4) side = 1;
-      else if (rightQueue.length - leftQueue.length >= 4) side = 0;
-
-      // Avoid putting the exact same color at the front of both pipes when possible
-      const targetQ = side === 0 ? leftQueue : rightQueue;
-      const otherQ = side === 0 ? rightQueue : leftQueue;
-      if (
-        targetQ.length > 0 &&
-        otherQ.length > 0 &&
-        targetQ.length === otherQ.length &&
-        otherQ[otherQ.length - 1].color === ch.color
-      ) {
-        side = 1 - side;
-      }
-
-      const dest = side === 0 ? leftQueue : rightQueue;
-      for (let k = 0; k < ch.count; k++) {
-        dest.push({ id: nextTreatId++, color: ch.color, value: 1 });
-      }
-      side = 1 - side;
-    }
   }
 
   return { leftQueue, rightQueue };
 }
 
-function buildCandidate(spec, seed, windowOverride, clumpOverride, attemptIndex) {
+function buildCandidate(spec, seed, windowOverride, burialOverride, attemptIndex) {
   const rng = createRng(`${seed}:cand:${attemptIndex}`);
   const dogs = buildAcyclicGrid(spec, rng);
   const { keyDogId, fencedIds } = decorateDogs(spec, dogs, rng);
-  const queues = synthesizeQueues(spec, dogs, windowOverride, clumpOverride, rng);
+  const queues = synthesizeQueues(spec, dogs, windowOverride, burialOverride, rng);
   if (!queues) return null;
 
-  const hasCats = dogs.some((d) => BREEDS[d.color] && BREEDS[d.color].species === 'cat');
+  const hasCats = dogs.some((d) => isCatColor(d.color));
+  const hueSet = new Set();
+  let hasTwinColorSpecies = false;
+  for (let i = 0; i < dogs.length; i++) {
+    const b = BREEDS[dogs[i].color];
+    if (!b) continue;
+    const key = `${b.hueId}:${b.species}`;
+    const opp = `${b.hueId}:${b.species === 'cat' ? 'dog' : 'cat'}`;
+    if (hueSet.has(opp)) hasTwinColorSpecies = true;
+    hueSet.add(key);
+  }
 
   const level = {
     levelNumber: spec.levelNumber,
@@ -525,6 +625,7 @@ function buildCandidate(spec, seed, windowOverride, clumpOverride, attemptIndex)
     bossTitle: spec.bossTitle || null,
     pipeMode: spec.pipeMode,
     hasCats,
+    hasTwinColorSpecies,
     hasBoss: dogs.some((d) => d.isBoss),
     hasKeyGate: keyDogId !== null && fencedIds.length > 0,
     hasBuddies: dogs.some((d) => d.buddyId !== null),
@@ -555,7 +656,10 @@ function scoreCandidateFit(spec, solveRes, bots) {
   }
   if (bots) {
     if (bots.greedyWinRate < spec.targetGreedyMin) {
-      penalty += (spec.targetGreedyMin - bots.greedyWinRate) * 40;
+      penalty += (spec.targetGreedyMin - bots.greedyWinRate) * 35;
+    }
+    if (spec.targetGreedyMax !== undefined && bots.greedyWinRate > spec.targetGreedyMax) {
+      penalty += (bots.greedyWinRate - spec.targetGreedyMax) * 58;
     }
     if (bots.randomWinRate > spec.targetRandomMax) {
       penalty += (bots.randomWinRate - spec.targetRandomMax) * 65;
@@ -574,17 +678,17 @@ export function generateLevelFromSpec(spec, seed, options = {}) {
 
   for (let attempt = 0; attempt < maxCandidates; attempt++) {
     let w = spec.window;
-    let clump = spec.clumpChance;
-    if (attempt >= 5) {
+    let burial = spec.burialBias ?? 0.5;
+    if (attempt >= 6) {
       w = Math.max(0, spec.window - 1);
-      clump = spec.clumpChance * 0.75;
+      burial = burial * 0.75;
     }
-    if (attempt >= 8) {
+    if (attempt >= 9) {
       w = Math.max(0, spec.window - 2);
-      clump = spec.clumpChance * 0.5;
+      burial = burial * 0.45;
     }
 
-    const candidate = buildCandidate(spec, seed, w, clump, attempt);
+    const candidate = buildCandidate(spec, seed, w, burial, attempt);
     if (!candidate) continue;
 
     const solveRes = solveLevel(candidate, {
@@ -621,12 +725,12 @@ export function generateLevelFromSpec(spec, seed, options = {}) {
       };
     }
 
-    if (penalty <= 6) {
+    if (penalty <= 5) {
       best.meta.generationMs = Date.now() - startMs;
       return best;
     }
 
-    if (best && (Date.now() - startMs) > 190) {
+    if (best && (Date.now() - startMs) > 210) {
       best.meta.generationMs = Date.now() - startMs;
       return best;
     }

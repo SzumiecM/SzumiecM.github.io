@@ -1,15 +1,18 @@
 /**
  * Doggos — Fast Canonical-State Solver, Hint Engine & Calibration Bots
- * Supports up to 60 pets (two 30-bit masks) and up to 8 Dog/Cat colors.
+ * Supports up to 60 pets (two 30-bit masks), up to 12 Dog/Cat classes,
+ * 1-ply unblocking vision, pipe lookahead, and Species Split Pipes awareness.
  */
 
 import {
+  buildGridMap,
+  getRayBlockers,
   createGameState,
   dispatchDog,
   getLegalMoves,
 } from './sim.js';
 import { createRng } from './rng.js';
-import { MAX_COLORS, SOLVER_BUDGET } from './config.js';
+import { MAX_COLORS, SOLVER_BUDGET, isCatColor } from './config.js';
 
 /**
  * Canonical transposition-table key over settled states.
@@ -60,7 +63,25 @@ export function canonicalStateKey(state) {
 }
 
 /**
- * Compute ring bite availability and near-pipe lookahead per color.
+ * Precompute static reverse-blocker map: unblocks[b] = list of dog IDs whose exit ray passes through b.
+ */
+function buildUnblockMap(level) {
+  const n = level.dogs.length;
+  const unblocks = Array.from({ length: n }, () => []);
+  const noneDispatched = new Uint8Array(n);
+  const map = buildGridMap(level.rows, level.cols, level.dogs, noneDispatched);
+
+  for (let i = 0; i < n; i++) {
+    const blockers = getRayBlockers(level.rows, level.cols, level.dogs, noneDispatched, i, map);
+    for (let j = 0; j < blockers.length; j++) {
+      unblocks[blockers[j]].push(i);
+    }
+  }
+  return unblocks;
+}
+
+/**
+ * Compute ring bite availability and near-pipe lookahead per pet class.
  */
 function computeColorSupply(state) {
   const ringBites = new Int16Array(MAX_COLORS);
@@ -73,15 +94,16 @@ function computeColorSupply(state) {
   }
 
   const { leftQueue, rightQueue } = state.level;
-  const lookahead = 6;
+  const lookahead = 10;
   for (let i = 0; i < lookahead; i++) {
+    const weight = i < 4 ? 2 : 1;
     if (state.leftIdx + i < leftQueue.length) {
       const t = leftQueue[state.leftIdx + i];
-      nearBites[t.color] += t.value;
+      nearBites[t.color] += t.value * weight;
     }
     if (state.rightIdx + i < rightQueue.length) {
       const t = rightQueue[state.rightIdx + i];
-      nearBites[t.color] += t.value;
+      nearBites[t.color] += t.value * weight;
     }
   }
 
@@ -90,35 +112,68 @@ function computeColorSupply(state) {
 
 /**
  * Score a legal move for guided DFS move ordering (higher = explore first).
+ * Incorporates belt supply, pipe lookahead, 1-ply unblocking vision, and species-pipe pumping.
  */
-function scoreMove(state, dogId, ringBites, nearBites) {
+function scoreMove(state, dogId, ringBites, nearBites, unblocks, hungryDogBay, hungryCatBay) {
   const dogs = state.level.dogs;
   const dog = dogs[dogId];
   const group = dog.buddyId !== null && dog.buddyId !== undefined && !state.dispatched[dog.buddyId]
     ? [dog, dogs[dog.buddyId]]
     : [dog];
 
+  const isSpecies = state.level.pipeMode === 'species';
   let score = 0;
+
   for (let i = 0; i < group.length; i++) {
     const m = group[i];
     const avail = ringBites[m.color];
     const near = nearBites[m.color];
 
     if (avail >= m.capacity) {
-      score += 130 + m.capacity * 3;
+      score += 140 + m.capacity * 3;
     } else if (avail > 0) {
-      score += 22 * avail + (avail / m.capacity) * 28;
+      score += 24 * avail + (avail / m.capacity) * 30;
     } else {
-      score -= 55;
+      score -= 52;
+    }
+
+    // Avoid blindly stacking a second bowl of a starving color
+    if (avail === 0) {
+      for (let b = 0; b < state.bays.length; b++) {
+        if (state.bays[b].color === m.color) {
+          score -= 35;
+          break;
+        }
+      }
     }
 
     if (m.isKey) {
-      score += avail > 0 ? 32 : 5;
+      score += avail > 0 ? 34 : 8;
     }
     if (m.isBoss && avail >= 4) {
-      score += 18;
+      score += 20;
     }
-    score += near * 3;
+    score += near * 2.5;
+
+    // 1-ply unblocking vision: reward moving a blocker whose departure uncovers a hot-color pet!
+    if (unblocks) {
+      const behind = unblocks[m.id];
+      for (let u = 0; u < behind.length; u++) {
+        const uid = behind[u];
+        if (state.dispatched[uid]) continue;
+        const udog = dogs[uid];
+        const uAvail = ringBites[udog.color];
+        if (uAvail >= udog.capacity) score += 38;
+        else if (uAvail >= 2) score += 16;
+      }
+    }
+
+    // Species Split Pipes awareness: feeding a Dog pumps Bones; feeding a Cat pumps Fish!
+    if (isSpecies && avail > 0) {
+      const cat = isCatColor(m.color);
+      if (cat && hungryCatBay) score += 16;
+      else if (!cat && hungryDogBay) score += 16;
+    }
   }
 
   if (group.length === 2) {
@@ -156,6 +211,7 @@ export function solveFromState(initialState, options = {}) {
     };
   }
 
+  const unblocks = buildUnblockMap(initialState.level);
   const visited = new Set();
   const path = [];
   let nodesVisited = 0;
@@ -181,11 +237,20 @@ export function solveFromState(initialState, options = {}) {
     if (legal.length === 0) return false;
 
     const { ringBites, nearBites } = computeColorSupply(state);
+    let hungryDogBay = false;
+    let hungryCatBay = false;
+    for (let b = 0; b < state.bays.length; b++) {
+      if (isCatColor(state.bays[b].color)) hungryCatBay = true;
+      else hungryDogBay = true;
+    }
 
     const scored = new Array(legal.length);
     for (let i = 0; i < legal.length; i++) {
       const m = legal[i];
-      scored[i] = { move: m, score: scoreMove(state, m, ringBites, nearBites) };
+      scored[i] = {
+        move: m,
+        score: scoreMove(state, m, ringBites, nearBites, unblocks, hungryDogBay, hungryCatBay),
+      };
     }
     scored.sort((a, b) => b.score - a.score);
 
@@ -228,7 +293,7 @@ export function solveLevel(level, options = {}) {
 /**
  * Fast bot calibration playouts on sim.js:
  *  - randomBot: uniformly picks any legal move.
- *  - greedyBot: picks the legal move whose color(s) have the highest matching bite count on the ring.
+ *  - greedyBot: myopic player who only picks the legal pet with the most matching snacks currently on the belt.
  */
 export function evaluateBotWinRates(level, playouts = SOLVER_BUDGET.botPlayouts, seed = 1337) {
   const rng = createRng(seed);
