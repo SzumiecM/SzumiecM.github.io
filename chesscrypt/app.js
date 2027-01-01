@@ -7416,7 +7416,6 @@ class ChesscryptApp {
         blunderCtx: { played, moveNumber, fenBefore, fenAfter, verdict, pgn, bossElo: boss.elo, bossStyle }
       });
       this._saveActiveRun();
-      this._syncReplayVisualState();
       this._syncBoard();
       this._updateTurnUi(false);
       this._playAudio('playDefeat');
@@ -7489,9 +7488,8 @@ class ChesscryptApp {
     });
     this._saveActiveRun();
 
-    // Position the board at Step 1 (blunder + red punishment arrow) behind the splash
-    this._syncReplayVisualState();
-    this._renderPostMortemBoardStep(1, { animate: false, sound: false });
+    // Keep the board on the player's played move while YOU FELL fades in;
+    // _dismissSplashToPostMortem() reveals the replay frame & refined arrow cleanly.
     this._updateTurnUi(false);
 
     this._playAudio('playDefeat');
@@ -7718,7 +7716,6 @@ class ChesscryptApp {
         bleedCtx: { currentFen, currentCp, currentMate, pgn, bossElo: boss.elo, bossStyle, finalEval }
       });
       this._saveActiveRun();
-      this._syncReplayVisualState();
       this._syncBoard();
       this._updateTurnUi(false);
       this._playAudio('playDefeat');
@@ -7782,10 +7779,6 @@ class ChesscryptApp {
     });
     this._saveActiveRun();
 
-    this._syncReplayVisualState();
-    if (initialSteps.length > 0) {
-      this._renderPostMortemBoardStep(initialIdx, { animate: false, sound: false });
-    }
     this._updateTurnUi(false);
 
     this._playAudio('playDefeat');
@@ -8140,7 +8133,6 @@ class ChesscryptApp {
         ? cur.badge
         : (cur.isHeavyHit ? t('splash.heavyHit') : t('splash.youFell'));
       this.dom.overlayDiagnosis.textContent = cur.headline;
-      this._renderPostMortemBoardStep(cur.startStepIndex, { animate: false, sound: false });
     } else {
       this._renderPostMortemPanel();
       if (cur.viewingGame) {
@@ -8623,7 +8615,6 @@ class ChesscryptApp {
       }
     });
     this._saveActiveRun();
-    this._syncReplayVisualState();
     this._updateTurnUi(false);
     this._showSplashOverlay({
       kind,
@@ -8723,7 +8714,6 @@ class ChesscryptApp {
     });
     this._saveActiveRun();
 
-    this._syncReplayVisualState();
     this._updateTurnUi(false);
     this._showSplashOverlay({
       kind,
@@ -9227,9 +9217,6 @@ class ChesscryptApp {
       }
       this.dom.overlayDiagnosis.textContent = pm.headline;
       this.dom.overlayPrompt.innerHTML = t(this.overlayPromptKey || 'splash.promptBoardHtml');
-      if (pm.steps.length > 0) {
-        this._renderPostMortemBoardStep(pm.stepIndex, { animate: false, sound: false });
-      }
     } else {
       this._renderPostMortemPanel();
       if (pm.steps.length > 0) {

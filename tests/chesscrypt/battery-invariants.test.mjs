@@ -328,6 +328,17 @@ suite.test('CSS enforces zero backdrop-filter blur on .souls-overlay and zero bo
     );
   }
 
+  // 1b. .sb-sq must not use layout/paint/strict/content containment (creates stacking context that occludes upward-sliding pieces)
+  const sbSqBlocks = styleCss.match(/\.sb-sq\s*\{[^}]*\}/g) || [];
+  assert.ok(sbSqBlocks.length >= 1, 'Expected .sb-sq block in style.css');
+  for (const block of sbSqBlocks) {
+    assert.equal(
+      /\bcontain\s*:[^;]*\b(layout|paint|strict|content)\b/i.test(block),
+      false,
+      `.sb-sq must not create a stacking context via layout/paint containment:\n${block}`
+    );
+  }
+
   // 2. Zero @keyframes animating box-shadow across all chesscrypt/**/*.css
   const boxShadowKeyframes = [];
   for (const absPath of cssFiles) {
