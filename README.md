@@ -45,6 +45,7 @@
 | **🗂️ Fiszki** | Spaced repetition flashcards (Leitner 5-box) for EN ⇄ PL language acquisition with speech synthesis, audio controls, and touch gestures. | `SRS Leitner Engine` · `Web Speech API` · `Zero Dependencies` | [Launch App →](https://szumiecm.github.io/fiszki/) |
 | **🏀 Hoops** | Zero-dependency 2D arcade basketball with predictive slingshot arcs, procedural ball skins, swish streaks, and Web Audio. | `Canvas Physics` · `Procedural Skins` · `Web Audio` | [Launch App →](https://szumiecm.github.io/hoops/) |
 | **⚔️ Chesscrypt** | Soulslike chess against local Maia-3 neural bosses with an optional Stockfish WASM blunder judge, no-hit streaks, and procedural Web Audio. | `Local Maia-3 ONNX` · `Stockfish Judge` · `Zero-Dep SVG Board` | [Launch App →](https://szumiecm.github.io/chesscrypt/) |
+| **🐾 Doggos** | Fair, solver-verified mobile treat-belt puzzle starring colorful doggos, 2-cell boss breeds, fish markets, key gates, daily puzzles, and iOS PWA support. | `Solver-Verified Engine` · `Pooled SVG` · `Offline PWA` | [Launch App →](https://szumiecm.github.io/doggos/) |
 
 ---
 

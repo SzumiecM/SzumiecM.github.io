@@ -1,0 +1,21 @@
+{
+  "id": "./",
+  "name": "Doggos — Fair Treat-Belt Puzzle",
+  "short_name": "Doggos",
+  "description": "Solver-verified mobile loop-boarding puzzle starring colorful doggos, treat belts, boss breeds, fish markets, and zero dark patterns.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0e1118",
+  "theme_color": "#0e1118",
+  "categories": ["games", "puzzle"],
+  "icons": [
+    {
+      "src": "./logo.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

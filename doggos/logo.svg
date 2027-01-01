@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 180">
+  <rect width="180" height="180" rx="40" fill="#0e1118"/>
+  <rect x="6" y="6" width="168" height="168" rx="34" fill="#151b29" stroke="#f59e0b" stroke-width="4" stroke-opacity="0.45"/>
+  <!-- Cute Corgi ears -->
+  <path d="M48,74 L36,28 L78,52 Z" fill="#f59e0b" stroke="#92400e" stroke-width="5" stroke-linejoin="round"/>
+  <path d="M132,74 L144,28 L102,52 Z" fill="#f59e0b" stroke="#92400e" stroke-width="5" stroke-linejoin="round"/>
+  <path d="M52,66 L45,42 L70,56 Z" fill="#fef3c7"/>
+  <path d="M128,66 L135,42 L110,56 Z" fill="#fef3c7"/>
+  <!-- Head -->
+  <ellipse cx="90" cy="92" rx="48" ry="42" fill="#f59e0b" stroke="#92400e" stroke-width="5"/>
+  <!-- Cream cheeks & muzzle -->
+  <path d="M52,98 Q68,82 90,94 Q112,82 128,98 Q124,128 90,131 Q56,128 52,98 Z" fill="#fde68a"/>
+  <!-- Eyes -->
+  <circle cx="72" cy="84" r="7.5" fill="#0f172a"/>
+  <circle cx="108" cy="84" r="7.5" fill="#0f172a"/>
+  <circle cx="69.5" cy="81.5" r="2.6" fill="#ffffff"/>
+  <circle cx="105.5" cy="81.5" r="2.6" fill="#ffffff"/>
+  <!-- Nose & smile -->
+  <ellipse cx="90" cy="99" rx="9.5" ry="6.8" fill="#0f172a"/>
+  <path d="M78,110 Q90,120 102,110" fill="none" stroke="#0f172a" stroke-width="4.5" stroke-linecap="round"/>
+  <path d="M84,114 Q90,125 96,114 Z" fill="#f43f5e"/>
+  <!-- Mini bone treat badge at bottom -->
+  <path d="M68,149 C61,143 53,150 58,156 C53,162 61,169 68,163 L112,163 C119,169 127,162 122,156 C127,150 119,143 112,149 Z" fill="#fde68a" stroke="#92400e" stroke-width="3.5" stroke-linejoin="round"/>
+</svg>
